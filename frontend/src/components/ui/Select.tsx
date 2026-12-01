@@ -1,5 +1,7 @@
 import { type SelectHTMLAttributes, forwardRef } from "react";
+import { ChevronsUpDown } from "lucide-react";
 import clsx from "clsx";
+import { fieldClass } from "./styles";
 
 interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
   label?: string;
@@ -10,29 +12,34 @@ interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
 export const Select = forwardRef<HTMLSelectElement, SelectProps>(
   ({ className, label, error, id, options, ...props }, ref) => {
     return (
-      <div className="space-y-1 min-w-0">
+      <div className="space-y-1.5 min-w-0">
         {label && (
-          <label htmlFor={id} className="block text-[13px] font-semibold text-gray-700">
+          <label htmlFor={id} className="block text-[13px] font-medium text-fg-2">
             {label}
           </label>
         )}
-        <select
-          ref={ref}
-          id={id}
-          className={clsx(
-            "block w-full min-w-0 rounded-lg border px-3 py-[9px] text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500",
-            error ? "border-red-300" : "border-gray-300",
-            className,
-          )}
-          {...props}
-        >
-          {options.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
-          ))}
-        </select>
-        {error && <p className="text-sm text-red-600">{error}</p>}
+        <div className="relative">
+          <select
+            ref={ref}
+            id={id}
+            aria-invalid={error ? true : undefined}
+            className={clsx(
+              fieldClass,
+              "appearance-none pr-9 cursor-pointer",
+              error ? "border-red-300" : "border-line-strong",
+              className,
+            )}
+            {...props}
+          >
+            {options.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+          <ChevronsUpDown className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-fg-3" />
+        </div>
+        {error && <p className="text-[13px] text-bad">{error}</p>}
       </div>
     );
   },

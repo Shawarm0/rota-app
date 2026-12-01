@@ -36,19 +36,22 @@ const icons = {
   info: AlertCircle,
 };
 
-const styles = {
-  success: "bg-green-50 border-green-200 text-green-800",
-  error: "bg-red-50 border-red-200 text-red-800",
-  info: "bg-blue-50 border-blue-200 text-blue-800",
+const iconColors = {
+  success: "text-ok-bright",
+  error: "text-[#f97066]",
+  info: "text-iris-light",
 };
 
 function ToastItem({ toast: t, onRemove }: { toast: Toast; onRemove: () => void }) {
   const Icon = icons[t.type];
   return (
-    <div className={clsx("flex items-center gap-3 rounded-lg border px-4 py-3 shadow-lg", styles[t.type])}>
-      <Icon className="h-5 w-5 flex-shrink-0" />
+    <div
+      role={t.type === "error" ? "alert" : "status"}
+      className="flex items-center gap-3 rounded-xl bg-ink px-4 py-3 text-white shadow-pop animate-sheet-in"
+    >
+      <Icon className={clsx("h-[18px] w-[18px] flex-shrink-0", iconColors[t.type])} />
       <p className="text-sm font-medium flex-1">{t.message}</p>
-      <button onClick={onRemove} className="rounded p-0.5 hover:bg-black/5">
+      <button onClick={onRemove} aria-label="Dismiss" className="rounded-md p-1 text-sidebar-fg hover:bg-white/10 hover:text-white">
         <X className="h-4 w-4" />
       </button>
     </div>
@@ -62,7 +65,7 @@ export function ToastContainer() {
   if (toasts.length === 0) return null;
 
   return (
-    <div className="fixed top-4 right-4 z-[100] flex flex-col gap-2 w-80">
+    <div className="fixed top-3 inset-x-3 z-[100] flex flex-col gap-2 sm:inset-x-auto sm:top-4 sm:right-4 sm:w-[360px]">
       {toasts.map((t) => (
         <ToastItem key={t.id} toast={t} onRemove={() => removeToast(t.id)} />
       ))}

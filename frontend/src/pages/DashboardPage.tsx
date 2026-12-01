@@ -1,112 +1,168 @@
+import { Link } from "react-router-dom";
+import { CalendarDays, ChevronRight, MapPin, ShoppingBag } from "lucide-react";
+import clsx from "clsx";
 import { useAuthStore } from "../stores/authStore";
 import { TopBar } from "../components/layout/TopBar";
-import { ShiftBadge } from "../components/ui/Badge";
+import { Card, CardHeader } from "../components/ui/Card";
 import { Spinner } from "../components/ui/Spinner";
-import { useMyShifts } from "../hooks/useShifts";
-import { Calendar, Clock, ShoppingBag, Palmtree } from "lucide-react";
-import { useNavigate } from "react-router-dom";
-import { formatDate, formatDay, toDateString } from "../lib/dateUtils";
+import { EmptyState } from "../components/ui/EmptyState";
+import { ShiftRow } from "../components/shifts/ShiftRow";
+import { SHIFT_STATUS_LABELS } from "../lib/constants";
+import { useMyShifts, useAvailableShifts } from "../hooks/useShifts";
+import { addDays, getMonday, isSameDay, toDateString } from "../lib/dateUtils";
+import { shiftHours, toHours, formatHours } from "../lib/time";
+import type { Shift } from "../types";
 
-function getTodayFormatted() {
-  return new Date().toLocaleDateString("en-GB", {
-    weekday: "long", day: "numeric", month: "long", year: "numeric",
-  });
+function whenLabel(date: Date) {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const d = new Date(date);
+  d.setHours(0, 0, 0, 0);
+  const days = Math.round((d.getTime() - today.getTime()) / 86_400_000);
+  if (days === 0) return "Today";
+  if (days === 1) return "Tomorrow";
+  return `In ${days} days`;
 }
 
+// A shift is upcoming until it ends
+function isUpcoming(s: Shift, now: Date) {
+  const day = new Date(s.date);
+  if (toDateString(day) > toDateString(now)) return true;
+  if (toDateString(day) < toDateString(now)) return false;
+  const end = toHours(s.startTime) + shiftHours(s.startTime, s.endTime);
+  return end > now.getHours() + now.getMinutes() / 60;
+}
+
+// Employee home: the next shift up front, this week at a glance, and what's coming up
 export function DashboardPage() {
   const user = useAuthStore((s) => s.user);
-  const navigate = useNavigate();
   const { data: shifts, isLoading } = useMyShifts();
+  const { data: openShifts } = useAvailableShifts();
+  const now = new Date();
 
-  const upcomingShifts = shifts
-    ?.filter((s) => new Date(s.date) >= new Date(toDateString(new Date())))
-    .slice(0, 5) || [];
+  const upcoming = (shifts ?? [])
+    .filter((s) => isUpcoming(s, now))
+    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime() || toHours(a.startTime) - toHours(b.startTime));
+  const next = upcoming[0];
+  const later = upcoming.slice(1, 6);
 
-  const nextShift = upcomingShifts[0];
-
-  const quickActions = [
-    { label: "Calendar", icon: Calendar, to: "/calendar", bg: "bg-indigo-50", color: "text-indigo-600" },
-    { label: "My Shifts", icon: Clock, to: "/my-shifts", bg: "bg-emerald-50", color: "text-emerald-600" },
-    { label: "Shift Pot", icon: ShoppingBag, to: "/shift-pot", bg: "bg-purple-50", color: "text-purple-600" },
-    { label: "Holidays", icon: Palmtree, to: "/holidays", bg: "bg-amber-50", color: "text-amber-600" },
-  ];
+  const monday = getMonday(now);
+  const week = Array.from({ length: 7 }, (_, i) => {
+    const date = addDays(monday, i);
+    const dayShifts = (shifts ?? []).filter((s) => isSameDay(s.date, date));
+    return { date, dayShifts, today: isSameDay(date, now) };
+  });
+  const weekHours = week.reduce((sum, d) => sum + d.dayShifts.reduce((h, s) => h + shiftHours(s.startTime, s.endTime), 0), 0);
+  const openCount = openShifts?.length ?? 0;
 
   return (
     <>
-      <TopBar title="Dashboard" subtitle={getTodayFormatted()} />
-      <div className="p-4 md:px-7 md:py-5 flex flex-col gap-5 max-w-[1200px]">
-        {/* Greeting card */}
-        <div className="bg-white border border-gray-200 rounded-xl px-6 py-5">
-          <div className="text-[18px] font-bold text-gray-900">Hello, {user?.firstName}!</div>
-          <div className="text-[13.5px] text-gray-500 mt-0.5">Here's your overview</div>
-        </div>
-
-        {/* Quick links grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-          {quickActions.map(({ label, icon: Icon, to, bg, color }) => (
-            <button
-              key={to}
-              onClick={() => navigate(to)}
-              className="bg-white border border-gray-200 rounded-xl py-[22px] px-4 flex flex-col items-center gap-[10px] cursor-pointer hover:border-gray-300 transition-colors"
-            >
-              <div className={`w-10 h-10 rounded-[10px] ${bg} ${color} flex items-center justify-center`}>
-                <Icon className="h-5 w-5" />
-              </div>
-              <span className="text-[13.5px] font-semibold text-gray-900">{label}</span>
-            </button>
-          ))}
-        </div>
-
-        {/* Next Shift */}
-        {nextShift && (
-          <div className="bg-white border border-gray-200 rounded-xl px-5 py-[18px]">
-            <div className="text-sm font-bold text-gray-900 mb-[14px]">Next Shift</div>
-            <div className="flex items-center justify-between gap-3 flex-wrap">
-              <div className="flex items-center gap-[14px] min-w-0">
-                <div className="w-10 h-10 rounded-[10px] bg-indigo-50 text-indigo-600 flex items-center justify-center flex-shrink-0">
-                  <Clock className="h-[19px] w-[19px]" />
-                </div>
-                <div>
-                  <div className="text-[14.5px] font-semibold text-gray-900">
-                    {formatDay(nextShift.date)} {formatDate(nextShift.date)}
-                  </div>
-                  <div className="text-[12.5px] text-gray-500">
-                    {nextShift.startTime} - {nextShift.endTime}
-                    {nextShift.location && ` · ${nextShift.location}`}
-                  </div>
-                </div>
-              </div>
-              <ShiftBadge status={nextShift.status} />
-            </div>
-          </div>
-        )}
-
-        {/* Upcoming Shifts */}
-        <div className="bg-white border border-gray-200 rounded-xl overflow-hidden">
-          <div className="px-5 py-[18px] border-b border-gray-200">
-            <div className="text-sm font-bold text-gray-900">Upcoming Shifts</div>
-          </div>
+      <TopBar
+        eyebrow={now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}
+        title={`Hi, ${user?.firstName ?? ""}`}
+      />
+      <div className="grid max-w-[1200px] items-start gap-4 px-4 pb-10 pt-3 md:gap-5 md:px-8 md:pt-0 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+        <div className="flex flex-col gap-4 md:gap-5">
           {isLoading ? (
-            <div className="px-5 py-6 flex justify-center"><Spinner size="sm" /></div>
-          ) : upcomingShifts.length === 0 ? (
-            <div className="px-5 py-6 text-sm text-gray-500">No upcoming shifts</div>
+            <div className="flex justify-center rounded-sheet bg-ink py-16"><Spinner className="text-white" /></div>
+          ) : next ? (
+            <section aria-label="Next shift" className="rounded-sheet bg-ink px-[18px] pb-[18px] pt-4 text-white shadow-float sm:px-6 sm:pb-6 sm:pt-5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold tracking-[0.08em] text-[#b4b9c3]">NEXT SHIFT</span>
+                <span className="rounded-full bg-iris/30 px-2.5 py-0.5 text-xs font-medium text-[#c7c8fa]">{whenLabel(new Date(next.date))}</span>
+              </div>
+              <div className="tnum mt-2 text-[32px] font-semibold leading-[38px] tracking-[-0.03em] sm:text-[40px] sm:leading-[46px]">
+                {next.startTime} – {next.endTime}
+              </div>
+              <div className="mt-1 flex flex-wrap gap-x-3.5 gap-y-1 text-sm text-[#b4b9c3]">
+                <span>
+                  {new Date(next.date).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })} ·{" "}
+                  {formatHours(shiftHours(next.startTime, next.endTime)).replace("h", " hours")}
+                </span>
+                {(next.location ?? next.rota?.location?.name) && (
+                  <span className="inline-flex items-center gap-1">
+                    <MapPin className="h-3.5 w-3.5" />
+                    {next.location ?? next.rota?.location?.name}
+                  </span>
+                )}
+                {next.status !== "ASSIGNED" && <span>{SHIFT_STATUS_LABELS[next.status]}</span>}
+              </div>
+              {next.notes && <p className="mt-3 rounded-[10px] bg-ink-2 px-3 py-2 text-[13px] text-[#d5d8de]">{next.notes}</p>}
+              <div className="mt-4 grid grid-cols-2 gap-2">
+                <Link to="/holidays" className="flex h-[42px] items-center justify-center rounded-xl bg-ink-2 text-sm font-medium text-white hover:bg-ink-3">
+                  Book time off
+                </Link>
+                <Link to="/calendar" className="flex h-[42px] items-center justify-center rounded-xl bg-white text-sm font-medium text-fg hover:bg-canvas">
+                  View calendar
+                </Link>
+              </div>
+            </section>
           ) : (
-            <div>
-              {upcomingShifts.map((s) => (
-                <div key={s.id} className="flex items-center justify-between gap-3 px-5 py-[14px] border-t first:border-t-0 border-gray-100 flex-wrap">
-                  <div>
-                    <div className="text-[13.5px] font-semibold text-gray-900">
-                      {formatDay(s.date)} {formatDate(s.date)}
-                    </div>
-                    <div className="text-[12.5px] text-gray-500 mt-[1px]">
-                      {s.startTime} - {s.endTime}
-                    </div>
-                  </div>
-                  <ShiftBadge status={s.status} />
-                </div>
-              ))}
-            </div>
+            <Card>
+              <EmptyState icon={CalendarDays} title="No upcoming shifts" description="When your next rota is published, your shifts will show here." />
+            </Card>
           )}
+
+          <Card padding={false}>
+            <CardHeader title="This week" subtitle={`${formatHours(weekHours)} scheduled`} className="pb-2" />
+            <div className="tnum grid grid-cols-7 gap-1 px-2.5 pb-3 text-center sm:px-4">
+              {week.map(({ date, dayShifts, today }) => {
+                const extra = dayShifts.some((s) => s.status === "ADDITIONAL");
+                return (
+                  <div
+                    key={date.toISOString()}
+                    aria-label={`${date.toLocaleDateString("en-GB", { weekday: "long", day: "numeric" })}: ${dayShifts.length ? dayShifts.map((s) => `${s.startTime} to ${s.endTime}`).join(", ") : "day off"}`}
+                    className={clsx("flex h-[60px] flex-col items-center justify-center rounded-xl", today ? "bg-ink text-white" : "text-fg")}
+                  >
+                    <span className={clsx("text-[11px] font-medium", today ? "text-white/75" : "text-fg-3")}>
+                      {date.toLocaleDateString("en-GB", { weekday: "narrow" })}
+                    </span>
+                    <span className="text-base font-semibold">{date.getDate()}</span>
+                    <span
+                      className={clsx(
+                        "mt-0.5 h-[5px] w-[5px] rounded-full",
+                        dayShifts.length === 0 ? "bg-transparent" : extra ? "bg-ok-bright" : today ? "bg-iris-light" : "bg-iris",
+                      )}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          </Card>
+        </div>
+
+        <div className="flex flex-col gap-4 md:gap-5">
+          <Card padding={false} className="overflow-hidden">
+            <CardHeader
+              title="Coming up"
+              actions={<Link to="/my-shifts" className="text-[13px] font-medium text-iris hover:text-iris-hover">All shifts</Link>}
+              className="pb-1"
+            />
+            {isLoading ? (
+              <div className="flex justify-center py-8"><Spinner size="sm" /></div>
+            ) : later.length === 0 ? (
+              <p className="px-5 pb-5 pt-1 text-[13px] text-fg-3">Nothing else scheduled yet.</p>
+            ) : (
+              <div className="divide-y divide-line-soft">
+                {later.map((s) => (
+                  <ShiftRow key={s.id} shift={s} className="py-2.5" />
+                ))}
+              </div>
+            )}
+          </Card>
+
+          <Link to="/shift-pot" className="flex items-center gap-3 rounded-card border border-line bg-white px-4 py-3 shadow-card transition-colors hover:border-line-strong">
+            <span className="flex h-[38px] w-[38px] flex-shrink-0 items-center justify-center rounded-xl bg-iris-soft text-iris">
+              <ShoppingBag className="h-[18px] w-[18px]" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold text-fg">
+                {openCount > 0 ? `${openCount} open ${openCount === 1 ? "shift" : "shifts"} to pick up` : "Shift pot"}
+              </span>
+              <span className="block text-[13px] text-fg-3">{openCount > 0 ? "Pick up extra hours" : "No open shifts right now"}</span>
+            </span>
+            <ChevronRight className="h-4 w-4 text-fg-3" />
+          </Link>
         </div>
       </div>
     </>

@@ -1,167 +1,113 @@
-import { NavLink, useLocation } from "react-router-dom";
-import { useEffect } from "react";
-import {
-  LayoutDashboard,
-  Calendar,
-  Clock,
-  ShoppingBag,
-  Palmtree,
-  Bell,
-  Settings,
-  Users,
-  CalendarPlus,
-  BarChart3,
-  AlertCircle,
-  LogOut,
-  Shield,
-  LayoutTemplate,
-} from "lucide-react";
-import { useAuthStore } from "../../stores/authStore";
-import { useUiStore } from "../../stores/uiStore";
-import { useLogout } from "../../hooks/useAuth";
-import { useIsDesktop } from "../../hooks/useMediaQuery";
-import { usePermissions } from "../../hooks/usePermissions";
+import { NavLink } from "react-router-dom";
+import { LogOut } from "lucide-react";
 import clsx from "clsx";
+import { useAuthStore } from "../../stores/authStore";
+import { useLogout } from "../../hooks/useAuth";
+import { usePermissions } from "../../hooks/usePermissions";
+import { useNavCounts } from "../../hooks/useNavCounts";
+import { sidebarGroups, sidebarFooter, roleLabel, type NavItem } from "../../lib/navigation";
+import { Avatar } from "../ui/Avatar";
+import { BrandMark } from "./BrandMark";
 
-const navLinkClass = ({ isActive }: { isActive: boolean }) =>
-  clsx(
-    "flex items-center gap-2.5 rounded-lg px-3 py-[9px] text-[14px] transition-colors",
-    isActive ? "bg-indigo-50 text-gray-900 font-semibold" : "text-gray-500 font-medium hover:bg-gray-100 hover:text-gray-900",
-  );
-
-const navIconClass = (isActive: boolean) =>
-  clsx("h-[18px] w-[18px] flex-shrink-0", isActive ? "text-indigo-600" : "text-gray-400");
-
-export function Sidebar() {
-  const user = useAuthStore((s) => s.user);
-  const { isManager, isAssistantManager } = usePermissions();
-  const isSystemAdmin = user?.role === "SYSTEM_ADMIN";
-  const logoutMutation = useLogout();
-  const isDesktop = useIsDesktop();
-  const sidebarOpen = useUiStore((s) => s.sidebarOpen);
-  const setSidebarOpen = useUiStore((s) => s.setSidebarOpen);
-  const location = useLocation();
-
-  useEffect(() => {
-    if (!isDesktop) setSidebarOpen(false);
-  }, [location.pathname, isDesktop, setSidebarOpen]);
-
-  const sidebarContent = (
-    <aside
+function NavBadge({ item, counts }: { item: NavItem; counts: ReturnType<typeof useNavCounts> }) {
+  if (!item.badge) return null;
+  const count = counts[item.badge];
+  if (!count) return null;
+  if (item.badge === "notifications") {
+    return <span className="h-[7px] w-[7px] rounded-full bg-[#f97066]" aria-label={`${count} unread`} />;
+  }
+  const urgent = item.badge === "cover" || item.badge === "requests";
+  return (
+    <span
       className={clsx(
-        "flex flex-col bg-white border-r border-gray-200",
-        isDesktop
-          ? "w-56 h-screen sticky top-0 flex-shrink-0"
-          : "fixed top-0 left-0 h-full w-[260px] z-50 transition-transform duration-200 ease-out",
-        !isDesktop && (sidebarOpen ? "translate-x-0" : "-translate-x-full"),
+        "tnum rounded-full px-[7px] text-xs font-semibold leading-5",
+        urgent ? "bg-warn-light/15 text-warn-light" : "bg-ink-3 text-line-strong",
       )}
     >
-      <div className="flex items-center gap-[10px] px-6 h-16 border-b border-gray-200 flex-shrink-0">
-        <img src="/icon.png" alt="Logo" className="h-[30px] w-[30px] rounded-lg object-cover flex-shrink-0" />
-        <span className="text-base font-bold text-gray-900 tracking-[-0.01em]">Rota</span>
-      </div>
-
-      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-0.5">
-        {/* The system admin only deals with admin features */}
-        {!isSystemAdmin && (
-          <>
-          <NavLink to="/dashboard" className={navLinkClass}>
-            {({ isActive }) => <><LayoutDashboard className={navIconClass(isActive)} />Dashboard</>}
-          </NavLink>
-          <NavLink to="/calendar" className={navLinkClass}>
-            {({ isActive }) => <><Calendar className={navIconClass(isActive)} />Calendar</>}
-          </NavLink>
-          <NavLink to="/my-shifts" className={navLinkClass}>
-            {({ isActive }) => <><Clock className={navIconClass(isActive)} />My Shifts</>}
-          </NavLink>
-          <NavLink to="/shift-pot" className={navLinkClass}>
-            {({ isActive }) => <><ShoppingBag className={navIconClass(isActive)} />Shift Pot</>}
-          </NavLink>
-          <NavLink to="/holidays" className={navLinkClass}>
-            {({ isActive }) => <><Palmtree className={navIconClass(isActive)} />Holidays</>}
-          </NavLink>
-          <NavLink to="/notifications" className={navLinkClass}>
-            {({ isActive }) => <><Bell className={navIconClass(isActive)} />Notifications</>}
-          </NavLink>
-
-          {(isManager || isAssistantManager) && (
-            <>
-              <div className="pt-4 pb-1">
-                <p className="px-3 text-[11px] font-bold text-gray-400 uppercase tracking-[0.04em]">
-                  {isManager ? "Manager" : "Team"}
-                </p>
-              </div>
-              {isManager && (
-                <NavLink to="/manager" end className={navLinkClass}>
-                  {({ isActive }) => <><LayoutDashboard className={navIconClass(isActive)} />Dashboard</>}
-                </NavLink>
-              )}
-              <NavLink to="/manager/employees" className={navLinkClass}>
-                {({ isActive }) => <><Users className={navIconClass(isActive)} />Employees</>}
-              </NavLink>
-              {isManager && (
-                <NavLink to="/manager/rota-builder" className={navLinkClass}>
-                  {({ isActive }) => <><CalendarPlus className={navIconClass(isActive)} />Rota Builder</>}
-                </NavLink>
-              )}
-              {isManager && (
-              <NavLink to="/manager/shift-templates" className={navLinkClass}>
-                {({ isActive }) => <><LayoutTemplate className={navIconClass(isActive)} />Shift Templates</>}
-              </NavLink>
-            )}
-            <NavLink to="/manager/shifts-to-cover" className={navLinkClass}>
-                {({ isActive }) => <><AlertCircle className={navIconClass(isActive)} />Shifts to Cover</>}
-              </NavLink>
-              <NavLink to="/manager/reports" className={navLinkClass}>
-                {({ isActive }) => <><BarChart3 className={navIconClass(isActive)} />Reports</>}
-              </NavLink>
-            </>
-          )}
-          </>
-        )}
-
-        {isSystemAdmin && (
-          <NavLink to="/admin" className={navLinkClass}>
-            {({ isActive }) => <><Shield className={navIconClass(isActive)} />System Admin</>}
-          </NavLink>
-        )}
-      </nav>
-
-      <div className="border-t border-gray-200 px-3 py-2 space-y-0.5">
-        <NavLink to="/settings" className={navLinkClass}>
-          {({ isActive }) => <><Settings className={navIconClass(isActive)} />Settings</>}
-        </NavLink>
-        <button
-          onClick={() => logoutMutation.mutate()}
-          className="flex w-full items-center gap-2.5 rounded-lg px-3 py-[9px] text-[14px] font-medium text-gray-500 hover:bg-gray-100 hover:text-gray-900 transition-colors"
-        >
-          <LogOut className="h-[18px] w-[18px] text-gray-400" />Logout
-        </button>
-      </div>
-
-      {user && (
-        <div className="border-t border-gray-200 px-4 py-3 flex items-center gap-[10px]">
-          <div className="h-[34px] w-[34px] rounded-full bg-indigo-50 text-indigo-600 flex items-center justify-center text-[13px] font-bold flex-shrink-0">
-            {(user.firstName[0] || "")}{(user.lastName[0] || "")}
-          </div>
-          <div className="min-w-0">
-            <p className="text-[13px] font-semibold text-gray-900 truncate">{user.firstName} {user.lastName}</p>
-            <p className="text-[12px] text-gray-500">{user.role === "OWNER" ? "Owner" : user.role === "MANAGER" ? "Store Manager" : user.role === "SYSTEM_ADMIN" ? "Admin" : isAssistantManager ? "Assistant Manager" : "Employee"}</p>
-          </div>
-        </div>
-      )}
-    </aside>
+      {count}
+    </span>
   );
+}
+
+function SidebarLink({ item, counts }: { item: NavItem; counts: ReturnType<typeof useNavCounts> }) {
+  const Icon = item.icon;
+  return (
+    <NavLink
+      to={item.to}
+      end={item.end}
+      className={({ isActive }) =>
+        clsx(
+          "flex h-[34px] items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium transition-colors",
+          isActive ? "bg-ink-2 text-white" : "text-sidebar-fg hover:bg-[#1a1d24] hover:text-white",
+        )
+      }
+    >
+      {({ isActive }) => (
+        <>
+          <Icon className={clsx("h-4 w-4", isActive && "text-iris-light")} strokeWidth={1.9} />
+          <span className="flex-1 truncate">{item.label}</span>
+          <NavBadge item={item} counts={counts} />
+        </>
+      )}
+    </NavLink>
+  );
+}
+
+// Desktop navigation: a dark column with the brand, grouped links, and the signed-in person at the bottom
+export function Sidebar() {
+  const user = useAuthStore((s) => s.user);
+  const { isManager, isAssistantManager, homeStore } = usePermissions();
+  const isSystemAdmin = user?.role === "SYSTEM_ADMIN";
+  const logoutMutation = useLogout();
+  const counts = useNavCounts();
+  const groups = sidebarGroups({ isManager, isAssistantManager, isSystemAdmin });
+  const footer = isSystemAdmin ? sidebarFooter.filter((i) => i.to !== "/notifications") : sidebarFooter;
 
   return (
-    <>
-      {!isDesktop && sidebarOpen && (
-        <div
-          className="fixed inset-0 z-40 bg-black/40 transition-opacity"
-          onClick={() => setSidebarOpen(false)}
-        />
-      )}
-      {sidebarContent}
-    </>
+    <aside className="sticky top-0 flex h-screen w-60 flex-shrink-0 flex-col bg-ink px-3 py-3.5 text-sidebar-fg">
+      <div className="flex items-center gap-2.5 px-1.5 pb-4 pt-1">
+        <BrandMark className="h-[30px] w-[30px]" />
+        <div className="min-w-0">
+          <div className="text-sm font-semibold text-white">Rota</div>
+          <div className="truncate text-xs">{homeStore?.name ?? (isSystemAdmin ? "Administration" : "All stores")}</div>
+        </div>
+      </div>
+
+      <nav aria-label="Main" className="flex-1 space-y-0.5 overflow-y-auto">
+        {groups.map((group, i) => (
+          <div key={group.label ?? i} className="space-y-0.5">
+            {group.label && <div className="px-2.5 pb-1 pt-4 text-xs text-sidebar-label">{group.label}</div>}
+            {group.items.map((item) => (
+              <SidebarLink key={item.to + item.label} item={item} counts={counts} />
+            ))}
+          </div>
+        ))}
+      </nav>
+
+      <div className="space-y-0.5 pt-4">
+        {footer.map((item) => (
+          <SidebarLink key={item.to} item={item} counts={counts} />
+        ))}
+        {user && (
+          <div className="mt-2.5 flex items-center gap-2.5 border-t border-ink-2 px-1.5 pt-3">
+            <Avatar firstName={user.firstName} lastName={user.lastName} className="!bg-[#2b2f3a] !text-white" />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[13px] font-semibold text-white">
+                {user.firstName} {user.lastName}
+              </p>
+              <p className="text-xs">{roleLabel(user.role, isAssistantManager)}</p>
+            </div>
+            <button
+              onClick={() => logoutMutation.mutate()}
+              aria-label="Log out"
+              title="Log out"
+              className="rounded-lg p-1.5 text-sidebar-fg transition-colors hover:bg-ink-2 hover:text-white"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+      </div>
+    </aside>
   );
 }

@@ -1,6 +1,7 @@
 import { useState, useMemo } from "react";
 import { useForm } from "react-hook-form";
-import { ChevronLeft, ChevronRight, Plus, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, ChevronsUpDown, Plus, Trash2 } from "lucide-react";
+import { compactFieldClass } from "../components/ui/styles";
 import { TopBar } from "../components/layout/TopBar";
 import { Modal } from "../components/ui/Modal";
 import { Input } from "../components/ui/Input";
@@ -16,7 +17,7 @@ import { usePermissions } from "../hooks/usePermissions";
 import { AdditionalShiftModal } from "../components/shifts/AdditionalShiftModal";
 import * as shiftApi from "../api/shift.api";
 import * as userApi from "../api/user.api";
-import { isSameDay, toDateString, formatDate } from "../lib/dateUtils";
+import { isSameDay, toDateString } from "../lib/dateUtils";
 import type { Shift, ShiftStatus } from "../types";
 import clsx from "clsx";
 import { useAuthStore } from "../stores/authStore";
@@ -33,7 +34,7 @@ const ALL_STATUSES: { value: ShiftStatus; label: string }[] = [
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const WEEKDAYS_SHORT = ["M", "T", "W", "T", "F", "S", "S"];
 // Staff without a category the viewer can see (including other stores' staff) show in the default blue
-const DEFAULT_CAT_COLOR = "#4F46E5";
+const DEFAULT_CAT_COLOR = "#5B5BD6";
 // Employees never see categories, so their own shifts use the default colour too
 const OWN_SHIFT_COLOR = DEFAULT_CAT_COLOR;
 
@@ -96,7 +97,7 @@ function ShiftPill({ shift, label, color }: { shift: Shift; label?: string; colo
 
   if (shift.status === "AVAILABLE") {
     return (
-      <span className="inline-flex items-center rounded px-0.5 py-0 text-[9.5px] font-semibold border border-dashed border-gray-300 text-gray-400 bg-white leading-[16px]">
+      <span className="hatch-open inline-flex items-center rounded-md border border-line px-1 py-0 text-[10px] font-semibold leading-[18px] text-fg-2">
         Open
       </span>
     );
@@ -107,7 +108,7 @@ function ShiftPill({ shift, label, color }: { shift: Shift; label?: string; colo
     return (
       <span
         title="Awaiting approval from their home store"
-        className="inline-flex items-center rounded px-0.5 py-0 text-[9.5px] font-semibold border border-dashed border-amber-500 text-amber-700 bg-amber-50 leading-[16px]"
+        className="inline-flex items-center rounded-md border border-dashed border-warn-line bg-warn-soft px-1 py-0 text-[10px] font-semibold leading-[18px] text-warn-ink"
       >
         {label ?? getInitials(shift)}?
       </span>
@@ -117,7 +118,7 @@ function ShiftPill({ shift, label, color }: { shift: Shift; label?: string; colo
   if (shift.status === "ADDITIONAL") {
     return (
       <span
-        className="inline-flex items-center gap-[1px] rounded px-0.5 py-0 text-[9.5px] font-semibold leading-[16px]"
+        className="tnum inline-flex items-center gap-[1px] rounded-md px-1 py-0 text-[10px] font-semibold leading-[18px]"
         style={{
           backgroundColor: `${catColor}18`,
           color: catColor,
@@ -131,7 +132,7 @@ function ShiftPill({ shift, label, color }: { shift: Shift; label?: string; colo
 
   return (
     <span
-      className="inline-flex items-center rounded px-0.5 py-0 text-[9.5px] font-bold text-white leading-[16px]"
+      className="tnum inline-flex items-center rounded-md px-1 py-0 text-[10px] font-semibold leading-[18px] text-white"
       style={{ backgroundColor: catColor }}
     >
       {label ?? getInitials(shift)}
@@ -266,21 +267,21 @@ export function CalendarPage() {
     <div
       key={shift.id}
       className={clsx(
-        "flex items-center justify-between rounded-lg border p-3",
+        "flex items-center justify-between gap-3 rounded-xl border border-line p-3.5",
         nested && "bg-white",
-        isManager && canEditStore(shift.location ?? shift.rota?.location?.name) && "cursor-pointer hover:bg-gray-50",
+        isManager && canEditStore(shift.location ?? shift.rota?.location?.name) && "cursor-pointer transition-colors hover:border-line-strong hover:bg-gray-50",
       )}
       onClick={() => isManager && canEditStore(shift.location ?? shift.rota?.location?.name) && handleEditShift(shift)}
     >
       <div className="space-y-1">
         <div className="flex items-center gap-2">
           {shift.status === "AVAILABLE" ? (
-            <span className="inline-flex items-center rounded-full px-3 py-[5px] text-xs font-semibold bg-gray-100 text-gray-600">
+            <span className="inline-flex items-center rounded-full border border-dashed border-line-strong bg-line-soft px-2.5 py-0.5 text-xs font-medium text-fg-2">
               Available
             </span>
           ) : (
             <span
-              className="inline-flex items-center rounded-full px-3 py-[5px] text-xs font-semibold"
+              className="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium"
               style={{
                 backgroundColor: `${shiftColor(shift)}18`,
                 color: shiftColor(shift),
@@ -293,17 +294,17 @@ export function CalendarPage() {
             <span className="text-xs text-gray-500">{shift.user.firstName} {shift.user.lastName}</span>
           )}
         </div>
-        <p className="text-sm text-gray-700">
-          {shift.startTime} - {shift.endTime}
+        <p className="tnum text-sm font-medium text-fg">
+          {shift.startTime} – {shift.endTime}
           {shift.location && ` · ${shift.location}`}
         </p>
-        {shift.notes && <p className="text-xs text-gray-400">{shift.notes}</p>}
+        {shift.notes && <p className="text-xs text-gray-500">{shift.notes}</p>}
         {shift.crossStoreStatus === "PENDING" && (
           <p className="text-xs font-medium text-amber-700">Awaiting approval from their home store's manager</p>
         )}
       </div>
       {isManager && canEditStore(shift.location ?? shift.rota?.location?.name) && (
-        <span className="text-xs text-gray-400">Edit &rarr;</span>
+        <ChevronRight className="h-4 w-4 flex-shrink-0 text-fg-3" aria-label="Edit" />
       )}
     </div>
   );
@@ -325,51 +326,54 @@ export function CalendarPage() {
     <>
       <TopBar
         title="Calendar"
-        subtitle="Rota & holiday overview"
+        subtitle="Rotas and holidays at a glance"
         actions={
           isManager && (
-            <button
-              onClick={() => setShowAddShift(true)}
-              className="flex items-center gap-[7px] bg-indigo-600 text-white rounded-lg px-4 py-[9px] text-[13.5px] font-semibold cursor-pointer hover:bg-indigo-700 transition-colors whitespace-nowrap"
-            >
-              <Plus className="h-[15px] w-[15px]" /> Additional Shift
-            </button>
+            <Button onClick={() => setShowAddShift(true)}>
+              <Plus className="h-4 w-4" /> Additional shift
+            </Button>
           )
         }
       />
-      <div className="p-4 md:p-7 max-w-[1400px]">
-        <div className="bg-white border border-gray-200 rounded-xl overflow-hidden">
+      <div className="px-4 pb-10 pt-3 md:px-8 md:pt-0 max-w-[1400px]">
+        <div className="bg-white border border-line rounded-card shadow-card overflow-hidden">
           {/* Toolbar */}
-          <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-gray-200 flex-wrap">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-5">
             <div className="flex items-center gap-1.5">
               <button
                 onClick={prevMonth}
-                className="w-[30px] h-[30px] rounded-[7px] border border-gray-200 bg-white flex items-center justify-center hover:bg-gray-50 text-gray-600"
+                aria-label="Previous month"
+                className="flex h-9 w-9 items-center justify-center rounded-lg border border-line-strong bg-white text-fg-2 hover:bg-canvas"
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
-              <div className="text-base font-bold text-gray-900 min-w-[150px] text-center">
+              <div className="min-w-[160px] text-center text-[17px] font-semibold tracking-[-0.01em]">
                 {monthLabel}
               </div>
               <button
                 onClick={nextMonth}
-                className="w-[30px] h-[30px] rounded-[7px] border border-gray-200 bg-white flex items-center justify-center hover:bg-gray-50 text-gray-600"
+                aria-label="Next month"
+                className="flex h-9 w-9 items-center justify-center rounded-lg border border-line-strong bg-white text-fg-2 hover:bg-canvas"
               >
                 <ChevronRight className="h-4 w-4" />
               </button>
+              <Button variant="secondary" size="sm" className="ml-1.5 h-9" onClick={() => setCurrentDate(new Date())}>
+                Today
+              </Button>
             </div>
             {isManager && (oneStoreAtATime || (locations?.length ?? 0) > 1) && (
               <div className="relative">
                 <select
+                  aria-label="Store"
                   value={locationFilter}
                   onChange={(e) => setLocationFilter(e.target.value)}
-                  className="appearance-none px-3 py-2 pr-8 border border-gray-200 rounded-lg text-[13px] text-gray-800 bg-white cursor-pointer outline-none"
+                  className={clsx(compactFieldClass, "cursor-pointer appearance-none pr-8 font-medium")}
                 >
                   {locationOptions.map((o) => (
                     <option key={o.value} value={o.value}>{o.label}</option>
                   ))}
                 </select>
-                <ChevronRight className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3 w-3 text-gray-400 rotate-90 pointer-events-none" />
+                <ChevronsUpDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-fg-3" />
               </div>
             )}
           </div>
@@ -384,7 +388,7 @@ export function CalendarPage() {
               <div className="md:hidden">
                 <div className="grid grid-cols-7 px-2">
                   {WEEKDAYS_SHORT.map((wd, i) => (
-                    <div key={i} className="py-1.5 text-center text-[11px] font-semibold text-gray-400 uppercase tracking-wide">
+                    <div key={i} className="py-2 text-center text-[11px] font-medium text-fg-3">
                       {wd}
                     </div>
                   ))}
@@ -412,13 +416,13 @@ export function CalendarPage() {
                         >
                           <div className="flex justify-center mb-1">
                             {isToday ? (
-                              <span className="w-[28px] h-[28px] rounded-full bg-indigo-600 text-white text-[14px] font-bold flex items-center justify-center">
+                              <span className="flex h-[28px] w-[28px] items-center justify-center rounded-full bg-ink text-[14px] font-semibold text-white">
                                 {dayNum}
                               </span>
                             ) : (
                               <span className={clsx(
                                 "w-[28px] h-[28px] text-[14px] font-semibold flex items-center justify-center",
-                                isWeekend ? "text-gray-400" : hasApprovedHoliday ? "text-red-500" : "text-gray-800",
+                                isWeekend ? "text-gray-500" : hasApprovedHoliday ? "text-red-500" : "text-gray-800",
                               )}>
                                 {dayNum}
                               </span>
@@ -426,7 +430,7 @@ export function CalendarPage() {
                           </div>
                           <div className="flex flex-col gap-[3px] items-center overflow-hidden px-0.5">
                             {dayHolidays.filter((h) => h.status === "APPROVED").slice(0, 1).map((h) => (
-                              <span key={h.id} className="w-full rounded bg-red-100 text-red-600 text-[8px] font-semibold leading-[14px] px-1 truncate text-center">
+                              <span key={h.id} className="w-full rounded bg-red-100 text-red-600 text-[10px] font-semibold leading-[14px] px-1 truncate text-center">
                                 {h.user ? h.user.firstName : "Off"}
                               </span>
                             ))}
@@ -437,7 +441,7 @@ export function CalendarPage() {
                               <ShiftPill key={s.id} shift={s} label={isManager ? undefined : s.startTime} color={shiftColor(s)} />
                             ))}
                             {dayPills.length > (hasApprovedHoliday ? 1 : 2) && (
-                              <span className="text-[9px] text-gray-400 font-medium">
+                              <span className="text-[10px] text-gray-500 font-medium">
                                 +{dayPills.length - (hasApprovedHoliday ? 1 : 2)}
                               </span>
                             )}
@@ -451,9 +455,9 @@ export function CalendarPage() {
 
               {/* Desktop grid view */}
               <div className="hidden md:block">
-                <div className="grid grid-cols-7 border-b border-gray-200">
+                <div className="grid grid-cols-7 border-b border-line bg-gray-50">
                   {WEEKDAYS.map((wd) => (
-                    <div key={wd} className="py-2.5 text-center text-xs font-semibold text-gray-500">
+                    <div key={wd} className="py-2.5 text-center text-xs font-medium text-fg-3">
                       {wd}
                     </div>
                   ))}
@@ -462,7 +466,7 @@ export function CalendarPage() {
                   <div key={wi} className="grid grid-cols-7 border-b border-gray-100 last:border-0">
                     {week.map((dayNum, di) => {
                       if (!dayNum) {
-                        return <div key={`empty-${di}`} className="p-2.5 min-h-[80px] bg-white" />;
+                        return <div key={`empty-${di}`} className="min-h-[112px] border-l border-line-soft bg-gray-50/60 p-2.5 first:border-l-0" />;
                       }
                       const day = new Date(year, month, dayNum);
                       const dayShifts = getShiftsForDay(day);
@@ -473,36 +477,36 @@ export function CalendarPage() {
                       const hasPendingHoliday = dayHolidays.some((h) => h.status === "PENDING");
 
                       let bg = "bg-white";
-                      if (isToday) bg = "bg-indigo-50/60";
-                      if (hasApprovedHoliday) bg = "bg-red-50/80";
+                      if (isToday) bg = "bg-iris-soft/40";
+                      if (hasApprovedHoliday) bg = "bg-bad-soft/60";
 
                       return (
                         <div
                           key={dayNum}
                           className={clsx(
-                            "p-2.5 min-h-[80px] border-l border-gray-100 first:border-l-0 cursor-pointer hover:bg-gray-50/50 transition-colors",
+                            "min-h-[112px] cursor-pointer border-l border-line-soft p-2.5 transition-colors first:border-l-0 hover:bg-gray-50",
                             bg,
                           )}
                           onClick={() => handleDayClick(day, dayShifts)}
                         >
                           <div className={clsx(
-                            "text-[13px]",
-                            isToday ? "font-bold text-indigo-600" : hasApprovedHoliday ? "font-bold text-red-500" : "font-medium text-gray-800",
+                            "tnum flex h-6 w-6 items-center justify-center rounded-full text-[13px]",
+                            isToday ? "bg-ink font-semibold text-white" : hasApprovedHoliday ? "font-semibold text-bad" : "font-medium text-fg",
                           )}>
                             {dayNum}
                           </div>
                           {dayHolidays.filter((h) => h.status === "APPROVED").map((h) => (
-                            <div key={h.id} className="text-[11.5px] font-semibold text-red-500 mt-0.5 truncate">
+                            <div key={h.id} className="text-xs font-semibold text-red-500 mt-0.5 truncate">
                               {h.user ? h.user.firstName : "Holiday"}
                             </div>
                           ))}
                           {dayShifts.length > 0 && (
-                            <div className="flex flex-col gap-[3px] mt-1">
+                            <div className="mt-1.5 flex flex-col items-start gap-[3px]">
                               {dayPills.slice(0, 3).map((s) => (
                                 <ShiftPill key={s.id} shift={s} label={isManager ? undefined : `${s.startTime}–${s.endTime}`} color={shiftColor(s)} />
                               ))}
                               {dayPills.length > 3 && (
-                                <span className="text-[10px] text-gray-400 font-medium">
+                                <span className="text-[10px] text-gray-500 font-medium">
                                   +{dayPills.length - 3} more
                                 </span>
                               )}
@@ -521,48 +525,48 @@ export function CalendarPage() {
           )}
 
           {/* Legend */}
-          <div className="flex items-center gap-5 flex-wrap px-5 py-4 border-t border-gray-200">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-line px-4 py-3.5 sm:px-5">
             {!isManager && (
-              <div className="flex items-center gap-[7px] text-[12.5px] text-gray-600">
-                <span className="inline-flex items-center rounded px-1 py-0 text-[9px] font-bold text-white leading-[16px]" style={{ backgroundColor: OWN_SHIFT_COLOR }}>
+              <div className="flex items-center gap-[7px] text-[13px] text-fg-2">
+                <span className="inline-flex items-center rounded-md px-1.5 py-0 text-[10px] font-semibold leading-[18px] text-white" style={{ backgroundColor: OWN_SHIFT_COLOR }}>
                   9:00
                 </span>
                 Your shift
               </div>
             )}
             {canSeeCategoryNames && categories?.map((c) => (
-              <div key={c.id} className="flex items-center gap-[7px] text-[12.5px] text-gray-600">
-                <span className="inline-flex items-center rounded px-1 py-0 text-[9px] font-bold text-white leading-[16px]" style={{ backgroundColor: c.color }}>
+              <div key={c.id} className="flex items-center gap-[7px] text-[13px] text-fg-2">
+                <span className="inline-flex items-center rounded-md px-1.5 py-0 text-[10px] font-semibold leading-[18px] text-white" style={{ backgroundColor: c.color }}>
                   AB
                 </span>
                 {isOwner && multiStore && c.location ? `${c.name} · ${c.location.name}` : c.name}
               </div>
             ))}
             {isManager && (
-              <div className="flex items-center gap-[7px] text-[12.5px] text-gray-600">
-                <span className="inline-flex items-center rounded px-1 py-0 text-[9px] font-bold text-white leading-[16px]" style={{ backgroundColor: DEFAULT_CAT_COLOR }}>
+              <div className="flex items-center gap-[7px] text-[13px] text-fg-2">
+                <span className="inline-flex items-center rounded-md px-1.5 py-0 text-[10px] font-semibold leading-[18px] text-white" style={{ backgroundColor: DEFAULT_CAT_COLOR }}>
                   AB
                 </span>
                 {canSeeCategoryNames ? "No category" : "Staff"}
               </div>
             )}
-            <div className="flex items-center gap-[7px] text-[12.5px] text-gray-600">
-              <span className="inline-flex items-center rounded px-1 py-0 text-[9px] font-semibold leading-[16px]" style={{ backgroundColor: `${isManager ? DEFAULT_CAT_COLOR : OWN_SHIFT_COLOR}18`, color: isManager ? DEFAULT_CAT_COLOR : OWN_SHIFT_COLOR, border: `1px solid ${isManager ? DEFAULT_CAT_COLOR : OWN_SHIFT_COLOR}40` }}>
+            <div className="flex items-center gap-[7px] text-[13px] text-fg-2">
+              <span className="inline-flex items-center rounded-md px-1.5 py-0 text-[10px] font-semibold leading-[18px]" style={{ backgroundColor: `${isManager ? DEFAULT_CAT_COLOR : OWN_SHIFT_COLOR}18`, color: isManager ? DEFAULT_CAT_COLOR : OWN_SHIFT_COLOR, border: `1px solid ${isManager ? DEFAULT_CAT_COLOR : OWN_SHIFT_COLOR}40` }}>
                 {isManager ? "+AB" : "9:00"}
               </span>
               Additional
             </div>
-            <div className="flex items-center gap-[7px] text-[12.5px] text-gray-600">
-              <span className="inline-flex items-center rounded px-1 py-0 text-[9px] font-semibold border border-dashed border-gray-300 text-gray-400 bg-white leading-[16px]">
+            <div className="flex items-center gap-[7px] text-[13px] text-fg-2">
+              <span className="hatch-open inline-flex items-center rounded-md border border-line px-1.5 py-0 text-[10px] font-semibold leading-[18px] text-fg-2">
                 Open
               </span>
               Available
             </div>
-            <div className="flex items-center gap-[7px] text-[12.5px] text-gray-600">
+            <div className="flex items-center gap-[7px] text-[13px] text-fg-2">
               <span className="w-2 h-2 rounded-full shrink-0 bg-red-400" />
               Approved holiday
             </div>
-            <div className="flex items-center gap-[7px] text-[12.5px] text-gray-600">
+            <div className="flex items-center gap-[7px] text-[13px] text-fg-2">
               <span className="w-2 h-2 rounded-full shrink-0 bg-amber-400" />
               Requested holiday
             </div>
@@ -574,20 +578,20 @@ export function CalendarPage() {
       <Modal
         open={!!selectedShifts}
         onClose={() => { setSelectedShifts(null); setSelectedDay(null); setOpenGroup(null); }}
-        title={selectedDay ? `Shifts — ${formatDate(selectedDay)}` : "Shift Details"}
+        title={selectedDay ? selectedDay.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }) : "Shift details"}
       >
         {openGroup && (
           <div>
             <button
               type="button"
               onClick={() => setOpenGroup(null)}
-              className="-ml-1.5 -mt-1.5 mb-3 flex items-center gap-1 rounded-md px-1.5 py-1 text-[13px] font-semibold text-indigo-600 hover:bg-indigo-50"
+              className="-ml-1.5 -mt-1.5 mb-3 flex items-center gap-1 rounded-md px-1.5 py-1 text-[13px] font-medium text-iris hover:bg-iris-soft"
             >
               <ChevronLeft className="h-4 w-4" /> Back
             </button>
-            <h3 className="flex items-baseline gap-2 text-[15px] font-bold text-gray-900 mb-2.5">
+            <h3 className="flex items-baseline gap-2 text-[15px] font-semibold text-gray-900 mb-2.5">
               {openGroup[0].user ? `${openGroup[0].user.firstName} ${openGroup[0].user.lastName}` : "Shifts"}
-              <span className="text-xs font-medium text-gray-400">{openGroup.length} shifts</span>
+              <span className="text-xs font-medium text-gray-500">{openGroup.length} shifts</span>
             </h3>
             <div className="space-y-3">{openGroup.map((s) => renderShiftRow(s, true))}</div>
           </div>
@@ -620,9 +624,9 @@ export function CalendarPage() {
             {groupByStore(selectedShifts).map(({ store, shifts: storeShifts }, _i, sections) => (
               <div key={store || "none"}>
                 {sections.length > 1 && (
-                  <h3 className="flex items-baseline gap-2 text-[15px] font-bold text-gray-900 mb-2.5">
+                  <h3 className="flex items-baseline gap-2 text-[15px] font-semibold text-gray-900 mb-2.5">
                     {store || "No store"}
-                    <span className="text-xs font-medium text-gray-400">
+                    <span className="text-xs font-medium text-gray-500">
                       {storeShifts.length} shift{storeShifts.length === 1 ? "" : "s"}
                     </span>
                   </h3>
@@ -635,16 +639,16 @@ export function CalendarPage() {
               const stores = [...new Set(group.map((s) => s.location).filter(Boolean))];
               const statuses = [...new Set(group.map((s) => s.status))];
               return (
-                <div key={personKey} className="rounded-lg border">
+                <div key={personKey} className="rounded-xl border border-line">
                   <button
                     type="button"
-                    className="flex w-full items-center justify-between rounded-lg p-3 text-left cursor-pointer hover:bg-gray-50"
+                    className="flex w-full items-center justify-between rounded-xl p-3.5 text-left cursor-pointer hover:bg-gray-50"
                     onClick={() => setOpenGroup(group)}
                   >
                     <div className="space-y-1">
                       <div className="flex items-center gap-2">
                         <span
-                          className="inline-flex items-center rounded-full px-3 py-[5px] text-xs font-semibold"
+                          className="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium"
                           style={{ backgroundColor: `${shiftColor(first)}18`, color: shiftColor(first) }}
                         >
                           {statuses.map((st) => (st === "ADDITIONAL" ? "Additional" : "Assigned")).join(" + ")}
@@ -663,7 +667,7 @@ export function CalendarPage() {
                         <p className="text-xs font-medium text-amber-700">Awaiting approval from their home store's manager</p>
                       )}
                     </div>
-                    <span className="flex items-center gap-1 text-xs text-gray-400 shrink-0 ml-3">
+                    <span className="flex items-center gap-1 text-xs text-gray-500 shrink-0 ml-3">
                       {group.length} shifts
                       <ChevronRight className="h-3.5 w-3.5" />
                     </span>
@@ -682,11 +686,17 @@ export function CalendarPage() {
 
       {/* Edit shift modal */}
       {isManager && (
-        <Modal open={!!editingShift} onClose={() => setEditingShift(null)} title="Edit Shift">
+        <Modal open={!!editingShift} onClose={() => setEditingShift(null)} title="Edit shift">
           <form onSubmit={shiftForm.handleSubmit(onSaveShift)} className="flex flex-col gap-4">
-            <ShiftTemplatePicker store={shiftForm.watch("location")} onPick={(t) => applyShiftTemplate(t, (field, value) => shiftForm.setValue(field, value))} />
-            <Input id="startTime" label="Start Time" type="time" {...shiftForm.register("startTime", { required: true })} />
-            <Input id="endTime" label="End Time" type="time" {...shiftForm.register("endTime", { required: true })} />
+            <ShiftTemplatePicker
+              store={shiftForm.watch("location")}
+              selected={{ startTime: shiftForm.watch("startTime"), endTime: shiftForm.watch("endTime") }}
+              onPick={(t) => applyShiftTemplate(t, (field, value) => shiftForm.setValue(field, value))}
+            />
+            <div className="grid grid-cols-2 gap-3">
+              <Input id="startTime" label="Start" type="time" {...shiftForm.register("startTime", { required: true })} />
+              <Input id="endTime" label="End" type="time" {...shiftForm.register("endTime", { required: true })} />
+            </div>
             <Select id="userId" label="Employee" options={employeeOptions} {...shiftForm.register("userId")} />
             <Select
               id="location"
@@ -699,9 +709,9 @@ export function CalendarPage() {
               <button
                 type="button"
                 onClick={() => setShowAdvanced(!showAdvanced)}
-                className="text-[13px] text-indigo-600 hover:text-indigo-800 font-semibold"
+                className="text-[13px] font-medium text-iris hover:text-iris-hover"
               >
-                {showAdvanced ? "Hide Advanced" : "Advanced"}
+                {showAdvanced ? "Hide status" : "Change status"}
               </button>
               {showAdvanced && (
                 <div className="mt-3">
@@ -716,14 +726,15 @@ export function CalendarPage() {
             </div>
             <div className="flex justify-between border-t border-gray-200 pt-4 -mx-[22px] px-[22px] -mb-[22px] pb-4">
               <Button
-                variant="danger"
+                variant="danger-ghost"
+                className="-ml-2 px-2"
                 type="button"
                 onClick={() => {
                   deleteShift.mutate(editingShift!.id);
                   setEditingShift(null);
                 }}
               >
-                <Trash2 className="h-3.5 w-3.5 mr-1.5" /> Delete
+                <Trash2 className="h-4 w-4" /> Delete
               </Button>
               <div className="flex gap-2.5">
                 <Button variant="secondary" type="button" onClick={() => setEditingShift(null)}>Cancel</Button>

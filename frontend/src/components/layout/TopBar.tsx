@@ -1,47 +1,59 @@
-import { Bell, Menu } from "lucide-react";
-import { useNavigate } from "react-router-dom";
-import { useUiStore } from "../../stores/uiStore";
+import { Bell } from "lucide-react";
+import { Link } from "react-router-dom";
 import { useUnreadCount } from "../../hooks/useNotifications";
 import { useAuthStore } from "../../stores/authStore";
+import { Avatar } from "../ui/Avatar";
 
 interface TopBarProps {
-  title: string;
-  subtitle?: string;
+  title: React.ReactNode;
+  subtitle?: React.ReactNode;
+  // Small line above the title, e.g. today's date or the section a page belongs to
+  eyebrow?: React.ReactNode;
   actions?: React.ReactNode;
 }
 
-export function TopBar({ title, subtitle, actions }: TopBarProps) {
-  const navigate = useNavigate();
-  const toggleSidebar = useUiStore((s) => s.toggleSidebar);
+// Page header. Desktop: large title with actions on the right. Phone: a sticky bar with notifications and
+// the signed-in person, and the actions on their own row underneath.
+export function TopBar({ title, subtitle, eyebrow, actions }: TopBarProps) {
+  const user = useAuthStore((s) => s.user);
   // The system admin doesn't get notifications
-  const isSystemAdmin = useAuthStore((s) => s.user?.role) === "SYSTEM_ADMIN";
+  const isSystemAdmin = user?.role === "SYSTEM_ADMIN";
   const { data: unreadCount } = useUnreadCount(!isSystemAdmin);
 
   return (
-    <header className="sticky top-0 z-20 flex items-center justify-between border-b border-gray-200 bg-white px-5 py-3 gap-3">
-      <div className="flex items-center gap-3 min-w-0">
-        <button onClick={toggleSidebar} className="md:hidden rounded-md p-1.5 hover:bg-gray-100">
-          <Menu className="h-4 w-4 text-gray-600" />
-        </button>
-        <div className="min-w-0">
-          <h1 className="text-[20px] font-bold text-gray-900 tracking-[-0.01em]">{title}</h1>
-          {subtitle && <p className="text-[13px] text-gray-500">{subtitle}</p>}
+    <>
+      <header className="sticky top-0 z-30 border-b border-line/70 bg-canvas/90 px-4 pb-3 pt-[calc(env(safe-area-inset-top)+12px)] backdrop-blur-md md:static md:border-0 md:bg-transparent md:px-8 md:pb-5 md:pt-7 md:backdrop-blur-none">
+        <div className="flex items-center justify-between gap-4 md:items-end">
+          <div className="min-w-0">
+            {eyebrow && <p className="mb-0.5 text-[13px] text-fg-3 md:mb-1">{eyebrow}</p>}
+            <h1 className="truncate text-[22px] font-semibold leading-7 tracking-[-0.02em] text-fg md:text-[26px] md:leading-8 md:tracking-[-0.025em]">
+              {title}
+            </h1>
+            {subtitle && <p className="mt-0.5 truncate text-[13px] text-fg-3">{subtitle}</p>}
+          </div>
+          {actions && <div className="hidden flex-shrink-0 items-center gap-2 md:flex">{actions}</div>}
+          <div className="flex flex-shrink-0 items-center gap-2 md:hidden">
+            {!isSystemAdmin && (
+              <Link
+                to="/notifications"
+                aria-label={unreadCount ? `Notifications, ${unreadCount} unread` : "Notifications"}
+                className="relative flex h-10 w-10 items-center justify-center rounded-full border border-line bg-white text-fg"
+              >
+                <Bell className="h-[18px] w-[18px]" strokeWidth={1.9} />
+                {unreadCount ? (
+                  <span className="absolute right-2.5 top-2 h-[7px] w-[7px] rounded-full bg-[#f04438] ring-2 ring-white" />
+                ) : null}
+              </Link>
+            )}
+            {user && (
+              <Link to="/settings" aria-label="Settings">
+                <Avatar firstName={user.firstName} lastName={user.lastName} size="lg" self />
+              </Link>
+            )}
+          </div>
         </div>
-      </div>
-      <div className="flex items-center gap-3 flex-shrink-0">
-        {actions}
-        {!isSystemAdmin && (
-        <button
-          onClick={() => navigate("/notifications")}
-          className="relative border border-gray-200 rounded-lg w-9 h-9 flex items-center justify-center hover:bg-gray-50 transition-colors"
-        >
-          <Bell className="h-[17px] w-[17px] text-gray-500" />
-          {unreadCount ? (
-            <span className="absolute top-1.5 right-[7px] h-[7px] w-[7px] rounded-full bg-red-500 border-[1.5px] border-white" />
-          ) : null}
-        </button>
-        )}
-      </div>
-    </header>
+      </header>
+      {actions && <div className="flex flex-wrap items-center gap-2 px-4 pb-1 pt-3 md:hidden [&>*]:flex-1 [&>*]:sm:flex-none">{actions}</div>}
+    </>
   );
 }

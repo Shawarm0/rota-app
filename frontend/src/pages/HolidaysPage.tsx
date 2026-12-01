@@ -12,14 +12,17 @@ import { useHolidayRequests, useRequestHoliday, useCancelHoliday, useUpdateHolid
 import { usePermissions } from "../hooks/usePermissions";
 import { useAuthStore } from "../stores/authStore";
 import { formatDate } from "../lib/dateUtils";
-import { Palmtree, Plus, Check, X, Pencil, Trash2 } from "lucide-react";
+import { Sun, Plus, Check, X, Pencil, Trash2 } from "lucide-react";
+import { Card } from "../components/ui/Card";
+import { Avatar } from "../components/ui/Avatar";
+import { fieldClass } from "../components/ui/styles";
 import type { HolidayStatus, HolidayRequest } from "../types";
 
 const STATUS_STYLES: Record<HolidayStatus, string> = {
-  PENDING: "bg-yellow-100 text-yellow-700",
-  APPROVED: "bg-emerald-100 text-emerald-700",
-  REJECTED: "bg-red-100 text-red-700",
-  CANCELLED: "bg-gray-100 text-gray-500",
+  PENDING: "bg-warn-soft text-warn",
+  APPROVED: "bg-ok-soft text-ok-ink",
+  REJECTED: "bg-bad-soft text-bad",
+  CANCELLED: "bg-line-soft text-fg-3",
 };
 
 const STATUS_LABELS: Record<HolidayStatus, string> = {
@@ -112,134 +115,125 @@ export function HolidaysPage() {
     return Object.values(groups).sort((a, b) => a.name.localeCompare(b.name));
   }, [requests]);
 
+  const iconButton = "h-8 w-8 px-0";
+
   return (
     <>
       <TopBar
         title="Holidays"
-        subtitle={`${count} request${count !== 1 ? "s" : ""}`}
+        subtitle={isLoading ? undefined : `${count} request${count !== 1 ? "s" : ""}`}
         actions={
           <RoleGate allowedRoles={["EMPLOYEE", "MANAGER"]}>
-            <button
-              onClick={() => setShowForm(true)}
-              className="flex items-center gap-[7px] bg-indigo-600 text-white rounded-lg px-4 py-[9px] text-[13.5px] font-semibold cursor-pointer hover:bg-indigo-700 transition-colors whitespace-nowrap"
-            >
-              <Plus className="h-[15px] w-[15px]" /> Request Holiday
-            </button>
+            <Button onClick={() => setShowForm(true)}>
+              <Plus className="h-4 w-4" /> Request holiday
+            </Button>
           </RoleGate>
         }
       />
-      <div className="p-4 md:px-7 md:py-5 max-w-[1200px] space-y-5">
+      <div className="flex max-w-[960px] flex-col gap-4 px-4 pb-10 pt-3 md:gap-5 md:px-8 md:pt-0">
         {isLoading ? (
           <div className="flex justify-center py-12"><Spinner /></div>
         ) : !requests?.length ? (
-          <EmptyState icon={Palmtree} title="No holiday requests" />
+          <Card>
+            <EmptyState icon={Sun} title="No holiday requests" description="Requests you make, or that your team makes, will show here." />
+          </Card>
         ) : (
           groupedRequests.map((group) => (
-            <div key={group.name || "me"}>
-              {group.name && (
-                <h3 className="text-[15px] font-bold text-gray-900 mb-2.5">{group.name}</h3>
-              )}
-              <div className="flex flex-col gap-3">
-                {group.requests.map((req) => (
-                  <div
-                    key={req.id}
-                    className="bg-white border border-gray-200 rounded-xl px-5 py-[18px] flex items-center justify-between gap-4 flex-wrap"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-[10px] flex-wrap">
-                        <div className="text-[14.5px] font-semibold text-gray-900">
-                          {formatDate(req.date)}
-                        </div>
-                        <span className={`text-[11.5px] font-semibold px-[9px] py-[3px] rounded-full ${STATUS_STYLES[req.status]}`}>
-                          {STATUS_LABELS[req.status]}
-                        </span>
-                      </div>
-                      {req.reason && (
-                        <p className="text-[12px] text-gray-400 mt-1">{req.reason}</p>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-1 flex-shrink-0">
-                      {/* The owner, and store managers for their own stores' staff */}
-                      {isManager && req.canDecide && (
-                      <>
-                        {req.status !== "APPROVED" && req.status !== "CANCELLED" && (
-                          <button
-                            onClick={() => updateMutation.mutate({ id: req.id, data: { status: "APPROVED" } })}
-                            className="h-8 w-8 rounded-[7px] border border-gray-200 flex items-center justify-center hover:bg-green-50 hover:border-green-200 transition-colors"
-                            title="Approve"
-                          >
-                            <Check className="h-[15px] w-[15px] text-green-600" />
-                          </button>
-                        )}
-                        {req.status !== "REJECTED" && req.status !== "CANCELLED" && (
-                          <button
-                            onClick={() => updateMutation.mutate({ id: req.id, data: { status: "REJECTED" } })}
-                            className="h-8 w-8 rounded-[7px] border border-gray-200 flex items-center justify-center hover:bg-red-50 hover:border-red-200 transition-colors"
-                            title="Reject"
-                          >
-                            <X className="h-[15px] w-[15px] text-red-500" />
-                          </button>
-                        )}
-                        <button
-                          onClick={() => handleEdit(req)}
-                          className="h-8 w-8 rounded-[7px] border border-gray-200 flex items-center justify-center hover:bg-gray-100 transition-colors"
-                          title="Edit"
-                        >
-                          <Pencil className="h-[15px] w-[15px] text-gray-500" />
-                        </button>
-                        <button
-                          onClick={() => deleteMutation.mutate(req.id)}
-                          className="h-8 w-8 rounded-[7px] border border-gray-200 flex items-center justify-center hover:bg-red-50 hover:border-red-200 transition-colors"
-                          title="Delete"
-                        >
-                          <Trash2 className="h-[15px] w-[15px] text-red-500" />
-                        </button>
-                      </>
-                      )}
-                      {/* Assistant managers can approve or reject pending requests from staff they manage */}
-                      {isAssistantManager && req.canDecide && req.status === "PENDING" && (
-                        <>
-                          <button
-                            onClick={() => approveMutation.mutate(req.id)}
-                            className="h-8 w-8 rounded-[7px] border border-gray-200 flex items-center justify-center hover:bg-green-50 hover:border-green-200 transition-colors"
-                            title="Approve"
-                          >
-                            <Check className="h-[15px] w-[15px] text-green-600" />
-                          </button>
-                          <button
-                            onClick={() => rejectMutation.mutate({ id: req.id })}
-                            className="h-8 w-8 rounded-[7px] border border-gray-200 flex items-center justify-center hover:bg-red-50 hover:border-red-200 transition-colors"
-                            title="Reject"
-                          >
-                            <X className="h-[15px] w-[15px] text-red-500" />
-                          </button>
-                        </>
-                      )}
-                      <RoleGate allowedRoles={["EMPLOYEE", "MANAGER"]}>
-                        {req.status === "PENDING" && req.userId === myId && (
-                          <button
-                            onClick={() => cancelMutation.mutate(req.id)}
-                            className="flex items-center gap-[7px] bg-gray-100 text-gray-800 border border-gray-200 rounded-lg px-[14px] py-[9px] text-[13.5px] font-semibold cursor-pointer hover:bg-gray-200 transition-colors whitespace-nowrap"
-                          >
-                            Cancel
-                          </button>
-                        )}
-                      </RoleGate>
-                    </div>
-                  </div>
-                ))}
+            <Card key={group.name || "me"} padding={false} className="overflow-hidden">
+              <div className="flex items-center gap-3 border-b border-line px-4 py-3 sm:px-5">
+                {group.name ? (
+                  <>
+                    <Avatar firstName={group.requests[0]?.user?.firstName} lastName={group.requests[0]?.user?.lastName} />
+                    <h2 className="flex-1 text-[15px] font-semibold">{group.name}</h2>
+                  </>
+                ) : (
+                  <h2 className="flex-1 text-[15px] font-semibold">Your requests</h2>
+                )}
+                <span className="tnum text-[13px] text-fg-3">
+                  {group.requests.filter((r) => r.status === "PENDING").length > 0
+                    ? `${group.requests.filter((r) => r.status === "PENDING").length} pending`
+                    : `${group.requests.length} ${group.requests.length === 1 ? "day" : "days"}`}
+                </span>
               </div>
-            </div>
+              <ul className="divide-y divide-line-soft">
+                {group.requests.map((req) => {
+                  const d = new Date(req.date);
+                  return (
+                    <li key={req.id} className="flex flex-wrap items-center gap-3 px-4 py-3 sm:px-5">
+                      <div className="tnum flex w-11 flex-shrink-0 flex-col items-center rounded-[10px] bg-canvas py-1">
+                        <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-fg-3">
+                          {d.toLocaleDateString("en-GB", { month: "short" })}
+                        </span>
+                        <span className="text-[17px] font-semibold leading-5">{d.getDate()}</span>
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-medium">{d.toLocaleDateString("en-GB", { weekday: "long" })}, {formatDate(req.date)}</span>
+                          <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_STYLES[req.status]}`}>
+                            {STATUS_LABELS[req.status]}
+                          </span>
+                        </div>
+                        {req.reason && <p className="mt-0.5 text-[13px] text-fg-3">{req.reason}</p>}
+                      </div>
+                      <div className="flex flex-shrink-0 items-center gap-1.5">
+                        {/* The owner, and store managers for their own stores' staff */}
+                        {isManager && req.canDecide && (
+                          <>
+                            {req.status !== "REJECTED" && req.status !== "CANCELLED" && (
+                              <Button variant="secondary" size="sm" className={iconButton} aria-label="Reject" title="Reject"
+                                onClick={() => updateMutation.mutate({ id: req.id, data: { status: "REJECTED" } })}>
+                                <X className="h-4 w-4" />
+                              </Button>
+                            )}
+                            {req.status !== "APPROVED" && req.status !== "CANCELLED" && (
+                              <Button variant="dark" size="sm" className={iconButton} aria-label="Approve" title="Approve"
+                                onClick={() => updateMutation.mutate({ id: req.id, data: { status: "APPROVED" } })}>
+                                <Check className="h-4 w-4" strokeWidth={2.4} />
+                              </Button>
+                            )}
+                            <Button variant="ghost" size="sm" className={iconButton} aria-label="Edit" title="Edit" onClick={() => handleEdit(req)}>
+                              <Pencil className="h-4 w-4" />
+                            </Button>
+                            <Button variant="ghost" size="sm" className={`${iconButton} hover:bg-bad-soft hover:text-bad`} aria-label="Delete" title="Delete"
+                              onClick={() => deleteMutation.mutate(req.id)}>
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </>
+                        )}
+                        {/* Assistant managers can approve or reject pending requests from staff they manage */}
+                        {isAssistantManager && req.canDecide && req.status === "PENDING" && (
+                          <>
+                            <Button variant="secondary" size="sm" className={iconButton} aria-label="Reject" title="Reject" onClick={() => rejectMutation.mutate({ id: req.id })}>
+                              <X className="h-4 w-4" />
+                            </Button>
+                            <Button variant="dark" size="sm" className={iconButton} aria-label="Approve" title="Approve" onClick={() => approveMutation.mutate(req.id)}>
+                              <Check className="h-4 w-4" strokeWidth={2.4} />
+                            </Button>
+                          </>
+                        )}
+                        <RoleGate allowedRoles={["EMPLOYEE", "MANAGER"]}>
+                          {req.status === "PENDING" && req.userId === myId && (
+                            <Button variant="secondary" size="sm" onClick={() => cancelMutation.mutate(req.id)}>
+                              Cancel request
+                            </Button>
+                          )}
+                        </RoleGate>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </Card>
           ))
         )}
       </div>
 
-      <Modal open={showForm} onClose={() => setShowForm(false)} title="Request Holiday">
+      <Modal open={showForm} onClose={() => setShowForm(false)} title="Request holiday" description="Your manager will be notified">
         <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
-          <Input id="date" label="Start Date" type="date" {...register("date", { required: true })} />
+          <Input id="date" label="First day" type="date" {...register("date", { required: true })} />
           <Select
             id="days"
-            label="Number of Days"
+            label="How many days"
             options={[
               { value: "1", label: "1 day" },
               { value: "2", label: "2 days" },
@@ -250,27 +244,27 @@ export function HolidaysPage() {
             {...register("days")}
           />
           <div className="space-y-1.5">
-            <label className="block text-[13px] font-semibold text-gray-700">Reason (optional)</label>
+            <label className="block text-[13px] font-medium text-fg-2">Reason (optional)</label>
             <textarea
-              className="block w-full rounded-lg border border-gray-300 px-3 py-[9px] text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+              className={`${fieldClass} h-auto border-line-strong py-2.5`}
               rows={3}
               {...register("reason")}
             />
           </div>
           <div className="flex justify-end gap-2.5 border-t border-gray-200 pt-4 -mx-[22px] px-[22px] -mb-[22px] pb-4">
             <Button variant="secondary" type="button" onClick={() => setShowForm(false)}>Cancel</Button>
-            <Button type="submit" loading={requestMutation.isPending}>Submit</Button>
+            <Button type="submit" loading={requestMutation.isPending}>Send request</Button>
           </div>
         </form>
       </Modal>
 
-      <Modal open={!!editingHoliday} onClose={() => setEditingHoliday(null)} title="Edit Holiday">
+      <Modal open={!!editingHoliday} onClose={() => setEditingHoliday(null)} title="Edit holiday">
         <form onSubmit={editForm.handleSubmit(onEditSubmit)} className="flex flex-col gap-4">
           <Input id="editDate" label="Date" type="date" {...editForm.register("date", { required: true })} />
           <div className="space-y-1.5">
-            <label className="block text-[13px] font-semibold text-gray-700">Reason</label>
+            <label className="block text-[13px] font-medium text-fg-2">Reason</label>
             <textarea
-              className="block w-full rounded-lg border border-gray-300 px-3 py-[9px] text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 min-h-[70px] resize-y"
+              className={`${fieldClass} h-auto min-h-[70px] resize-y border-line-strong py-2.5`}
               {...editForm.register("reason")}
             />
           </div>

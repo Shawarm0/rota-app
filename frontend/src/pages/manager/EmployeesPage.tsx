@@ -12,13 +12,17 @@ import { useLocations, useCreateLocation, useDeleteLocation } from "../../hooks/
 import { useCategories, useCreateCategory, useDeleteCategory } from "../../hooks/useCategories";
 import { useAuthStore } from "../../stores/authStore";
 import { usePermissions } from "../../hooks/usePermissions";
-import { Users, Plus, UserX, UserCheck, KeyRound, MapPin, Trash2, Search, ChevronDown, Pencil, Tag } from "lucide-react";
+import { Users, Plus, UserX, UserCheck, KeyRound, MapPin, Trash2, Search, ChevronsUpDown, Pencil, Tag } from "lucide-react";
+import { Card } from "../../components/ui/Card";
+import { Avatar } from "../../components/ui/Avatar";
+import { Badge } from "../../components/ui/Badge";
+import { compactFieldClass } from "../../components/ui/styles";
 import clsx from "clsx";
 import type { User } from "../../types";
 import { STAFF_ROLES } from "../../types";
 
 const PRESET_COLORS = [
-  "#4F46E5",
+  "#5B5BD6",
   "#059669",
   "#DC2626",
   "#D97706",
@@ -46,25 +50,22 @@ interface EditEmployeeForm {
   access: "EMPLOYEE" | "ASSISTANT" | "MANAGER";
 }
 
-function FilterSelect({ value, onChange, options }: { value: string; onChange: (value: string) => void; options: { value: string; label: string }[] }) {
+function FilterSelect({ value, onChange, options, label }: { value: string; onChange: (value: string) => void; options: { value: string; label: string }[]; label: string }) {
   return (
     <div className="relative">
       <select
+        aria-label={label}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="appearance-none py-[9px] pl-3 pr-8 border border-gray-200 rounded-lg text-[13.5px] text-gray-800 bg-white cursor-pointer outline-none"
+        className={clsx(compactFieldClass, "h-[38px] cursor-pointer appearance-none pr-8 text-sm")}
       >
         {options.map((o) => (
           <option key={o.value} value={o.value}>{o.label}</option>
         ))}
       </select>
-      <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3 w-3 text-gray-400 pointer-events-none" />
+      <ChevronsUpDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-fg-3" />
     </div>
   );
-}
-
-function initials(firstName: string, lastName: string) {
-  return `${firstName[0] || ""}${lastName[0] || ""}`.toUpperCase();
 }
 
 export function EmployeesPage() {
@@ -204,75 +205,118 @@ export function EmployeesPage() {
   // A lone "No category" heading would just be noise
   const showHeadings = groups.length > 1 || Boolean(groups[0]?.key);
 
+  const iconBtn = "h-8 w-8 px-0";
+  const statusBadge = (user: User) => (
+    <span
+      className={clsx(
+        "whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium",
+        user.active ? "bg-ok-soft text-ok-ink" : "bg-bad-soft text-bad",
+      )}
+    >
+      {user.active ? "Active" : "Disabled"}
+    </span>
+  );
+  const rowActions = (user: User) => (
+    <>
+      {canEdit(user) && (
+        <>
+          <Button variant="ghost" size="sm" className={iconBtn} onClick={() => setEditingUser(user)} aria-label={`Edit ${user.firstName}`} title="Edit employee">
+            <Pencil className="h-4 w-4" />
+          </Button>
+          <Button variant="ghost" size="sm" className={iconBtn} onClick={() => setResetUserId(user.id)} aria-label={`Reset ${user.firstName}'s password`} title="Reset password">
+            <KeyRound className="h-4 w-4" />
+          </Button>
+          {user.active ? (
+            <Button variant="ghost" size="sm" className={`${iconBtn} hover:bg-bad-soft hover:text-bad`} onClick={() => disableUser.mutate(user.id)} aria-label={`Deactivate ${user.firstName}`} title="Deactivate">
+              <UserX className="h-4 w-4" />
+            </Button>
+          ) : (
+            <Button variant="ghost" size="sm" className={`${iconBtn} hover:bg-ok-soft hover:text-ok`} onClick={() => enableUser.mutate(user.id)} aria-label={`Enable ${user.firstName}`} title="Enable">
+              <UserCheck className="h-4 w-4" />
+            </Button>
+          )}
+        </>
+      )}
+      {currentUser?.role === "SYSTEM_ADMIN" && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className={`${iconBtn} hover:bg-bad-soft hover:text-bad`}
+          aria-label={`Delete ${user.firstName}`}
+          title="Delete user"
+          onClick={() => {
+            if (confirm(`Delete ${user.firstName} ${user.lastName}? This cannot be undone.`)) {
+              deleteUserMut.mutate(user.id);
+            }
+          }}
+        >
+          <Trash2 className="h-4 w-4" />
+        </Button>
+      )}
+    </>
+  );
+
   return (
     <>
       <TopBar
         title="Employees"
-        subtitle={`${users?.length || 0} employees`}
-      />
-      <div className="p-4 md:p-7 max-w-[1400px] space-y-5">
-        {/* Toolbar */}
-        <div className="flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <div className="relative">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400" />
-              <input
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-                placeholder="Search employees"
-                className="pl-8 pr-3 py-[9px] border border-gray-200 rounded-lg text-[13.5px] w-[220px] outline-none text-gray-900 bg-white"
-              />
-            </div>
-            {locations && locations.length > 1 && (
-              <FilterSelect
-                value={storeFilter}
-                onChange={setStoreFilter}
-                options={[
-                  { value: "", label: "All stores" },
-                  ...locations.map((l) => ({ value: l.id, label: l.name })),
-                  { value: "none", label: "No store" },
-                ]}
-              />
-            )}
-            {canSeeCategoryNames && categories && categories.length > 0 && (
-              <FilterSelect
-                value={categoryFilter}
-                onChange={setCategoryFilter}
-                options={[
-                  { value: "", label: "All categories" },
-                  ...categories.map((c) => ({ value: c.id, label: categoryLabel(c) })),
-                  { value: "none", label: "No category" },
-                ]}
-              />
-            )}
-          </div>
-          <div className="flex items-center gap-2.5">
+        subtitle={`${users?.length || 0} people`}
+        actions={
+          <>
             {canSeeCategoryNames && (
-            <button
-              onClick={() => setShowCategories(true)}
-              className="flex items-center gap-[7px] bg-gray-100 text-gray-800 border border-gray-200 rounded-lg px-3.5 py-[9px] text-[13.5px] font-semibold cursor-pointer hover:bg-gray-200 transition-colors"
-            >
-              <Tag className="h-[15px] w-[15px]" />
-              Categories
-            </button>
+              <Button variant="secondary" onClick={() => setShowCategories(true)}>
+                <Tag className="h-4 w-4" /> Categories
+              </Button>
             )}
             {isOwner && (
-            <button
-              onClick={() => setShowLocations(true)}
-              className="flex items-center gap-[7px] bg-gray-100 text-gray-800 border border-gray-200 rounded-lg px-3.5 py-[9px] text-[13.5px] font-semibold cursor-pointer hover:bg-gray-200 transition-colors"
-            >
-              <MapPin className="h-[15px] w-[15px]" />
-              Locations
-            </button>
+              <Button variant="secondary" onClick={() => setShowLocations(true)}>
+                <MapPin className="h-4 w-4" /> Stores
+              </Button>
             )}
-            <button
-              onClick={() => setShowCreate(true)}
-              className="flex items-center gap-[7px] bg-indigo-600 text-white rounded-lg px-4 py-[9px] text-[13.5px] font-semibold cursor-pointer hover:bg-indigo-700 transition-colors"
-            >
-              <Plus className="h-[15px] w-[15px]" />
-              Add Employee
-            </button>
+            <Button onClick={() => setShowCreate(true)}>
+              <Plus className="h-4 w-4" /> Add employee
+            </Button>
+          </>
+        }
+      />
+      <div className="flex max-w-[1200px] flex-col gap-4 px-4 pb-10 pt-3 md:gap-5 md:px-8 md:pt-0">
+        {/* Filters */}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-0 flex-1 sm:flex-none">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-fg-3" />
+            <input
+              type="search"
+              aria-label="Search employees"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              placeholder="Search employees"
+              className={clsx(compactFieldClass, "h-[38px] w-full pl-8 text-sm sm:w-[240px]")}
+            />
           </div>
+          {locations && locations.length > 1 && (
+            <FilterSelect
+              label="Store"
+              value={storeFilter}
+              onChange={setStoreFilter}
+              options={[
+                { value: "", label: "All stores" },
+                ...locations.map((l) => ({ value: l.id, label: l.name })),
+                { value: "none", label: "No store" },
+              ]}
+            />
+          )}
+          {canSeeCategoryNames && categories && categories.length > 0 && (
+            <FilterSelect
+              label="Category"
+              value={categoryFilter}
+              onChange={setCategoryFilter}
+              options={[
+                { value: "", label: "All categories" },
+                ...categories.map((c) => ({ value: c.id, label: categoryLabel(c) })),
+                { value: "none", label: "No category" },
+              ]}
+            />
+          )}
         </div>
 
         {isLoading ? (
@@ -280,245 +324,86 @@ export function EmployeesPage() {
             <Spinner />
           </div>
         ) : filteredUsers?.length === 0 ? (
-          <EmptyState
-            icon={Users}
-            title="No employees"
-            description={isFiltering ? "No employees match your filters" : "Add your first employee to get started"}
-            action={
-              !isFiltering ? (
-                <Button onClick={() => setShowCreate(true)}>
-                  <Plus className="h-4 w-4 mr-1" /> Add Employee
-                </Button>
-              ) : undefined
-            }
-          />
+          <Card>
+            <EmptyState
+              icon={Users}
+              title={isFiltering ? "No matches" : "No employees"}
+              description={isFiltering ? "No employees match your filters." : "Add your first employee to get started."}
+              action={
+                !isFiltering ? (
+                  <Button onClick={() => setShowCreate(true)}>
+                    <Plus className="h-4 w-4" /> Add employee
+                  </Button>
+                ) : undefined
+              }
+            />
+          </Card>
         ) : (
-          <div className="space-y-5">
-            {groups.map((group) => (
-              <div key={group.key || "none"}>
-                {showHeadings && (
-                  <h3 className="flex items-center gap-2 text-[15px] font-bold text-gray-900 mb-2.5">
-                    {group.color && <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: group.color }} />}
-                    {group.name}
-                  </h3>
-                )}
-                {/* Desktop row list */}
-                <div className="hidden md:block bg-white border border-gray-200 rounded-xl overflow-hidden">
-                  {group.users.map((user, idx) => (
-                    <div
-                      key={user.id}
-                      className={clsx(
-                        "flex items-center justify-between gap-4 px-5 py-4 flex-wrap",
-                        idx < group.users.length - 1 && "border-b border-gray-100",
-                      )}
-                    >
-                      <div className="flex items-center gap-3 min-w-0 flex-1">
-                        <div className="w-9 h-9 rounded-full bg-indigo-50 text-indigo-600 flex items-center justify-center text-[13px] font-bold shrink-0">
-                          {initials(user.firstName, user.lastName)}
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            {/* Assistant managers see a category's colour but not its name */}
-                            {user.category?.color && !user.category.name && (
-                              <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: user.category.color }} />
-                            )}
-                            <span className="text-[14.5px] font-semibold text-gray-900">
-                              {user.firstName} {user.lastName}
-                            </span>
-                            {user.role === "MANAGER" && (
-                              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700">
-                                Store Manager
-                              </span>
-                            )}
-                            {user.isAssistantManager && (
-                              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">
-                                Assistant Manager
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-[12.5px] text-gray-500">{user.email}</div>
-                          {alsoWorksAt(user) && <div className="text-[12px] text-indigo-600">Also works at {alsoWorksAt(user)}</div>}
-                          {user.location && (
-                            <div className="text-xs text-gray-400 flex items-center gap-1 mt-0.5">
-                              <MapPin className="h-[11px] w-[11px]" />
-                              {user.location.name}
-                            </div>
+          groups.map((group) => (
+            <Card key={group.key || "none"} padding={false} className="overflow-hidden">
+              {showHeadings && (
+                <div className="flex items-center gap-2 border-b border-line px-4 py-3 sm:px-5">
+                  {group.color && <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: group.color }} />}
+                  <h2 className="flex-1 text-[15px] font-semibold">{group.name}</h2>
+                  <span className="tnum text-[13px] text-fg-3">{group.users.length}</span>
+                </div>
+              )}
+              <ul className="divide-y divide-line-soft">
+                {group.users.map((user) => (
+                  <li key={user.id} className="flex flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-3 sm:px-5">
+                    <div className="flex min-w-0 flex-1 basis-[260px] items-center gap-3">
+                      <Avatar firstName={user.firstName} lastName={user.lastName} size="lg" className={!user.active ? "opacity-50" : undefined} />
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                          {/* Assistant managers see a category's colour but not its name */}
+                          {user.category?.color && !user.category.name && (
+                            <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: user.category.color }} />
                           )}
+                          <span className="text-[15px] font-semibold">
+                            {user.firstName} {user.lastName}
+                          </span>
+                          {user.role === "MANAGER" && <Badge variant="blue">Store manager</Badge>}
+                          {user.isAssistantManager && <Badge variant="yellow">Assistant manager</Badge>}
                         </div>
-                      </div>
-                      <div className="flex items-center gap-2.5 shrink-0">
-                        <div className="relative">
-                          <select
-                            value={user.locationId || ""}
-                            onChange={(e) => handleLocationChange(user.id, e.target.value)}
-                            disabled={!canEdit(user)}
-                            className="disabled:opacity-60 disabled:cursor-default appearance-none px-3 py-[7px] pr-7 border border-gray-200 rounded-lg text-[13px] text-gray-800 bg-gray-50 cursor-pointer outline-none"
-                          >
-                            {locationOptions.map((o) => (
-                              <option key={o.value} value={o.value}>{o.label}</option>
-                            ))}
-                          </select>
-                          <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 h-[11px] w-[11px] text-gray-400 pointer-events-none" />
-                        </div>
-                        <span className={clsx(
-                          "text-xs font-semibold px-2.5 py-1 rounded-full whitespace-nowrap",
-                          user.active
-                            ? "bg-emerald-50 text-emerald-600"
-                            : "bg-red-50 text-red-600",
-                        )}>
-                          {user.active ? "Active" : "Disabled"}
-                        </span>
-                        {canEdit(user) && (
-                        <>
-                        <button
-                          onClick={() => setEditingUser(user)}
-                          className="w-8 h-8 rounded-[7px] border border-gray-200 bg-white flex items-center justify-center hover:bg-indigo-50 text-gray-500 hover:text-indigo-600"
-                          title="Edit employee"
-                        >
-                          <Pencil className="h-[15px] w-[15px]" />
-                        </button>
-                        <button
-                          onClick={() => setResetUserId(user.id)}
-                          className="w-8 h-8 rounded-[7px] border border-gray-200 bg-white flex items-center justify-center hover:bg-gray-50 text-gray-500"
-                          title="Reset password"
-                        >
-                          <KeyRound className="h-[15px] w-[15px]" />
-                        </button>
-                        {user.active ? (
-                          <button
-                            onClick={() => disableUser.mutate(user.id)}
-                            className="w-8 h-8 rounded-[7px] border border-gray-200 bg-white flex items-center justify-center hover:bg-red-50 text-red-500"
-                            title="Deactivate"
-                          >
-                            <UserX className="h-[15px] w-[15px]" />
-                          </button>
-                        ) : (
-                          <button
-                            onClick={() => enableUser.mutate(user.id)}
-                            className="w-8 h-8 rounded-[7px] border border-gray-200 bg-white flex items-center justify-center hover:bg-green-50 text-green-500"
-                            title="Enable"
-                          >
-                            <UserCheck className="h-[15px] w-[15px]" />
-                          </button>
-                        )}
-                        </>
-                        )}
-                        {currentUser?.role === "SYSTEM_ADMIN" && (
-                          <button
-                            onClick={() => {
-                              if (confirm(`Delete ${user.firstName} ${user.lastName}? This cannot be undone.`)) {
-                                deleteUserMut.mutate(user.id);
-                              }
-                            }}
-                            className="w-8 h-8 rounded-[7px] border border-gray-200 bg-white flex items-center justify-center hover:bg-red-50 text-red-500"
-                            title="Delete user"
-                          >
-                            <Trash2 className="h-[15px] w-[15px]" />
-                          </button>
-                        )}
+                        <div className="truncate text-[13px] text-fg-3">{user.email}</div>
+                        {alsoWorksAt(user) && <div className="text-xs text-iris">Also works at {alsoWorksAt(user)}</div>}
                       </div>
                     </div>
-                  ))}
-                </div>
-
-                {/* Mobile card list */}
-                <div className="md:hidden flex flex-col gap-3">
-                  {group.users.map((user) => (
-                    <div key={user.id} className="bg-white border border-gray-200 rounded-xl p-4">
-                      <div className="flex items-center gap-3">
-                        <div className="w-[38px] h-[38px] rounded-full bg-indigo-50 text-indigo-600 flex items-center justify-center text-sm font-bold shrink-0">
-                          {initials(user.firstName, user.lastName)}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2">
-                            {/* Assistant managers see a category's colour but not its name */}
-                            {user.category?.color && !user.category.name && (
-                              <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: user.category.color }} />
-                            )}
-                            <span className="text-[15px] font-semibold text-gray-900">
-                              {user.firstName} {user.lastName}
-                            </span>
-                            {user.role === "MANAGER" && (
-                              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700">
-                                Store Manager
-                              </span>
-                            )}
-                            {user.isAssistantManager && (
-                              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-700">
-                                Assistant Manager
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-[12.5px] text-gray-500">{user.email}</div>
-                          {alsoWorksAt(user) && <div className="text-[12px] text-indigo-600">Also works at {alsoWorksAt(user)}</div>}
-                        </div>
-                        <span className={clsx(
-                          "text-xs font-semibold px-2.5 py-1 rounded-full whitespace-nowrap",
-                          user.active
-                            ? "bg-emerald-50 text-emerald-600"
-                            : "bg-red-50 text-red-600",
-                        )}>
-                          {user.active ? "Active" : "Disabled"}
-                        </span>
+                    <div className="flex w-full items-center gap-2 sm:w-auto">
+                      <div className="relative">
+                        <select
+                          aria-label={`${user.firstName}'s store`}
+                          value={user.locationId || ""}
+                          onChange={(e) => handleLocationChange(user.id, e.target.value)}
+                          disabled={!canEdit(user)}
+                          className={clsx(compactFieldClass, "h-8 cursor-pointer appearance-none bg-gray-50 pl-7 pr-7 disabled:cursor-default disabled:opacity-70")}
+                        >
+                          {locationOptions.map((o) => (
+                            <option key={o.value} value={o.value}>{o.label}</option>
+                          ))}
+                        </select>
+                        <MapPin className="pointer-events-none absolute left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-fg-3" />
+                        <ChevronsUpDown className="pointer-events-none absolute right-2 top-1/2 h-3 w-3 -translate-y-1/2 text-fg-3" />
                       </div>
-                      <div className="flex items-center justify-between mt-3 pt-3 border-t border-gray-100">
-                        <div className="text-[12.5px] text-gray-500 flex items-center gap-1">
-                          <MapPin className="h-3 w-3" />
-                          {user.location?.name || "No location"}
-                        </div>
-                        {canEdit(user) && (
-                        <div className="flex items-center gap-2">
-                          <button
-                            onClick={() => setEditingUser(user)}
-                            className="w-8 h-8 rounded-[7px] border border-gray-200 bg-white flex items-center justify-center text-gray-500"
-                            title="Edit employee"
-                          >
-                            <Pencil className="h-[15px] w-[15px]" />
-                          </button>
-                          <button
-                            onClick={() => setResetUserId(user.id)}
-                            className="w-8 h-8 rounded-[7px] border border-gray-200 bg-white flex items-center justify-center text-gray-500"
-                            title="Reset password"
-                          >
-                            <KeyRound className="h-[15px] w-[15px]" />
-                          </button>
-                          {user.active ? (
-                            <button
-                              onClick={() => disableUser.mutate(user.id)}
-                              className="w-8 h-8 rounded-[7px] border border-gray-200 bg-white flex items-center justify-center text-red-500"
-                              title="Deactivate"
-                            >
-                              <UserX className="h-[15px] w-[15px]" />
-                            </button>
-                          ) : (
-                            <button
-                              onClick={() => enableUser.mutate(user.id)}
-                              className="w-8 h-8 rounded-[7px] border border-gray-200 bg-white flex items-center justify-center text-green-500"
-                              title="Enable"
-                            >
-                              <UserCheck className="h-[15px] w-[15px]" />
-                            </button>
-                          )}
-                        </div>
-                        )}
-                      </div>
+                      {statusBadge(user)}
+                      <div className="ml-auto flex items-center">{rowActions(user)}</div>
                     </div>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          ))
         )}
       </div>
 
       {/* Add Employee modal */}
-      <Modal open={showCreate} onClose={() => setShowCreate(false)} title="Add Employee">
+      <Modal open={showCreate} onClose={() => setShowCreate(false)} title="Add employee">
         <form onSubmit={handleSubmit(onCreateSubmit)} className="flex flex-col gap-4">
-          <Input id="firstName" label="First Name" error={errors.firstName?.message} {...register("firstName", { required: "Required" })} />
-          <Input id="lastName" label="Last Name" error={errors.lastName?.message} {...register("lastName", { required: "Required" })} />
+          <Input id="firstName" label="First name" error={errors.firstName?.message} {...register("firstName", { required: "Required" })} />
+          <Input id="lastName" label="Last name" error={errors.lastName?.message} {...register("lastName", { required: "Required" })} />
           <Input id="email" label="Email" type="email" error={errors.email?.message} {...register("email", { required: "Required" })} />
           <Input id="password" label="Password" type="password" error={errors.password?.message} {...register("password", { required: "Required", minLength: { value: 8, message: "Min 8 characters" } })} />
-          <Select id="locationId" label="Store Location" options={locationOptions} {...register("locationId")} />
+          <Select id="locationId" label="Home store" options={locationOptions} {...register("locationId")} />
           {seesCategoryNamesFor(createStore) && (
             <Select id="categoryId" label="Category" options={categoryOptionsFor(createStore)} {...register("categoryId")} />
           )}
@@ -530,7 +415,7 @@ export function EmployeesPage() {
       </Modal>
 
       {/* Edit Employee modal */}
-      <Modal open={!!editingUser} onClose={() => setEditingUser(null)} title="Edit Employee">
+      <Modal open={!!editingUser} onClose={() => setEditingUser(null)} title="Edit employee">
         <form
           onSubmit={editForm.handleSubmit((data) => {
             if (editingUser) {
@@ -570,13 +455,13 @@ export function EmployeesPage() {
         >
           <Input
             id="editFirstName"
-            label="First Name"
+            label="First name"
             error={editForm.formState.errors.firstName?.message}
             {...editForm.register("firstName", { required: "Required" })}
           />
           <Input
             id="editLastName"
-            label="Last Name"
+            label="Last name"
             error={editForm.formState.errors.lastName?.message}
             {...editForm.register("lastName", { required: "Required" })}
           />
@@ -589,7 +474,7 @@ export function EmployeesPage() {
           />
           <Select
             id="editLocationId"
-            label="Store Location"
+            label="Home store"
             options={locationOptions}
             {...editForm.register("locationId")}
           />
@@ -625,7 +510,7 @@ export function EmployeesPage() {
               </p>
               {isOwner && (locations?.filter((l) => l.id !== editStore).length ?? 0) > 0 && (
                 <div>
-                  <span className="block text-[13px] font-semibold text-gray-700 mb-1">Other stores</span>
+                  <span className="block text-[13px] font-medium text-fg-2 mb-1">Other stores</span>
                   {locations
                     ?.filter((l) => l.id !== editStore)
                     .map((l) => (
@@ -652,7 +537,7 @@ export function EmployeesPage() {
           )}
           {(isOwner || isStoreManager) && (locations?.filter((l) => l.id !== editStore).length ?? 0) > 0 && (
             <div>
-              <span className="block text-[13px] font-semibold text-gray-700">Also works at</span>
+              <span className="block text-[13px] font-medium text-fg-2">Also works at</span>
               <span className="block text-[12px] text-gray-500 mb-1">
                 Those stores can put them on rotas. Shifts there need approval from their home store's manager.
               </span>
@@ -662,7 +547,7 @@ export function EmployeesPage() {
                   <label key={l.id} className="flex items-center gap-2 text-[13px] text-gray-700 py-0.5 cursor-pointer">
                     <input
                       type="checkbox"
-                      className="h-4 w-4 accent-indigo-600"
+                      className="h-4 w-4 accent-iris"
                       checked={workStoreIds.includes(l.id)}
                       onChange={(e) =>
                         setWorkStoreIds((ids) => (e.target.checked ? [...ids, l.id] : ids.filter((id) => id !== l.id)))
@@ -681,7 +566,7 @@ export function EmployeesPage() {
       </Modal>
 
       {/* Reset Password modal */}
-      <Modal open={!!resetUserId} onClose={() => setResetUserId(null)} title="Reset Password">
+      <Modal open={!!resetUserId} onClose={() => setResetUserId(null)} title="Reset password">
         <form
           onSubmit={resetForm.handleSubmit((data) => {
             if (resetUserId) {
@@ -695,7 +580,7 @@ export function EmployeesPage() {
         >
           <Input
             id="newPassword"
-            label="New Password"
+            label="New password"
             type="password"
             error={resetForm.formState.errors.newPassword?.message}
             {...resetForm.register("newPassword", { required: "Required", minLength: { value: 8, message: "Min 8 characters" } })}
@@ -708,7 +593,7 @@ export function EmployeesPage() {
       </Modal>
 
       {/* Manage Locations modal */}
-      <Modal open={showLocations} onClose={() => setShowLocations(false)} title="Manage Locations">
+      <Modal open={showLocations} onClose={() => setShowLocations(false)} title="Stores">
         <div className="flex flex-col gap-4">
           <div className="flex gap-2.5">
             <Input
@@ -737,26 +622,26 @@ export function EmployeesPage() {
                 <div key={loc.id} className="flex items-center justify-between py-3 border-b border-gray-100 last:border-0">
                   <div>
                     <p className="text-sm font-semibold text-gray-900">{loc.name}</p>
-                    <p className="text-xs text-gray-400">{loc._count?.users || 0} employees</p>
+                    <p className="text-xs text-gray-500">{loc._count?.users || 0} employees</p>
                   </div>
                   <button
                     onClick={() => deleteLocation.mutate(loc.id)}
-                    className="w-8 h-8 rounded-[7px] border border-gray-200 bg-white flex items-center justify-center hover:bg-red-50 text-red-500"
+                    className="flex h-8 w-8 items-center justify-center rounded-lg text-fg-3 transition-colors hover:bg-bad-soft hover:text-bad"
                     title="Delete location"
                   >
-                    <Trash2 className="h-[15px] w-[15px]" />
+                    <Trash2 className="h-4 w-4" />
                   </button>
                 </div>
               ))}
             </div>
           ) : (
-            <p className="text-sm text-gray-500">No locations yet. Add one above.</p>
+            <p className="text-sm text-gray-500">No stores yet. Add one above.</p>
           )}
         </div>
       </Modal>
 
       {/* Manage Categories modal */}
-      <Modal open={showCategories} onClose={() => setShowCategories(false)} title="Manage Categories">
+      <Modal open={showCategories} onClose={() => setShowCategories(false)} title="Categories">
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-2.5">
             <div className="flex gap-2.5">
@@ -812,7 +697,7 @@ export function EmployeesPage() {
                     <span className="w-3.5 h-3.5 rounded-full shrink-0" style={{ backgroundColor: cat.color }} />
                     <div>
                       <p className="text-sm font-semibold text-gray-900">{cat.name}</p>
-                      <p className="text-xs text-gray-400">
+                      <p className="text-xs text-gray-500">
                         {isOwner && multiStore && cat.location ? `${cat.location.name} · ` : ""}
                         {cat._count?.users || 0} employees
                       </p>
@@ -820,10 +705,10 @@ export function EmployeesPage() {
                   </div>
                   <button
                     onClick={() => deleteCategory.mutate(cat.id)}
-                    className="w-8 h-8 rounded-[7px] border border-gray-200 bg-white flex items-center justify-center hover:bg-red-50 text-red-500"
+                    className="flex h-8 w-8 items-center justify-center rounded-lg text-fg-3 transition-colors hover:bg-bad-soft hover:text-bad"
                     title="Delete category"
                   >
-                    <Trash2 className="h-[15px] w-[15px]" />
+                    <Trash2 className="h-4 w-4" />
                   </button>
                 </div>
               ))}

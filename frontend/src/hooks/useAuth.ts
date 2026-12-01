@@ -15,7 +15,8 @@ export function useLogin() {
     onSuccess: (data) => {
       queryClient.clear();
       setAuth(data.user, data.accessToken, data.refreshToken);
-      navigate("/dashboard");
+      // Home sends each person to their own start page
+      navigate("/");
     },
     onError: () => {
       toast("Invalid email or password", "error");

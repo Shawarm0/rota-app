@@ -1,0 +1,108 @@
+import {
+  Home,
+  Calendar,
+  CalendarPlus,
+  Clock,
+  ShoppingBag,
+  Sun,
+  Bell,
+  Settings,
+  Users,
+  BarChart3,
+  AlertCircle,
+  LayoutTemplate,
+  Shield,
+  Inbox,
+  type LucideIcon,
+} from "lucide-react";
+
+export interface NavItem {
+  to: string;
+  label: string;
+  icon: LucideIcon;
+  // Which count to show beside it, if any
+  badge?: "cover" | "holidays" | "requests" | "notifications";
+  // Match the path exactly (for routes that are a prefix of others)
+  end?: boolean;
+}
+
+export interface NavGroup {
+  label?: string;
+  items: NavItem[];
+}
+
+export interface NavAccess {
+  isManager: boolean;
+  isAssistantManager: boolean;
+  isSystemAdmin: boolean;
+}
+
+const item = {
+  managerHome: { to: "/manager", label: "Home", icon: Home, end: true },
+  home: { to: "/dashboard", label: "Home", icon: Home },
+  myShifts: { to: "/my-shifts", label: "My shifts", icon: Clock },
+  calendar: { to: "/calendar", label: "Calendar", icon: Calendar },
+  shiftPot: { to: "/shift-pot", label: "Shift pot", icon: ShoppingBag },
+  holidays: { to: "/holidays", label: "Holidays", icon: Sun, badge: "holidays" },
+  rotaBuilder: { to: "/manager/rota-builder", label: "Rota builder", icon: CalendarPlus },
+  cover: { to: "/manager/shifts-to-cover", label: "Shifts to cover", icon: AlertCircle, badge: "cover" },
+  templates: { to: "/manager/shift-templates", label: "Templates", icon: LayoutTemplate },
+  employees: { to: "/manager/employees", label: "Employees", icon: Users },
+  reports: { to: "/manager/reports", label: "Reports", icon: BarChart3 },
+  requests: { to: "/requests", label: "Requests", icon: Inbox, badge: "requests" },
+  notifications: { to: "/notifications", label: "Notifications", icon: Bell, badge: "notifications" },
+  settings: { to: "/settings", label: "Settings", icon: Settings },
+  admin: { to: "/admin", label: "System admin", icon: Shield },
+} satisfies Record<string, NavItem>;
+
+// Sidebar groups for desktop
+export function sidebarGroups({ isManager, isAssistantManager, isSystemAdmin }: NavAccess): NavGroup[] {
+  if (isSystemAdmin) return [{ items: [item.admin] }];
+  if (isManager) {
+    return [
+      { items: [item.managerHome, item.requests] },
+      { label: "Schedule", items: [item.rotaBuilder, item.calendar, item.cover, item.shiftPot, item.templates] },
+      { label: "Team", items: [item.employees, item.holidays, item.reports] },
+      { label: "Me", items: [{ ...item.home, label: "My week" }, item.myShifts] },
+    ];
+  }
+  if (isAssistantManager) {
+    return [
+      { items: [item.home, item.myShifts] },
+      { label: "Schedule", items: [item.calendar, item.cover, item.shiftPot] },
+      { label: "Team", items: [item.employees, item.holidays, item.reports] },
+    ];
+  }
+  return [{ items: [item.home, item.myShifts, item.calendar, item.shiftPot, item.holidays] }];
+}
+
+export const sidebarFooter: NavItem[] = [item.notifications, item.settings];
+
+// Phone tab bar: four main tabs, everything else under More
+export function mobileTabs({ isManager, isAssistantManager, isSystemAdmin }: NavAccess): { tabs: NavItem[]; more: NavItem[] } {
+  if (isSystemAdmin) return { tabs: [item.admin, item.settings], more: [] };
+  if (isManager) {
+    return {
+      tabs: [item.managerHome, { ...item.rotaBuilder, label: "Rota" }, item.requests, { ...item.employees, label: "Team" }],
+      more: [item.calendar, item.cover, item.shiftPot, item.holidays, item.templates, item.reports, { ...item.home, label: "My week" }, item.myShifts, item.notifications, item.settings],
+    };
+  }
+  if (isAssistantManager) {
+    return {
+      tabs: [item.home, { ...item.myShifts, label: "Schedule" }, { ...item.cover, label: "Cover" }, { ...item.employees, label: "Team" }],
+      more: [item.calendar, item.shiftPot, item.holidays, item.reports, item.notifications, item.settings],
+    };
+  }
+  return {
+    tabs: [item.home, { ...item.myShifts, label: "Schedule" }, item.shiftPot, item.holidays],
+    more: [item.calendar, item.notifications, item.settings],
+  };
+}
+
+// How the signed-in person's role is shown under their name
+export function roleLabel(role: string | undefined, isAssistantManager: boolean) {
+  if (role === "OWNER") return "Owner";
+  if (role === "MANAGER") return "Store manager";
+  if (role === "SYSTEM_ADMIN") return "System admin";
+  return isAssistantManager ? "Assistant manager" : "Team member";
+}
