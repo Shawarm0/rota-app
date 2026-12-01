@@ -22,7 +22,7 @@ import { useAuthStore } from "../../stores/authStore";
 import * as shiftApi from "../../api/shift.api";
 import { addDays, formatRange, formatShortDate, getMonday, toDateString } from "../../lib/dateUtils";
 import { describeActivity, formatActivityDate, formatActivityTime } from "../../lib/activity";
-import { formatHours, greeting, shiftHours, toHours } from "../../lib/time";
+import { formatDuration, formatHours, greeting, shiftHours, toHours } from "../../lib/time";
 
 function activityDot(action: string) {
   const lower = action.toLowerCase();
@@ -203,7 +203,7 @@ export function ManagerDashboardPage() {
               <Card padding={false} className="order-2">
                 <CardHeader
                   title={`Today${storeName ? ` at ${storeName}` : ""}`}
-                  subtitle={`${todayPeople} ${todayPeople === 1 ? "person" : "people"} · ${formatHours(todayHours)}`}
+                  subtitle={`${todayPeople} ${todayPeople === 1 ? "person" : "people"} · ${formatDuration(todayHours)}`}
                   actions={
                     <div className="hidden gap-3.5 text-xs text-fg-2 sm:flex">
                       <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[3px] bg-iris" />Assigned</span>

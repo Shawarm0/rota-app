@@ -4,6 +4,8 @@ import type { HolidayRequest, Shift } from "../../types";
 import { formatDuration, shiftHours, toHours } from "../../lib/time";
 import { isSameDay } from "../../lib/dateUtils";
 import { EmptyState } from "../ui/EmptyState";
+import { ShiftTimeline } from "../timeline/ShiftTimeline";
+import { fitHours } from "../timeline/fitHours";
 import {
   blockLook,
   groupByPerson,
@@ -29,8 +31,6 @@ export interface DayViewProps {
   showStore: boolean;
   now?: Date;
 }
-
-const LABEL_W = 200;
 
 function PersonDot({ group, color }: { group: Shift[]; color: string }) {
   const s = group[0];
@@ -79,17 +79,8 @@ export function DayView({ day, shifts, holidays, colorOf, canEdit, onEdit, onPic
     );
   }
 
-  const starts = shifts.map((s) => toHours(s.startTime));
-  const ends = shifts.map((s) => toHours(s.startTime) + shiftHours(s.startTime, s.endTime));
-  const axisStart = Math.min(6, Math.floor(Math.min(...starts) / 2) * 2);
-  const axisEnd = Math.max(22, Math.ceil(Math.max(...ends) / 2) * 2);
-  const span = axisEnd - axisStart;
-  const pos = (h: number) => ((Math.min(Math.max(h, axisStart), axisEnd) - axisStart) / span) * 100;
   const isToday = isSameDay(day, now);
-  const nowH = now.getHours() + now.getMinutes() / 60;
-  const showNow = isToday && nowH >= axisStart && nowH <= axisEnd;
-  const ticks: number[] = [];
-  for (let h = axisStart; h <= axisEnd; h += 2) if (!showNow || Math.abs(h - nowH) > 0.9) ticks.push(h);
+  const nowH = isToday ? now.getHours() + now.getMinutes() / 60 : null;
   const stores = groupByStore(shifts);
   const multiStore = stores.length > 1 || showStore;
 
@@ -103,103 +94,59 @@ export function DayView({ day, shifts, holidays, colorOf, canEdit, onEdit, onPic
         <HolidayStrip holidays={holidays} />
       </div>
 
-      {/* Desktop and tablet: timeline */}
-      <div className="hidden overflow-x-auto px-5 pb-5 pt-2 sm:block">
-        <div className="min-w-[640px]">
-          <div className="relative h-7" style={{ marginLeft: LABEL_W }}>
-            {ticks.map((h) => (
-              <span key={h} className="tnum absolute bottom-1.5 -translate-x-1/2 text-[11.5px] text-fg-3" style={{ left: `${pos(h)}%` }}>
-                {String(h % 24).padStart(2, "0")}:00
-              </span>
-            ))}
-            {showNow && (
-              <span
-                className="tnum absolute bottom-1 -translate-x-1/2 rounded-md bg-[#f04438] px-1.5 text-[11px] font-semibold leading-[18px] text-white"
-                style={{ left: `${pos(nowH)}%` }}
-              >
-                {now.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}
-              </span>
-            )}
-          </div>
-
-          <div className="relative">
-            <div
-              className="pointer-events-none absolute inset-y-0 right-0"
-              style={{
-                left: LABEL_W,
-                backgroundImage: "linear-gradient(to right, var(--color-line-soft) 1px, transparent 1px)",
-                backgroundSize: `${(2 / span) * 100}% 100%`,
-              }}
-            />
-            {showNow && (
-              <div
-                className="pointer-events-none absolute inset-y-0 z-0 w-0.5 bg-[#f04438]/80"
-                style={{ left: `calc(${LABEL_W}px + (100% - ${LABEL_W}px) * ${pos(nowH) / 100})` }}
-              />
-            )}
-
-            {stores.map(({ store, shifts: storeShifts }) => (
-              <section key={store || "none"} aria-label={store || "No store"}>
-                {multiStore && (
-                  <div className="relative z-[1] flex items-baseline gap-2 bg-white pb-1.5 pt-3 first:pt-1">
-                    <h3 className="text-[13px] font-semibold text-fg">{store || "No store"}</h3>
-                    <span className="tnum text-xs text-fg-3">
-                      {storeShifts.length} {storeShifts.length === 1 ? "shift" : "shifts"} · {formatDuration(workedHours(storeShifts))}
-                    </span>
-                  </div>
-                )}
-                {groupByPerson(storeShifts).map((group) => {
-                  const color = colorOf(group[0]);
-                  const hours = group.reduce((h, s) => h + shiftHours(s.startTime, s.endTime), 0);
-                  return (
-                    <div key={group[0].id} className="relative flex h-11 items-center border-t border-line-soft first:border-t-0">
-                      <div className="flex flex-shrink-0 items-center gap-2.5 pr-3" style={{ width: LABEL_W }}>
-                        <PersonDot group={group} color={color} />
-                        <div className="min-w-0">
-                          <p className="truncate text-[13px] font-medium text-fg">{personName(group[0])}</p>
-                          <p className="tnum text-xs text-fg-3">
-                            {formatDuration(hours)}
-                            {group.length > 1 && ` · ${group.length} shifts`}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="relative h-8 flex-1">
-                        {group.map((s) => {
-                          const start = toHours(s.startTime);
-                          const end = start + shiftHours(s.startTime, s.endTime);
-                          const look = blockLook(s, color);
-                          const editable = canEdit(s);
-                          const note = statusNote(s);
-                          const label = `${personName(s)}, ${s.startTime} to ${s.endTime}${note ? `, ${note.toLowerCase()}` : ""}${s.notes ? `. ${s.notes}` : ""}`;
-                          return (
-                            <button
-                              key={s.id}
-                              type="button"
-                              disabled={!editable}
-                              onClick={() => onEdit(s)}
-                              title={label}
-                              aria-label={editable ? `${label}. Edit shift` : label}
-                              className={clsx(
-                                "tnum absolute inset-y-0 z-[1] flex items-center gap-1.5 overflow-hidden whitespace-nowrap rounded-lg px-2.5 text-left text-xs font-semibold transition-[filter,box-shadow]",
-                                look.className,
-                                editable ? "cursor-pointer hover:brightness-[0.96] hover:shadow-card" : "cursor-default",
-                              )}
-                              style={{ ...look.style, left: `${pos(start)}%`, width: `calc(${pos(end) - pos(start)}% - 2px)` }}
-                            >
-                              {s.status === "ADDITIONAL" && !isOpen(s) && <span style={{ color }} aria-hidden="true">+</span>}
-                              {s.startTime} – {s.endTime}
-                              {note && note !== "Additional" && <span className="font-medium opacity-80">· {note}</span>}
-                            </button>
-                          );
-                        })}
-                      </div>
+      {/* Desktop and tablet: timeline fitted to the day's shifts */}
+      <div className="hidden px-5 pb-5 pt-1 sm:block">
+        <ShiftTimeline
+          now={nowH}
+          sections={stores.map(({ store, shifts: storeShifts }) => ({
+            id: store || "none",
+            header: multiStore ? (
+              <div className="flex items-baseline gap-2">
+                <h3 className="text-[13px] font-semibold text-fg">{store || "No store"}</h3>
+                <span className="tnum text-xs text-fg-3">
+                  {storeShifts.length} {storeShifts.length === 1 ? "shift" : "shifts"} · {formatDuration(workedHours(storeShifts))}
+                </span>
+              </div>
+            ) : undefined,
+            rows: groupByPerson(storeShifts).map((group) => {
+              const color = colorOf(group[0]);
+              const hours = group.reduce((h, s) => h + shiftHours(s.startTime, s.endTime), 0);
+              return {
+                id: group[0].id,
+                label: (
+                  <>
+                    <PersonDot group={group} color={color} />
+                    <div className="min-w-0">
+                      <p className="truncate text-[13px] font-medium text-fg">{personName(group[0])}</p>
+                      <p className="tnum truncate text-xs text-fg-3">
+                        {formatDuration(hours)}
+                        {group.length > 1 && ` · ${group.length} shifts`}
+                      </p>
                     </div>
-                  );
-                })}
-              </section>
-            ))}
-          </div>
-        </div>
+                  </>
+                ),
+                bars: group.map((s) => {
+                  const start = toHours(s.startTime);
+                  const look = blockLook(s, color);
+                  const note = statusNote(s);
+                  return {
+                    id: s.id,
+                    start,
+                    end: start + shiftHours(s.startTime, s.endTime),
+                    startTime: s.startTime,
+                    endTime: s.endTime,
+                    className: look.className,
+                    style: look.style,
+                    prefix: s.status === "ADDITIONAL" && !isOpen(s) ? <span style={{ color }} aria-hidden="true">+</span> : undefined,
+                    suffix: note && note !== "Additional" ? note : undefined,
+                    title: `${personName(s)}, ${s.startTime} to ${s.endTime}${note ? `, ${note.toLowerCase()}` : ""}${s.notes ? `. ${s.notes}` : ""}`,
+                    onClick: canEdit(s) ? () => onEdit(s) : undefined,
+                  };
+                }),
+              };
+            }),
+          }))}
+        />
       </div>
 
       {/* Phones: list */}
@@ -221,7 +168,8 @@ interface DayListProps {
 
 // A day as a list: one row per person with their times and where the shifts fall in the day
 export function DayList({ shifts, colorOf, canEdit, onEdit, onPick, showStore }: DayListProps) {
-  const pos = (h: number) => (Math.min(Math.max(h - 6, 0), 17) / 17) * 100;
+  const { lo, hi } = fitHours(shifts.map((s) => ({ start: toHours(s.startTime), end: toHours(s.startTime) + shiftHours(s.startTime, s.endTime) })));
+  const pos = (h: number) => ((Math.min(Math.max(h, lo), hi) - lo) / (hi - lo)) * 100;
   return (
     <>
       {groupByStore(shifts).map(({ store, shifts: storeShifts }) => (
