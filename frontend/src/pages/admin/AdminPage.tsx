@@ -8,7 +8,8 @@ import { Modal } from "../../components/ui/Modal";
 import { Badge } from "../../components/ui/Badge";
 import { Spinner } from "../../components/ui/Spinner";
 import { useUsers, useCreateUser, useDeleteUser } from "../../hooks/useUsers";
-import { useBusinesses, useCreateBusiness, useBusinessActivity, useDeleteBusinessActivity } from "../../hooks/useBusinesses";
+import { useBusinesses, useCreateBusiness, useDeleteBusiness, useBusinessActivity, useDeleteBusinessActivity } from "../../hooks/useBusinesses";
+import type { BusinessSummary } from "../../api/business.api";
 import { describeActivity, formatActivityDate, formatActivityTime } from "../../lib/activity";
 import { Plus, Users, Trash2, Building2, Search, MapPin, UserPlus, History } from "lucide-react";
 import type { User } from "../../types";
@@ -131,6 +132,53 @@ function ActivityModal({ businessId, businessName, onClose }: { businessId: stri
   );
 }
 
+// Deleting a business removes everything in it, so the name has to be typed out to confirm
+function DeleteBusinessModal({ business, onClose }: { business: BusinessSummary | null; onClose: () => void }) {
+  const deleteBusiness = useDeleteBusiness();
+  const [typed, setTyped] = useState("");
+  const matches = !!business && typed.trim() === business.name.trim();
+
+  const close = () => {
+    setTyped("");
+    onClose();
+  };
+
+  const onDelete = () => {
+    if (!business || !matches) return;
+    deleteBusiness.mutate({ businessId: business.id, name: typed }, { onSuccess: close });
+  };
+
+  const people = business?._count.users ?? 0;
+  const stores = business?.locations.length ?? 0;
+
+  return (
+    <Modal open={!!business} onClose={close} title={`Delete ${business?.name ?? "business"}`}>
+      <form onSubmit={(e) => { e.preventDefault(); onDelete(); }} className="flex flex-col gap-4">
+        <div className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-3 text-[13px] text-red-800">
+          <p className="font-semibold">This permanently deletes the business and everything in it.</p>
+          <p className="mt-1">
+            {people} {people === 1 ? "person" : "people"} and their logins, {stores} {stores === 1 ? "store" : "stores"}, and
+            every rota, shift, holiday, swap, notification, category, template and activity entry. It cannot be undone.
+          </p>
+        </div>
+        <Input
+          id="confirmBusinessName"
+          label={`Type ${business?.name ?? ""} to confirm`}
+          autoComplete="off"
+          value={typed}
+          onChange={(e) => setTyped(e.target.value)}
+        />
+        <div className="flex justify-end gap-2.5 border-t border-gray-200 pt-4 -mx-[22px] px-[22px] -mb-[22px] pb-4">
+          <Button variant="secondary" type="button" onClick={close}>Cancel</Button>
+          <Button variant="danger" type="submit" disabled={!matches} loading={deleteBusiness.isPending}>
+            <Trash2 className="h-3.5 w-3.5 mr-1.5" /> Delete business
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 export function AdminPage() {
   const { data: businesses, isLoading: businessesLoading } = useBusinesses();
   const { data: users, isLoading: usersLoading } = useUsers();
@@ -140,6 +188,7 @@ export function AdminPage() {
   const [showNewBusiness, setShowNewBusiness] = useState(false);
   const [ownerForBusiness, setOwnerForBusiness] = useState<string | null>(null);
   const [activityForBusiness, setActivityForBusiness] = useState<string | null>(null);
+  const [businessToDelete, setBusinessToDelete] = useState<BusinessSummary | null>(null);
   const [businessFilter, setBusinessFilter] = useState("");
   const [search, setSearch] = useState("");
   const businessForm = useForm<OwnerForm>();
@@ -150,7 +199,8 @@ export function AdminPage() {
   // Everyone except system admins, so any person can be found and permanently deleted
   const people = (users ?? [])
     .filter((u) => u.role !== "SYSTEM_ADMIN")
-    .filter((u) => !businessFilter || u.businessId === businessFilter)
+    // A filter left on a business that has since been deleted shows everyone
+    .filter((u) => !businessFilter || !businesses?.some((b) => b.id === businessFilter) || u.businessId === businessFilter)
     .filter((u) => `${u.firstName} ${u.lastName} ${u.email}`.toLowerCase().includes(search.toLowerCase()));
 
   const onCreateBusiness = ({ name, ...owner }: OwnerForm) => {
@@ -216,6 +266,14 @@ export function AdminPage() {
                     <Button size="sm" variant="secondary" onClick={() => setOwnerForBusiness(b.id)}>
                       <UserPlus className="h-4 w-4 mr-1" /> Add Owner
                     </Button>
+                    <button
+                      onClick={() => setBusinessToDelete(b)}
+                      className="p-1.5 rounded-lg hover:bg-red-50"
+                      title="Delete business"
+                      aria-label={`Delete ${b.name}`}
+                    >
+                      <Trash2 className="h-4 w-4 text-red-500" />
+                    </button>
                   </div>
                 </div>
               ))}
@@ -307,6 +365,10 @@ export function AdminPage() {
         businessId={activityForBusiness}
         businessName={businessName(activityForBusiness)}
         onClose={() => setActivityForBusiness(null)}
+      />
+      <DeleteBusinessModal
+        business={businessToDelete}
+        onClose={() => setBusinessToDelete(null)}
       />
     </>
   );

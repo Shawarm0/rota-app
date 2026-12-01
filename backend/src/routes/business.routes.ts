@@ -4,7 +4,7 @@ import { authenticate } from "../middleware/auth.js";
 import { authorize } from "../middleware/authorize.js";
 import { validate } from "../middleware/validate.js";
 import { auditLog } from "../middleware/auditLog.js";
-import { createBusinessSchema, deleteActivitySchema } from "../validation/business.schema.js";
+import { createBusinessSchema, deleteActivitySchema, deleteBusinessSchema } from "../validation/business.schema.js";
 
 const router = Router();
 
@@ -13,6 +13,7 @@ router.use(authenticate, authorize("SYSTEM_ADMIN"));
 
 router.get("/", businessController.listBusinesses);
 router.post("/", validate(createBusinessSchema), auditLog("CREATE", "Business"), businessController.createBusiness);
+router.delete("/:id", validate(deleteBusinessSchema), businessController.deleteBusiness);
 router.get("/:id/activity", businessController.listActivity);
 router.delete("/:id/activity", validate(deleteActivitySchema), businessController.deleteActivity);
 

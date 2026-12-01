@@ -1,6 +1,6 @@
 import prisma from "../lib/db.js";
 import { hashPassword } from "../lib/password.js";
-import { ConflictError, NotFoundError } from "../lib/errors.js";
+import { AppError, ConflictError, NotFoundError } from "../lib/errors.js";
 
 export async function listBusinesses() {
   return prisma.business.findMany({
@@ -43,6 +43,50 @@ export async function createBusiness(data: {
     },
     select: { id: true, name: true },
   });
+}
+
+// Permanently deletes a business and everything in it: its people, stores, rotas, shifts, holidays,
+// swaps, notifications, categories, templates and activity log. The name must be typed again to confirm.
+export async function deleteBusiness(businessId: string, confirmName: string) {
+  const business = await prisma.business.findUnique({
+    where: { id: businessId },
+    select: { name: true, _count: { select: { users: true, locations: true, rotas: true } } },
+  });
+  if (!business) throw new NotFoundError("Business");
+  if (confirmName.trim() !== business.name.trim()) {
+    throw new AppError(400, "The name you typed doesn't match the business name");
+  }
+
+  const ofBusiness = { businessId };
+  const peopleOfBusiness = { user: ofBusiness };
+  const shiftsOfBusiness = { shift: { rota: ofBusiness } };
+  // One transaction, in an order that never leaves a row pointing at something already deleted
+  await prisma.$transaction([
+    prisma.swapRequest.deleteMany({ where: { OR: [{ requester: ofBusiness }, { acceptor: ofBusiness }, shiftsOfBusiness] } }),
+    prisma.holidayRequest.deleteMany({ where: { OR: [peopleOfBusiness, shiftsOfBusiness] } }),
+    prisma.notification.deleteMany({ where: peopleOfBusiness }),
+    prisma.pushToken.deleteMany({ where: peopleOfBusiness }),
+    prisma.auditLog.deleteMany({ where: peopleOfBusiness }),
+    prisma.session.deleteMany({ where: peopleOfBusiness }),
+    prisma.storeAccess.deleteMany({ where: { OR: [peopleOfBusiness, { location: ofBusiness }] } }),
+    prisma.userWorkStore.deleteMany({ where: { OR: [peopleOfBusiness, { location: ofBusiness }] } }),
+    prisma.shift.deleteMany({ where: { rota: ofBusiness } }),
+    // Shouldn't exist, but a shift elsewhere must not stop its person being deleted
+    prisma.shift.updateMany({ where: peopleOfBusiness, data: { userId: null, status: "AVAILABLE" } }),
+    prisma.rota.deleteMany({ where: ofBusiness }),
+    prisma.user.deleteMany({ where: ofBusiness }),
+    prisma.shiftTemplate.deleteMany({ where: ofBusiness }),
+    prisma.category.deleteMany({ where: ofBusiness }),
+    prisma.location.deleteMany({ where: ofBusiness }),
+    prisma.business.delete({ where: { id: businessId } }),
+  ]);
+
+  return {
+    name: business.name,
+    people: business._count.users,
+    stores: business._count.locations,
+    rotas: business._count.rotas,
+  };
 }
 
 const ACTIVITY_LIMIT = 200;

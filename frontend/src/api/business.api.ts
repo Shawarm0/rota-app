@@ -25,6 +25,15 @@ export async function createBusiness(input: CreateBusinessInput) {
   return data;
 }
 
+// Permanently deletes the business and everything in it. The name must match, as a confirmation.
+export async function deleteBusiness(businessId: string, name: string) {
+  const { data } = await client.delete<{ name: string; people: number; stores: number; rotas: number }>(
+    `/businesses/${businessId}`,
+    { data: { name } },
+  );
+  return data;
+}
+
 // The newest entries, plus how many the business has in total
 export async function listActivity(businessId: string) {
   const { data } = await client.get<{ total: number; items: ActivityEntry[] }>(`/businesses/${businessId}/activity`);

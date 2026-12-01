@@ -1,5 +1,7 @@
 import { RequestHandler } from "express";
 import * as businessService from "../services/business.service.js";
+import { writeAuditLog } from "../middleware/auditLog.js";
+import { ForbiddenError } from "../lib/errors.js";
 
 export const listBusinesses: RequestHandler = async (_req, res, next) => {
   try {
@@ -12,6 +14,19 @@ export const listBusinesses: RequestHandler = async (_req, res, next) => {
 export const createBusiness: RequestHandler = async (req, res, next) => {
   try {
     res.status(201).json(await businessService.createBusiness(req.body));
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const deleteBusiness: RequestHandler = async (req, res, next) => {
+  try {
+    const id = req.params.id as string;
+    if (req.user!.businessId === id) throw new ForbiddenError("You can't delete the business your own account belongs to");
+    const result = await businessService.deleteBusiness(id, req.body.name);
+    // Kept against the admin's account, so there's a record of which business went and when
+    writeAuditLog({ userId: req.user!.userId, action: "DELETE", entity: "Business", entityId: id, details: result });
+    res.json(result);
   } catch (err) {
     next(err);
   }

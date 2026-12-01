@@ -25,6 +25,21 @@ export function useCreateBusiness() {
   });
 }
 
+export function useDeleteBusiness() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ businessId, name }: { businessId: string; name: string }) => businessApi.deleteBusiness(businessId, name),
+    onSuccess: ({ name }) => {
+      qc.invalidateQueries({ queryKey: ["businesses"] });
+      qc.invalidateQueries({ queryKey: ["users"] });
+      toast(`${name} deleted`, "success");
+    },
+    onError: (err: any) => {
+      toast(err.response?.data?.error?.message || "Failed to delete business", "error");
+    },
+  });
+}
+
 export function useBusinessActivity(businessId: string | null) {
   return useQuery({
     queryKey: ["business-activity", businessId],
