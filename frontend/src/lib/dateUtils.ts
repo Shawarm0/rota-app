@@ -64,3 +64,34 @@ export function formatRange(start: string | Date, end: string | Date): string {
   if (a.getMonth() === b.getMonth() && a.getFullYear() === b.getFullYear()) return `${a.getDate()}–${formatShortDate(b)}`;
   return `${formatShortDate(a)} – ${formatShortDate(b)}`;
 }
+
+// "2026-12-01" as a local date (new Date("2026-12-01") would be UTC midnight)
+export function fromDateString(value: string): Date {
+  const [y, m, d] = value.slice(0, 10).split("-").map(Number);
+  return new Date(y, (m || 1) - 1, d || 1);
+}
+
+// "Tue 1 Dec 2026"
+export function formatFieldDate(date: string | Date): string {
+  const d = typeof date === "string" ? fromDateString(date) : date;
+  return d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+}
+
+// Whole days from a to b, counting both ends: Mon–Wed is 3
+export function daysInclusive(a: Date | string, b: Date | string): number {
+  const da = typeof a === "string" ? fromDateString(a) : a;
+  const db = typeof b === "string" ? fromDateString(b) : b;
+  const ms = new Date(db.getFullYear(), db.getMonth(), db.getDate()).getTime() - new Date(da.getFullYear(), da.getMonth(), da.getDate()).getTime();
+  return Math.round(ms / 86400000) + 1;
+}
+
+// "Mon 21 – Wed 23 Dec", "Mon 28 Dec – Fri 1 Jan", or one day "Mon 21 Dec"
+export function formatDayRange(start: string | Date, end: string | Date): string {
+  const a = typeof start === "string" ? fromDateString(start) : start;
+  const b = typeof end === "string" ? fromDateString(end) : end;
+  const day = (d: Date) => d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric" });
+  const full = (d: Date) => d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+  if (isSameDay(a, b)) return full(a);
+  if (a.getMonth() === b.getMonth() && a.getFullYear() === b.getFullYear()) return `${day(a)} – ${full(b)}`;
+  return `${full(a)} – ${full(b)}`;
+}

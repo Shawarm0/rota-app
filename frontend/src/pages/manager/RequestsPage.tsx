@@ -1,21 +1,84 @@
-import { Navigate } from "react-router-dom";
+import { useState } from "react";
+import { Navigate, useNavigate } from "react-router-dom";
+import { Check, MousePointerClick, X } from "lucide-react";
 import { TopBar } from "../../components/layout/TopBar";
 import { Card } from "../../components/ui/Card";
-import { AttentionList } from "../../components/manager/AttentionList";
+import { Button } from "../../components/ui/Button";
+import { AttentionList, type AttentionItem } from "../../components/manager/AttentionList";
 import { usePermissions } from "../../hooks/usePermissions";
+import { useMediaQuery } from "../../hooks/useMediaQuery";
 
-// Everything waiting on a manager, in one place: cover, holidays and requests from other stores
+// Everything waiting on a manager, in one place: cover, holidays and requests from other stores.
+// On wide screens the chosen request's details sit beside the list.
 export function RequestsPage() {
   const { isManager } = usePermissions();
+  const isWide = useMediaQuery("(min-width: 1280px)");
+  const navigate = useNavigate();
+  const [selected, setSelected] = useState<AttentionItem | null>(null);
   if (!isManager) return <Navigate to="/" replace />;
+
+  const decide = (approve: boolean) => {
+    (approve ? selected?.onApprove : selected?.onDecline)?.();
+    setSelected(null);
+  };
 
   return (
     <>
       <TopBar title="Requests" subtitle="Cover, holidays and staff asked to work at another store" />
-      <div className="max-w-[880px] px-4 pb-10 pt-3 md:px-8 md:pt-0">
+      <div className="grid max-w-[1280px] gap-5 px-4 pb-10 pt-3 md:px-8 md:pt-0 xl:grid-cols-[minmax(0,1fr)_360px] xl:items-start">
         <Card padding={false} className="overflow-hidden">
           <div className="pt-2" />
-          <AttentionList />
+          <AttentionList selectable selectedId={selected?.id} onSelect={isWide ? setSelected : undefined} />
+        </Card>
+
+        <Card className="hidden xl:sticky xl:top-6 xl:block">
+          {!selected ? (
+            <div className="flex flex-col items-center py-10 text-center">
+              <MousePointerClick className="h-6 w-6 text-fg-3" />
+              <p className="mt-3 text-sm font-medium">Choose a request</p>
+              <p className="mt-1 text-[13px] text-fg-3">See what approving it changes before you decide.</p>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-4">
+              <div>
+                <p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-fg-3">
+                  {selected.kind === "holiday" ? "Holiday request" : selected.kind === "store" ? "Work at another store" : "Open shift"}
+                </p>
+                <h2 className="mt-1 text-[17px] font-semibold">{selected.title}</h2>
+                <p className="tnum text-[13px] text-fg-3">{selected.meta}</p>
+              </div>
+              {selected.impact && (
+                <div className="rounded-xl bg-canvas px-3.5 py-3">
+                  <p className="text-[12px] font-semibold text-fg-2">If you approve</p>
+                  <p className="mt-0.5 text-[13px] text-fg">{selected.impact}</p>
+                  {!!selected.details?.length && (
+                    <ul className="tnum mt-2 space-y-1 text-[13px] text-fg-2">
+                      {selected.details.map((d) => (
+                        <li key={d} className="flex items-center gap-2">
+                          <span className="hatch-open h-3 w-5 rounded border border-line" /> {d}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {!!selected.details?.length && <p className="mt-2 text-[12px] text-fg-3">They'll show in Shifts to cover.</p>}
+                </div>
+              )}
+              {selected.onApprove ? (
+                <div className="grid grid-cols-2 gap-2">
+                  <Button variant="secondary" onClick={() => decide(false)}>
+                    <X className="h-4 w-4" /> Decline
+                  </Button>
+                  <Button variant="dark" onClick={() => decide(true)}>
+                    <Check className="h-4 w-4" strokeWidth={2.4} /> Approve
+                  </Button>
+                </div>
+              ) : (
+                <Button variant="secondary" onClick={() => navigate("/manager/shifts-to-cover")}>
+                  Find cover
+                </Button>
+              )}
+            </div>
+          )}
         </Card>
       </div>
     </>

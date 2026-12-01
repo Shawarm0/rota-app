@@ -1,24 +1,32 @@
 import { useState, useEffect } from "react";
 import { useForm } from "react-hook-form";
+import { useSearchParams } from "react-router-dom";
 import { TopBar } from "../../components/layout/TopBar";
 import { Button } from "../../components/ui/Button";
 import { Input } from "../../components/ui/Input";
 import { Select } from "../../components/ui/Select";
 import { Modal } from "../../components/ui/Modal";
-import { Spinner } from "../../components/ui/Spinner";
+import { CardSkeleton } from "../../components/ui/Skeleton";
+import { PasswordField } from "../../components/ui/PasswordField";
+import { Segmented } from "../../components/ui/Segmented";
+import { Chips } from "../../components/ui/Chips";
+import { Menu } from "../../components/ui/Menu";
+import { toast } from "../../components/ui/Toast";
+import { confirmAction } from "../../lib/confirm";
+import { openPerson } from "../../lib/overlays";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { useUsers, useCreateUser, useDisableUser, useEnableUser, useResetPassword, useUpdateUser, useDeleteUser } from "../../hooks/useUsers";
-import { useLocations, useCreateLocation, useDeleteLocation } from "../../hooks/useLocations";
-import { useCategories, useCreateCategory, useDeleteCategory } from "../../hooks/useCategories";
+import { useLocations, useCreateLocation, useDeleteLocation, useUpdateLocation } from "../../hooks/useLocations";
+import { useCategories, useCreateCategory, useDeleteCategory, useUpdateCategory } from "../../hooks/useCategories";
 import { useAuthStore } from "../../stores/authStore";
 import { usePermissions } from "../../hooks/usePermissions";
-import { Users, Plus, UserX, UserCheck, KeyRound, MapPin, Trash2, Search, ChevronsUpDown, Pencil, Tag, Check } from "lucide-react";
+import { Users, Plus, UserX, UserCheck, KeyRound, MapPin, Trash2, Search, ChevronsUpDown, Pencil, Tag, Check, IdCard } from "lucide-react";
 import { Card } from "../../components/ui/Card";
 import { Avatar } from "../../components/ui/Avatar";
 import { Badge } from "../../components/ui/Badge";
 import { compactFieldClass } from "../../components/ui/styles";
 import clsx from "clsx";
-import type { User } from "../../types";
+import type { Category, Location, User } from "../../types";
 import { STAFF_ROLES } from "../../types";
 
 const PRESET_COLORS = [
@@ -85,6 +93,9 @@ export function EmployeesPage() {
   const deleteLocation = useDeleteLocation();
   const createCategory = useCreateCategory();
   const deleteCategory = useDeleteCategory();
+  const updateCategory = useUpdateCategory();
+  const updateLocation = useUpdateLocation();
+  const [params, setParams] = useSearchParams();
   const [showCreate, setShowCreate] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [resetUserId, setResetUserId] = useState<string | null>(null);
@@ -102,7 +113,7 @@ export function EmployeesPage() {
   const [storeAccess, setStoreAccess] = useState<Record<string, "view" | "edit">>({});
   // Other stores this person also works at (set by the owner or a store manager)
   const [workStoreIds, setWorkStoreIds] = useState<string[]>([]);
-  const { register, handleSubmit, reset, watch, formState: { errors } } = useForm<CreateEmployeeForm>();
+  const { register, handleSubmit, reset, watch, setValue, formState: { errors } } = useForm<CreateEmployeeForm>();
   const editForm = useForm<EditEmployeeForm>();
   const resetForm = useForm<{ newPassword: string }>();
 
@@ -120,6 +131,22 @@ export function EmployeesPage() {
       setWorkStoreIds(editingUser.workStores?.map((w) => w.locationId) ?? []);
     }
   }, [editingUser, editForm]);
+
+  // Links from notifications and the person panel: ?reset=<id> opens their password reset, ?person=<id> their details
+  useEffect(() => {
+    const resetId = params.get("reset");
+    const personId = params.get("person");
+    if (!resetId && !personId) return;
+    if (resetId) setResetUserId(resetId);
+    if (personId) {
+      const u = users?.find((x) => x.id === personId);
+      if (!u) return;
+      if (canEdit(u)) setEditingUser(u);
+      else openPerson(u.id);
+    }
+    setParams({}, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params, users]);
 
   const onCreateSubmit = (data: CreateEmployeeForm) => {
     createUser.mutate(
@@ -151,9 +178,14 @@ export function EmployeesPage() {
     isOwner && multiStore && c.location ? `${c.name} · ${c.location.name}` : c.name;
   const createStore = watch("locationId");
 
-  const handleLocationChange = (userId: string, locationId: string) => {
-    updateUser.mutate({ id: userId, data: { locationId: locationId || null } });
-  };
+  // Deactivating is easy to undo: it's one tap back
+  const deactivate = (user: User) =>
+    disableUser.mutate(user.id, {
+      onSuccess: () =>
+        toast(`${user.firstName} ${user.lastName} deactivated`, "info", {
+          action: { label: "Undo", onClick: () => enableUser.mutate(user.id) },
+        }),
+    });
 
   const alsoWorksAt = (user: User) =>
     user.workStores
@@ -205,56 +237,33 @@ export function EmployeesPage() {
   // A lone "No category" heading would just be noise
   const showHeadings = groups.length > 1 || Boolean(groups[0]?.key);
 
-  const iconBtn = "h-8 w-8 px-0";
-  const statusBadge = (user: User) => (
-    <span
-      className={clsx(
-        "whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium",
-        user.active ? "bg-ok-soft text-ok-ink" : "bg-bad-soft text-bad",
-      )}
-    >
-      {user.active ? "Active" : "Disabled"}
-    </span>
-  );
   const rowActions = (user: User) => (
-    <>
-      {canEdit(user) && (
-        <>
-          <Button variant="ghost" size="sm" className={iconBtn} onClick={() => setEditingUser(user)} aria-label={`Edit ${user.firstName}`} title="Edit employee">
-            <Pencil className="h-4 w-4" />
-          </Button>
-          <Button variant="ghost" size="sm" className={iconBtn} onClick={() => setResetUserId(user.id)} aria-label={`Reset ${user.firstName}'s password`} title="Reset password">
-            <KeyRound className="h-4 w-4" />
-          </Button>
-          {user.active ? (
-            <Button variant="ghost" size="sm" className={`${iconBtn} hover:bg-bad-soft hover:text-bad`} onClick={() => disableUser.mutate(user.id)} aria-label={`Deactivate ${user.firstName}`} title="Deactivate">
-              <UserX className="h-4 w-4" />
-            </Button>
-          ) : (
-            <Button variant="ghost" size="sm" className={`${iconBtn} hover:bg-ok-soft hover:text-ok`} onClick={() => enableUser.mutate(user.id)} aria-label={`Enable ${user.firstName}`} title="Enable">
-              <UserCheck className="h-4 w-4" />
-            </Button>
-          )}
-        </>
-      )}
-      {currentUser?.role === "SYSTEM_ADMIN" && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className={`${iconBtn} hover:bg-bad-soft hover:text-bad`}
-          aria-label={`Delete ${user.firstName}`}
-          title="Delete user"
-          onClick={() => {
-            if (confirm(`Delete ${user.firstName} ${user.lastName}? This cannot be undone.`)) {
-              deleteUserMut.mutate(user.id);
-            }
-          }}
-        >
-          <Trash2 className="h-4 w-4" />
-        </Button>
-      )}
-    </>
+    <Menu
+      label={`Actions for ${user.firstName} ${user.lastName}`}
+      items={[
+        { label: "View details", icon: IdCard, onSelect: () => openPerson(user.id) },
+        { label: "Edit employee", icon: Pencil, onSelect: () => setEditingUser(user), hidden: !canEdit(user) },
+        { label: "Reset password", icon: KeyRound, onSelect: () => setResetUserId(user.id), hidden: !canEdit(user) },
+        { label: "Deactivate", icon: UserX, onSelect: () => deactivate(user), danger: true, hidden: !canEdit(user) || !user.active },
+        { label: "Reactivate", icon: UserCheck, onSelect: () => enableUser.mutate(user.id), hidden: !canEdit(user) || !!user.active },
+        {
+          label: "Delete for good",
+          icon: Trash2,
+          danger: true,
+          hidden: currentUser?.role !== "SYSTEM_ADMIN",
+          onSelect: async () => {
+            const ok = await confirmAction({
+              title: `Delete ${user.firstName} ${user.lastName}?`,
+              body: "Their account is removed and this can't be undone. To keep their history, deactivate them instead.",
+              confirmLabel: "Delete",
+            });
+            if (ok) deleteUserMut.mutate(user.id);
+          },
+        },
+      ]}
+    />
   );
+  const resetUser = users?.find((u) => u.id === resetUserId);
 
   return (
     <>
@@ -320,9 +329,7 @@ export function EmployeesPage() {
         </div>
 
         {isLoading ? (
-          <div className="flex justify-center py-12">
-            <Spinner />
-          </div>
+          <CardSkeleton rows={6} />
         ) : filteredUsers?.length === 0 ? (
           <Card>
             <EmptyState
@@ -359,9 +366,9 @@ export function EmployeesPage() {
                           {user.category?.color && !user.category.name && (
                             <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: user.category.color }} />
                           )}
-                          <span className="text-[15px] font-semibold">
+                          <button type="button" onClick={() => openPerson(user.id)} className="text-left text-[15px] font-semibold underline-offset-2 hover:underline">
                             {user.firstName} {user.lastName}
-                          </span>
+                          </button>
                           {user.role === "MANAGER" && <Badge variant="blue">Store manager</Badge>}
                           {user.isAssistantManager && <Badge variant="yellow">Assistant manager</Badge>}
                         </div>
@@ -369,23 +376,14 @@ export function EmployeesPage() {
                         {alsoWorksAt(user) && <div className="text-xs text-iris">Also works at {alsoWorksAt(user)}</div>}
                       </div>
                     </div>
-                    <div className="flex w-full items-center gap-2 sm:w-auto">
-                      <div className="relative">
-                        <select
-                          aria-label={`${user.firstName}'s store`}
-                          value={user.locationId || ""}
-                          onChange={(e) => handleLocationChange(user.id, e.target.value)}
-                          disabled={!canEdit(user)}
-                          className={clsx(compactFieldClass, "h-8 cursor-pointer appearance-none bg-gray-50 pl-7 pr-7 disabled:cursor-default disabled:opacity-70")}
-                        >
-                          {locationOptions.map((o) => (
-                            <option key={o.value} value={o.value}>{o.label}</option>
-                          ))}
-                        </select>
-                        <MapPin className="pointer-events-none absolute left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-fg-3" />
-                        <ChevronsUpDown className="pointer-events-none absolute right-2 top-1/2 h-3 w-3 -translate-y-1/2 text-fg-3" />
-                      </div>
-                      {statusBadge(user)}
+                    <div className="flex items-center gap-2 sm:w-auto">
+                      {user.location && (
+                        <span className="hidden items-center gap-1 rounded-full bg-canvas px-2.5 py-1 text-[12px] font-medium text-fg-2 sm:inline-flex">
+                          <MapPin className="h-3 w-3 text-fg-3" />
+                          {user.location.name}
+                        </span>
+                      )}
+                      {!user.active && <span className="whitespace-nowrap rounded-full bg-bad-soft px-2 py-0.5 text-xs font-medium text-bad">Deactivated</span>}
                       <div className="ml-auto flex items-center">{rowActions(user)}</div>
                     </div>
                   </li>
@@ -397,26 +395,56 @@ export function EmployeesPage() {
       </div>
 
       {/* Add Employee modal */}
-      <Modal open={showCreate} onClose={() => setShowCreate(false)} title="Add employee">
-        <form onSubmit={handleSubmit(onCreateSubmit)} className="flex flex-col gap-4">
-          <Input id="firstName" label="First name" error={errors.firstName?.message} {...register("firstName", { required: "Required" })} />
-          <Input id="lastName" label="Last name" error={errors.lastName?.message} {...register("lastName", { required: "Required" })} />
-          <Input id="email" label="Email" type="email" error={errors.email?.message} {...register("email", { required: "Required" })} />
-          <Input id="password" label="Password" type="password" error={errors.password?.message} {...register("password", { required: "Required", minLength: { value: 8, message: "Min 8 characters" } })} />
-          <Select id="locationId" label="Home store" options={locationOptions} {...register("locationId")} />
-          {seesCategoryNamesFor(createStore) && (
-            <Select id="categoryId" label="Category" options={categoryOptionsFor(createStore)} {...register("categoryId")} />
-          )}
-          <div className="flex justify-end gap-2.5 border-t border-gray-200 pt-4 -mx-[22px] px-[22px] -mb-[22px] pb-4">
+      <Modal
+        open={showCreate}
+        onClose={() => setShowCreate(false)}
+        title="Add employee"
+        description="They sign in with this email and password"
+        footer={
+          <div className="ml-auto flex gap-2">
             <Button variant="secondary" type="button" onClick={() => setShowCreate(false)}>Cancel</Button>
-            <Button type="submit" loading={createUser.isPending}>Create</Button>
+            <Button type="submit" form="add-employee-form" loading={createUser.isPending}>Add employee</Button>
+          </div>
+        }
+      >
+        <form id="add-employee-form" onSubmit={handleSubmit(onCreateSubmit)} className="flex flex-col gap-4">
+          <div className="grid grid-cols-2 gap-3">
+            <Input id="firstName" label="First name" autoComplete="off" error={errors.firstName?.message} {...register("firstName", { required: "Required" })} />
+            <Input id="lastName" label="Last name" autoComplete="off" error={errors.lastName?.message} {...register("lastName", { required: "Required" })} />
+          </div>
+          <Input id="email" label="Email" type="email" autoComplete="off" error={errors.email?.message} {...register("email", { required: "Required" })} />
+          <PasswordField
+            id="password"
+            label="Password"
+            autoComplete="new-password"
+            hint="At least 8 characters. Generate one, then copy it to send them."
+            error={errors.password?.message}
+            onGenerate={(pw) => setValue("password", pw, { shouldValidate: true })}
+            {...register("password", { required: "Required", minLength: { value: 8, message: "At least 8 characters" } })}
+          />
+          <div className={clsx("grid gap-3", seesCategoryNamesFor(createStore) && "grid-cols-2")}>
+            <Select id="locationId" label="Home store" options={locationOptions} {...register("locationId")} />
+            {seesCategoryNamesFor(createStore) && <Select id="categoryId" label="Category" options={categoryOptionsFor(createStore)} {...register("categoryId")} />}
           </div>
         </form>
       </Modal>
 
       {/* Edit Employee modal */}
-      <Modal open={!!editingUser} onClose={() => setEditingUser(null)} title="Edit employee">
+      <Modal
+        open={!!editingUser}
+        onClose={() => setEditingUser(null)}
+        variant="panel"
+        title={editingUser ? `${editingUser.firstName} ${editingUser.lastName}` : "Edit employee"}
+        description="Edit employee"
+        footer={
+          <div className="ml-auto flex gap-2">
+            <Button variant="secondary" type="button" onClick={() => setEditingUser(null)}>Cancel</Button>
+            <Button type="submit" form="edit-employee-form" loading={updateUser.isPending}>Save changes</Button>
+          </div>
+        }
+      >
         <form
+          id="edit-employee-form"
           onSubmit={editForm.handleSubmit((data) => {
             if (editingUser) {
               updateUser.mutate(
@@ -453,121 +481,97 @@ export function EmployeesPage() {
           })}
           className="flex flex-col gap-4"
         >
-          <Input
-            id="editFirstName"
-            label="First name"
-            error={editForm.formState.errors.firstName?.message}
-            {...editForm.register("firstName", { required: "Required" })}
-          />
-          <Input
-            id="editLastName"
-            label="Last name"
-            error={editForm.formState.errors.lastName?.message}
-            {...editForm.register("lastName", { required: "Required" })}
-          />
-          <Input
-            id="editEmail"
-            label="Email"
-            type="email"
-            error={editForm.formState.errors.email?.message}
-            {...editForm.register("email", { required: "Required" })}
-          />
-          <Select
-            id="editLocationId"
-            label="Home store"
-            options={locationOptions}
-            {...editForm.register("locationId")}
-          />
-          {seesCategoryNamesFor(editStore) && (
-            <Select
-              id="editCategoryId"
-              label="Category"
-              options={categoryOptionsFor(editStore)}
-              {...editForm.register("categoryId")}
-            />
-          )}
+          <Section title="Details">
+            <div className="grid grid-cols-2 gap-3">
+              <Input id="editFirstName" label="First name" error={editForm.formState.errors.firstName?.message} {...editForm.register("firstName", { required: "Required" })} />
+              <Input id="editLastName" label="Last name" error={editForm.formState.errors.lastName?.message} {...editForm.register("lastName", { required: "Required" })} />
+            </div>
+            <Input id="editEmail" label="Email" type="email" error={editForm.formState.errors.email?.message} {...editForm.register("email", { required: "Required" })} />
+          </Section>
+
+          <Section title="Where they work">
+            <div className={clsx("grid gap-3", seesCategoryNamesFor(editStore) && "grid-cols-2")}>
+              <Select id="editLocationId" label="Home store" options={locationOptions} {...editForm.register("locationId")} />
+              {seesCategoryNamesFor(editStore) && <Select id="editCategoryId" label="Category" options={categoryOptionsFor(editStore)} {...editForm.register("categoryId")} />}
+            </div>
+            {(isOwner || isStoreManager) && (locations?.filter((l) => l.id !== editStore).length ?? 0) > 0 && (
+              <div>
+                <span className="block text-[13px] font-medium text-fg-2">Also works at</span>
+                <span className="mb-2 block text-[12px] text-fg-3">Those stores can put them on rotas. Shifts there need their home manager's OK.</span>
+                <Chips
+                  label="Also works at"
+                  value={workStoreIds}
+                  onChange={setWorkStoreIds}
+                  options={(locations ?? []).filter((l) => l.id !== editStore).map((l) => ({ value: l.id, label: l.name }))}
+                />
+              </div>
+            )}
+          </Section>
+
           {(isOwner || isStoreManager) && (
-            <Select
-              id="editAccess"
-              label="Role"
-              options={[
-                { value: "EMPLOYEE", label: "Employee" },
-                { value: "ASSISTANT", label: "Assistant manager" },
-                ...(isOwner ? [{ value: "MANAGER", label: "Store manager" }] : []),
-              ]}
-              {...editForm.register("access")}
-            />
-          )}
-          {editAccess === "ASSISTANT" && (
-            <p className="-mt-2 text-[12px] text-gray-500">
-              Can manage employees, approve holidays, edit shifts in the calendar, and see shifts to cover and reports.
-            </p>
-          )}
-          {editAccess === "MANAGER" && (
-            <div className="-mt-2 space-y-2">
-              <p className="text-[12px] text-gray-500">
-                Builds rotas and manages staff for their store. They only see other stores you give them access to.
+            <Section title="Role">
+              <Segmented
+                label="Role"
+                className="flex w-full"
+                value={editAccess ?? "EMPLOYEE"}
+                onChange={(v) => editForm.setValue("access", v)}
+                options={[
+                  { value: "EMPLOYEE", label: "Employee" },
+                  { value: "ASSISTANT", label: "Assistant" },
+                  ...(isOwner ? [{ value: "MANAGER" as const, label: "Manager" }] : []),
+                ]}
+              />
+              <p className="text-[12px] text-fg-3">
+                {editAccess === "ASSISTANT"
+                  ? "Can manage employees, approve holidays, edit shifts in the calendar, and see shifts to cover and reports."
+                  : editAccess === "MANAGER"
+                    ? "Builds rotas and manages staff for their store. They only see other stores you give them access to."
+                    : "Sees their own shifts, picks up open shifts and asks for holidays."}
               </p>
-              {isOwner && (locations?.filter((l) => l.id !== editStore).length ?? 0) > 0 && (
-                <div>
-                  <span className="block text-[13px] font-medium text-fg-2 mb-1">Other stores</span>
+              {editAccess === "MANAGER" && isOwner && (locations?.filter((l) => l.id !== editStore).length ?? 0) > 0 && (
+                <div className="divide-y divide-line-soft rounded-xl border border-line">
                   {locations
                     ?.filter((l) => l.id !== editStore)
                     .map((l) => (
-                      <div key={l.id} className="flex items-center justify-between gap-3 py-1">
-                        <span className="text-[13px] text-gray-700">{l.name}</span>
-                        <select
-                          value={storeAccess[l.id] ?? ""}
-                          onChange={(e) =>
-                            setStoreAccess(({ [l.id]: _old, ...rest }) =>
-                              e.target.value ? { ...rest, [l.id]: e.target.value as "view" | "edit" } : rest,
-                            )
+                      <div key={l.id} className="flex items-center justify-between gap-3 px-3 py-2">
+                        <span className="text-[13px]">{l.name}</span>
+                        <Segmented
+                          size="sm"
+                          label={`Access to ${l.name}`}
+                          value={storeAccess[l.id] ?? "none"}
+                          onChange={(v) =>
+                            setStoreAccess(({ [l.id]: _old, ...rest }) => (v === "none" ? rest : { ...rest, [l.id]: v as "view" | "edit" }))
                           }
-                          className="py-1.5 px-2 border border-gray-200 rounded-lg text-[13px] text-gray-800 bg-white outline-none"
-                        >
-                          <option value="">No access</option>
-                          <option value="view">Can view</option>
-                          <option value="edit">Can edit</option>
-                        </select>
+                          options={[
+                            { value: "none", label: "None" },
+                            { value: "view", label: "View" },
+                            { value: "edit", label: "Edit" },
+                          ]}
+                        />
                       </div>
                     ))}
                 </div>
               )}
-            </div>
+            </Section>
           )}
-          {(isOwner || isStoreManager) && (locations?.filter((l) => l.id !== editStore).length ?? 0) > 0 && (
-            <div>
-              <span className="block text-[13px] font-medium text-fg-2">Also works at</span>
-              <span className="block text-[12px] text-gray-500 mb-1">
-                Those stores can put them on rotas. Shifts there need approval from their home store's manager.
-              </span>
-              {locations
-                ?.filter((l) => l.id !== editStore)
-                .map((l) => (
-                  <label key={l.id} className="flex items-center gap-2 text-[13px] text-gray-700 py-0.5 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      className="h-4 w-4 accent-iris"
-                      checked={workStoreIds.includes(l.id)}
-                      onChange={(e) =>
-                        setWorkStoreIds((ids) => (e.target.checked ? [...ids, l.id] : ids.filter((id) => id !== l.id)))
-                      }
-                    />
-                    {l.name}
-                  </label>
-                ))}
-            </div>
-          )}
-          <div className="flex justify-end gap-2.5 border-t border-gray-200 pt-4 -mx-[22px] px-[22px] -mb-[22px] pb-4">
-            <Button variant="secondary" type="button" onClick={() => setEditingUser(null)}>Cancel</Button>
-            <Button type="submit" loading={updateUser.isPending}>Save</Button>
-          </div>
         </form>
       </Modal>
 
       {/* Reset Password modal */}
-      <Modal open={!!resetUserId} onClose={() => setResetUserId(null)} title="Reset password">
+      <Modal
+        open={!!resetUserId}
+        onClose={() => setResetUserId(null)}
+        title={resetUser ? `New password for ${resetUser.firstName}` : "Reset password"}
+        description="They'll use it next time they sign in"
+        footer={
+          <div className="ml-auto flex gap-2">
+            <Button variant="secondary" type="button" onClick={() => setResetUserId(null)}>Cancel</Button>
+            <Button type="submit" form="reset-password-form" loading={resetPassword.isPending}>Set password</Button>
+          </div>
+        }
+      >
         <form
+          id="reset-password-form"
           onSubmit={resetForm.handleSubmit((data) => {
             if (resetUserId) {
               resetPassword.mutate(
@@ -578,17 +582,15 @@ export function EmployeesPage() {
           })}
           className="flex flex-col gap-4"
         >
-          <Input
+          <PasswordField
             id="newPassword"
             label="New password"
-            type="password"
+            autoComplete="new-password"
+            hint="Generate one and copy it, so you can send it to them."
             error={resetForm.formState.errors.newPassword?.message}
-            {...resetForm.register("newPassword", { required: "Required", minLength: { value: 8, message: "Min 8 characters" } })}
+            onGenerate={(pw) => resetForm.setValue("newPassword", pw, { shouldValidate: true })}
+            {...resetForm.register("newPassword", { required: "Required", minLength: { value: 8, message: "At least 8 characters" } })}
           />
-          <div className="flex justify-end gap-2.5 border-t border-gray-200 pt-4 -mx-[22px] px-[22px] -mb-[22px] pb-4">
-            <Button variant="secondary" type="button" onClick={() => setResetUserId(null)}>Cancel</Button>
-            <Button type="submit" loading={resetPassword.isPending}>Reset</Button>
-          </div>
         </form>
       </Modal>
 
@@ -623,25 +625,26 @@ export function EmployeesPage() {
             </Button>
           </div>
           {locations && locations.length > 0 ? (
-            <div className="space-y-0">
+            <div className="divide-y divide-line-soft">
               {locations.map((loc) => (
-                <div key={loc.id} className="flex items-center justify-between py-3 border-b border-gray-100 last:border-0">
-                  <div>
-                    <p className="text-sm font-semibold text-gray-900">{loc.name}</p>
-                    <p className="text-xs text-gray-500">{loc._count?.users || 0} employees</p>
-                  </div>
-                  <button
-                    onClick={() => deleteLocation.mutate(loc.id)}
-                    className="flex h-8 w-8 items-center justify-center rounded-lg text-fg-3 transition-colors hover:bg-bad-soft hover:text-bad"
-                    title="Delete location"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
+                <StoreRow
+                  key={loc.id}
+                  store={loc}
+                  onRename={(name) => updateLocation.mutate({ id: loc.id, name })}
+                  onDelete={async () => {
+                    const n = loc._count?.users || 0;
+                    const ok = await confirmAction({
+                      title: `Delete ${loc.name}?`,
+                      body: n ? `${n} ${n === 1 ? "person is" : "people are"} based there and will have no home store. Its rotas stay, without a store.` : "Its rotas stay, without a store.",
+                      confirmLabel: "Delete store",
+                    });
+                    if (ok) deleteLocation.mutate(loc.id);
+                  }}
+                />
               ))}
             </div>
           ) : (
-            <p className="text-sm text-gray-500">No stores yet. Add one above.</p>
+            <p className="text-sm text-fg-3">No stores yet. Add one above.</p>
           )}
         </div>
       </Modal>
@@ -681,58 +684,173 @@ export function EmployeesPage() {
                 onChange={(e) => setNewCategoryStore(e.target.value)}
               />
             )}
-            <div role="radiogroup" aria-label="Category colour" className="flex flex-wrap items-center gap-2">
-              {PRESET_COLORS.map((c) => {
-                const selected = newCategoryColor === c;
-                return (
-                  <button
-                    key={c}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    aria-label={`Colour ${c}`}
-                    onClick={() => setNewCategoryColor(c)}
-                    className={clsx(
-                      "flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition-transform",
-                      !selected && "hover:scale-110",
-                    )}
-                    style={{ backgroundColor: c, boxShadow: selected ? `0 0 0 2px #fff, 0 0 0 4px ${c}` : undefined }}
-                  >
-                    {selected && <Check className="h-3.5 w-3.5 text-white" strokeWidth={3} />}
-                  </button>
-                );
-              })}
-            </div>
+            <ColourSwatches value={newCategoryColor} onChange={setNewCategoryColor} />
           </div>
           {categories && categories.length > 0 ? (
-            <div className="space-y-0">
+            <div className="divide-y divide-line-soft">
               {categories.map((cat) => (
-                <div key={cat.id} className="flex items-center justify-between py-3 border-b border-gray-100 last:border-0">
-                  <div className="flex items-center gap-2.5">
-                    <span className="w-3.5 h-3.5 rounded-full shrink-0" style={{ backgroundColor: cat.color }} />
-                    <div>
-                      <p className="text-sm font-semibold text-gray-900">{cat.name}</p>
-                      <p className="text-xs text-gray-500">
-                        {isOwner && multiStore && cat.location ? `${cat.location.name} · ` : ""}
-                        {cat._count?.users || 0} employees
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => deleteCategory.mutate(cat.id)}
-                    className="flex h-8 w-8 items-center justify-center rounded-lg text-fg-3 transition-colors hover:bg-bad-soft hover:text-bad"
-                    title="Delete category"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
+                <CategoryRow
+                  key={cat.id}
+                  category={cat}
+                  storeLabel={isOwner && multiStore ? cat.location?.name : undefined}
+                  onSave={(data) => updateCategory.mutate({ id: cat.id, data })}
+                  onDelete={async () => {
+                    const n = cat._count?.users || 0;
+                    const ok = await confirmAction({
+                      title: `Delete ${cat.name}?`,
+                      body: n ? `${n} ${n === 1 ? "person loses" : "people lose"} this category. Their shifts keep the default colour.` : "No one is in it.",
+                      confirmLabel: "Delete category",
+                    });
+                    if (ok) deleteCategory.mutate(cat.id);
+                  }}
+                />
               ))}
             </div>
           ) : (
-            <p className="text-sm text-gray-500">No categories yet. Add one above.</p>
+            <p className="text-sm text-fg-3">No categories yet. Add one above.</p>
           )}
         </div>
       </Modal>
     </>
+  );
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="flex flex-col gap-3 border-t border-line-soft pt-4 first:border-t-0 first:pt-0">
+      <h3 className="text-[12px] font-semibold uppercase tracking-[0.06em] text-fg-3">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+function ColourSwatches({ value, onChange }: { value: string; onChange: (c: string) => void }) {
+  return (
+    <div role="radiogroup" aria-label="Category colour" className="flex flex-wrap items-center gap-2">
+      {PRESET_COLORS.map((c) => {
+        const selected = value.toLowerCase() === c.toLowerCase();
+        return (
+          <button
+            key={c}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            aria-label={`Colour ${c}`}
+            onClick={() => onChange(c)}
+            className={clsx("flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition-transform", !selected && "hover:scale-110")}
+            style={{ backgroundColor: c, boxShadow: selected ? `0 0 0 2px #fff, 0 0 0 4px ${c}` : undefined }}
+          >
+            {selected && <Check className="h-3.5 w-3.5 text-white" strokeWidth={3} />}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+// A store with rename in place
+function StoreRow({ store, onRename, onDelete }: { store: Location; onRename: (name: string) => void; onDelete: () => void }) {
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState(store.name);
+  const save = () => {
+    if (name.trim() && name.trim() !== store.name) onRename(name.trim());
+    setEditing(false);
+  };
+  return (
+    <div className="flex items-center gap-2 py-3">
+      {editing ? (
+        <Input
+          aria-label="Store name"
+          autoFocus
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") save();
+            if (e.key === "Escape") {
+              e.stopPropagation();
+              setName(store.name);
+              setEditing(false);
+            }
+          }}
+          wrapperClassName="flex-1"
+        />
+      ) : (
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold">{store.name}</p>
+          <p className="text-xs text-fg-3">{store._count?.users || 0} employees</p>
+        </div>
+      )}
+      {editing ? (
+        <Button size="sm" onClick={save}>Save</Button>
+      ) : (
+        <button onClick={() => setEditing(true)} className="flex h-8 w-8 items-center justify-center rounded-lg text-fg-3 hover:bg-line-soft hover:text-fg" aria-label={`Rename ${store.name}`} title="Rename">
+          <Pencil className="h-4 w-4" />
+        </button>
+      )}
+      <button onClick={onDelete} className="flex h-8 w-8 items-center justify-center rounded-lg text-fg-3 transition-colors hover:bg-bad-soft hover:text-bad" aria-label={`Delete ${store.name}`} title="Delete store">
+        <Trash2 className="h-4 w-4" />
+      </button>
+    </div>
+  );
+}
+
+// A category with rename and recolour in place
+function CategoryRow({
+  category,
+  storeLabel,
+  onSave,
+  onDelete,
+}: {
+  category: Category;
+  storeLabel?: string;
+  onSave: (data: { name?: string; color?: string }) => void;
+  onDelete: () => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState(category.name);
+  const [color, setColor] = useState(category.color);
+  const save = () => {
+    const data: { name?: string; color?: string } = {};
+    if (name.trim() && name.trim() !== category.name) data.name = name.trim();
+    if (color !== category.color) data.color = color;
+    if (Object.keys(data).length) onSave(data);
+    setEditing(false);
+  };
+  if (editing) {
+    return (
+      <div className="flex flex-col gap-3 py-3">
+        <div className="flex gap-2">
+          <Input
+            aria-label="Category name"
+            autoFocus
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && save()}
+            wrapperClassName="flex-1"
+          />
+          <Button variant="secondary" onClick={() => setEditing(false)}>Cancel</Button>
+          <Button onClick={save}>Save</Button>
+        </div>
+        <ColourSwatches value={color} onChange={setColor} />
+      </div>
+    );
+  }
+  return (
+    <div className="flex items-center gap-2.5 py-3">
+      <span className="h-3.5 w-3.5 shrink-0 rounded-full" style={{ backgroundColor: category.color }} />
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-semibold">{category.name}</p>
+        <p className="text-xs text-fg-3">
+          {storeLabel ? `${storeLabel} · ` : ""}
+          {category._count?.users || 0} employees
+        </p>
+      </div>
+      <button onClick={() => setEditing(true)} className="flex h-8 w-8 items-center justify-center rounded-lg text-fg-3 hover:bg-line-soft hover:text-fg" aria-label={`Edit ${category.name}`} title="Rename or recolour">
+        <Pencil className="h-4 w-4" />
+      </button>
+      <button onClick={onDelete} className="flex h-8 w-8 items-center justify-center rounded-lg text-fg-3 transition-colors hover:bg-bad-soft hover:text-bad" aria-label={`Delete ${category.name}`} title="Delete category">
+        <Trash2 className="h-4 w-4" />
+      </button>
+    </div>
   );
 }

@@ -194,3 +194,105 @@ input[type="datetime-local"] {
   min-width: 0 !important;
   max-width: 100%;
 }
+
+/*
+ * Dark mode (Settings › Appearance). The same tokens with dark values; light stays the default.
+ * Surfaces drawn with bg-white and a few fixed tints are mapped below, since text-white must stay white.
+ */
+html.dark {
+  --color-ink: #2b303b;
+  --color-ink-2: #23262e;
+  --color-ink-3: #2e323c;
+  --color-canvas: #0e1014;
+  --color-line: #262a33;
+  --color-line-strong: #353a45;
+  --color-line-soft: #1c1f26;
+  --color-fg: #eceef2;
+  --color-fg-2: #b6bbc5;
+  --color-fg-3: #8a909c;
+
+  --color-iris: #6e6ee6;
+  --color-iris-hover: #7d7df0;
+  --color-iris-soft: #1f2040;
+  --color-iris-tint: #2b2d58;
+  --color-iris-ink: #c3c4fb;
+
+  --color-ok: #2fbf86;
+  --color-ok-bright: #34d399;
+  --color-ok-soft: #0f2a20;
+  --color-ok-ink: #7be0b4;
+  --color-warn: #f0a94a;
+  --color-warn-soft: #2d2210;
+  --color-warn-ink: #f6c27b;
+  --color-warn-line: #c98a2e;
+  --color-bad: #ff7b6b;
+  --color-bad-soft: #351611;
+  --color-bad-line: #6b2a20;
+
+  --color-gray-50: #16181d;
+  --color-gray-100: #1a1d23;
+  --color-gray-150: #20232a;
+  --color-gray-200: #262a33;
+  --color-gray-300: #353a45;
+  --color-gray-400: #6b717d;
+  --color-gray-500: #8a909c;
+  --color-gray-600: #b6bbc5;
+  --color-gray-700: #d0d4db;
+  --color-gray-800: #e3e6eb;
+  --color-gray-900: #eceef2;
+  --color-indigo-50: #1f2040;
+  --color-indigo-100: #2b2d58;
+  --color-indigo-200: #393b78;
+  --color-indigo-300: #5557b0;
+  --color-green-50: #0f2a20;
+  --color-green-100: #143526;
+  --color-green-200: #1d4a35;
+  --color-emerald-50: #0f2a20;
+  --color-emerald-100: #143526;
+  --color-amber-50: #2d2210;
+  --color-amber-200: #4a3615;
+  --color-yellow-50: #2d2210;
+  --color-yellow-100: #3a2b12;
+  --color-yellow-200: #4a3615;
+  --color-red-50: #351611;
+  --color-red-100: #44190f;
+  --color-red-200: #6b2a20;
+  --color-red-300: #8a3426;
+
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
+  --shadow-button: 0 1px 2px rgb(0 0 0 / 0.4), inset 0 1px 0 rgb(255 255 255 / 0.08);
+  --shadow-pop: 0 24px 48px -12px rgb(0 0 0 / 0.6), 0 4px 10px rgb(0 0 0 / 0.3);
+  --shadow-float: 0 16px 32px -12px rgb(0 0 0 / 0.7);
+}
+
+html.dark .bg-white,
+html.dark .hover\:bg-white:hover {
+  background-color: #16181d;
+}
+html.dark .bg-ink\/40 {
+  background-color: rgb(0 0 0 / 0.6);
+}
+html.dark aside.bg-ink {
+  background-color: #08090c;
+}
+html.dark .bg-\[\#e9ebef\] {
+  background-color: #22252d;
+}
+html.dark .bg-\[\#e9ebef\] [aria-checked="true"] {
+  background-color: #353a45;
+}
+html.dark .bg-\[\#ddf3e9\] {
+  background-color: var(--color-ok-soft);
+}
+html.dark .bg-\[\#fce9d9\] {
+  background-color: var(--color-warn-soft);
+}
+html.dark .ring-white {
+  --tw-ring-color: var(--color-canvas);
+}
+html.dark .hatch-open {
+  background: repeating-linear-gradient(135deg, #1a1d23 0 6px, #23262e 6px 9px);
+}
+html.dark aside .text-line-strong {
+  color: #d5d8de;
+}

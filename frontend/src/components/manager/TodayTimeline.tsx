@@ -1,4 +1,5 @@
 import clsx from "clsx";
+import { PersonLink } from "../people/PersonLink";
 import { CalendarClock } from "lucide-react";
 import type { Shift } from "../../types";
 import { toHours, shiftHours } from "../../lib/time";
@@ -42,7 +43,9 @@ export function TodayTimeline({ shifts, now = new Date() }: { shifts: Shift[]; n
           ) : (
             <span className="hatch-open flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full border border-line text-[11px] font-semibold text-fg-2">?</span>
           )}
-          <span className={clsx("truncate text-[13px] font-medium", finished ? "text-fg-3" : "text-fg")}>{personName(first)}</span>
+          <PersonLink userId={first.userId} className={clsx("truncate text-[13px] font-medium", finished ? "text-fg-3" : "text-fg")}>
+            {personName(first)}
+          </PersonLink>
         </>
       ),
       bars: group.map((s) => ({

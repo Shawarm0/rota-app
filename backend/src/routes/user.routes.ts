@@ -4,7 +4,7 @@ import { authenticate } from "../middleware/auth.js";
 import { authorize } from "../middleware/authorize.js";
 import { validate } from "../middleware/validate.js";
 import { auditLog } from "../middleware/auditLog.js";
-import { createUserSchema, updateUserSchema, changePasswordSchema, resetPasswordSchema } from "../validation/user.schema.js";
+import { createUserSchema, updateUserSchema, changePasswordSchema, resetPasswordSchema, updateProfileSchema } from "../validation/user.schema.js";
 
 const router = Router();
 
@@ -19,6 +19,11 @@ router.post(
 );
 
 router.get("/", authorize("SYSTEM_ADMIN", "MANAGER", "ASSISTANT_MANAGER"), userController.listUsers);
+
+// Anyone's own profile and calendar feed (before /:id so "me" isn't read as an id)
+router.patch("/me", validate(updateProfileSchema), userController.updateProfile);
+router.post("/me/calendar-feed", userController.enableCalendarFeed);
+router.delete("/me/calendar-feed", userController.disableCalendarFeed);
 
 router.get("/:id", userController.getUser);
 

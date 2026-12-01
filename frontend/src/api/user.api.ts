@@ -53,3 +53,17 @@ export async function changePassword(currentPassword: string, newPassword: strin
   const { data } = await client.post("/users/change-password", { currentPassword, newPassword });
   return data;
 }
+
+export async function updateProfile(input: { firstName?: string; lastName?: string; phone?: string | null; mutedAlerts?: string[] }) {
+  const { data } = await client.patch<Pick<User, "id" | "firstName" | "lastName" | "phone" | "mutedAlerts">>("/users/me", input);
+  return data;
+}
+
+export async function enableCalendarFeed(): Promise<{ calendarToken: string }> {
+  const { data } = await client.post<{ calendarToken: string }>("/users/me/calendar-feed");
+  return data;
+}
+
+export async function disableCalendarFeed() {
+  await client.delete("/users/me/calendar-feed");
+}

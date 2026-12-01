@@ -1,3 +1,4 @@
+import { isDark } from "../../lib/theme";
 import type { CSSProperties } from "react";
 import type { HolidayRequest, Shift } from "../../types";
 import { addDays, getMonday, isSameDay, toDateString } from "../../lib/dateUtils";
@@ -62,11 +63,14 @@ export function tint(hex: string, alpha: number) {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-// The colour as a solid light tint (mixed with white), so nothing behind a block shows through it
+// The colour as a solid tint over the card (white, or the dark card in dark mode), so nothing behind a block shows through it
 export function tintSolid(hex: string, amount: number) {
   const [r, g, b] = rgb(hex);
-  const mix = (c: number) => Math.round(255 - (255 - c) * amount);
-  return `rgb(${mix(r)}, ${mix(g)}, ${mix(b)})`;
+  const dark = isDark();
+  const base = dark ? [22, 24, 29] : [255, 255, 255];
+  const a = dark ? Math.min(1, amount * 1.9) : amount;
+  const mix = (c: number, i: number) => Math.round(base[i] + (c - base[i]) * a);
+  return `rgb(${mix(r, 0)}, ${mix(g, 1)}, ${mix(b, 2)})`;
 }
 
 function luminance(hex: string) {

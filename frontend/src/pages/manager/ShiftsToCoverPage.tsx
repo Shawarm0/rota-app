@@ -1,44 +1,35 @@
-import { useState } from "react";
-import { useForm } from "react-hook-form";
+import { useMemo, useState } from "react";
+import { AlertCircle, MapPin, Megaphone, UserPlus } from "lucide-react";
 import { TopBar } from "../../components/layout/TopBar";
 import { Button } from "../../components/ui/Button";
-import { Input } from "../../components/ui/Input";
-import { Select } from "../../components/ui/Select";
-import { Modal } from "../../components/ui/Modal";
-import { Spinner } from "../../components/ui/Spinner";
 import { EmptyState } from "../../components/ui/EmptyState";
+import { Card } from "../../components/ui/Card";
+import { Avatar } from "../../components/ui/Avatar";
+import { CardSkeleton } from "../../components/ui/Skeleton";
+import { toast } from "../../components/ui/Toast";
+import { ShiftSheet } from "../../components/shifts/ShiftSheet";
+import { confirmAction } from "../../lib/confirm";
 import { useShiftsToCover } from "../../hooks/useDashboard";
 import { useUpdateShift, useDeleteShift } from "../../hooks/useRotas";
 import { useRequestCover } from "../../hooks/useShifts";
 import { useUsers } from "../../hooks/useUsers";
 import { useLocations } from "../../hooks/useLocations";
-import { formatDate, formatDay } from "../../lib/dateUtils";
-import { AlertCircle, MapPin, Trash2, Megaphone, UserPlus } from "lucide-react";
-import { Card } from "../../components/ui/Card";
-import type { ShiftToCover } from "../../api/dashboard.api";
-import type { ShiftStatus } from "../../types";
+import { useDayAvailability } from "../../hooks/useAvailability";
 import { usePermissions } from "../../hooks/usePermissions";
+import { formatDay } from "../../lib/dateUtils";
+import { formatDuration, shiftHours } from "../../lib/time";
+import type { ShiftToCover } from "../../api/dashboard.api";
+import type { Location, User } from "../../types";
 import { STAFF_ROLES } from "../../types";
-import { ShiftTemplatePicker } from "../../components/shifts/ShiftTemplatePicker";
-import { applyShiftTemplate } from "../../lib/shiftTemplates";
 
 function storeOf(shift: ShiftToCover) {
   return shift.location ?? shift.rota.location?.name ?? null;
 }
 
-const ALL_STATUSES: { value: ShiftStatus; label: string }[] = [
-  { value: "ASSIGNED", label: "Assigned" },
-  { value: "ADDITIONAL", label: "Additional" },
-  { value: "AVAILABLE", label: "Available" },
-];
-
-interface ShiftEditForm {
-  startTime: string;
-  endTime: string;
-  userId: string;
-  location: string;
-  notes: string;
-  status: ShiftStatus;
+// People who can work at the shift's store: based there or also working there
+function staffFor(people: User[], locations: Location[] | undefined, store: string | null) {
+  const id = locations?.find((l) => l.name === store)?.id;
+  return people.filter((p) => p.active !== false && (!id || p.locationId === id || p.workStores?.some((w) => w.locationId === id)));
 }
 
 export function ShiftsToCoverPage() {
@@ -50,149 +41,188 @@ export function ShiftsToCoverPage() {
   const requestCover = useRequestCover();
   const { canEditStore, storeOptions } = usePermissions();
   const [editingShift, setEditingShift] = useState<ShiftToCover | null>(null);
-  const [showAdvanced, setShowAdvanced] = useState(false);
-  const shiftForm = useForm<ShiftEditForm>();
 
-  const handleEdit = (shift: ShiftToCover) => {
-    setEditingShift(shift);
-    setShowAdvanced(false);
-    shiftForm.reset({
-      startTime: shift.startTime,
-      endTime: shift.endTime,
-      userId: "",
-      location: shift.location || "",
-      notes: "",
-      status: "AVAILABLE",
-    });
-  };
-
-  const onSaveShift = (data: ShiftEditForm) => {
-    if (!editingShift) return;
+  // One tap fills it; Undo puts it back to open
+  const assign = (shift: ShiftToCover, person: User) => {
     updateShift.mutate(
-      { id: editingShift.id, data: { ...data, userId: data.userId || null, status: data.status } },
-      { onSuccess: () => setEditingShift(null) },
+      { id: shift.id, data: { userId: person.id, status: "ASSIGNED" } },
+      {
+        onSuccess: () =>
+          toast(`${person.firstName} is on ${shift.startTime}–${shift.endTime}`, "success", {
+            action: { label: "Undo", onClick: () => updateShift.mutate({ id: shift.id, data: { userId: null, status: "AVAILABLE" } }) },
+          }),
+      },
     );
   };
 
-  const employeeOptions = [
-    { value: "", label: "Unassigned" },
-    ...(employees?.map((e) => ({
-      value: e.id,
-      label: `${e.firstName} ${e.lastName}${e.location ? ` (${e.location.name})` : ""}`,
-    })) || []),
-  ];
-
-  // Shifts can only be moved to stores this person can change
-  const locationSelectOptions = storeOptions(locations);
-
   const count = shifts?.length || 0;
+  const editingPeople = useMemo(
+    () => (editingShift ? staffFor(employees ?? [], locations, storeOf(editingShift)) : []),
+    [editingShift, employees, locations],
+  );
 
   return (
     <>
-      <TopBar title="Shifts to cover" subtitle={isLoading ? undefined : count ? `${count} open shift${count !== 1 ? "s" : ""} need someone` : "Every shift has someone"} />
+      <TopBar
+        title="Shifts to cover"
+        subtitle={isLoading ? undefined : count ? `${count} open shift${count !== 1 ? "s" : ""} need someone` : "Every shift has someone"}
+      />
       <div className="max-w-[880px] px-4 pb-10 pt-3 md:px-8 md:pt-0">
         {isLoading ? (
-          <div className="flex justify-center py-12"><Spinner /></div>
+          <CardSkeleton rows={4} />
         ) : !shifts?.length ? (
           <Card>
             <EmptyState icon={AlertCircle} title="No shifts to cover" description="All shifts are covered right now." />
           </Card>
         ) : (
           <Card padding={false} className="divide-y divide-line-soft overflow-hidden">
-            {shifts.map((shift) => {
-              const d = new Date(shift.date);
-              const editable = canEditStore(storeOf(shift));
-              return (
-                <div key={shift.id} className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:px-5">
-                  <div className="flex min-w-0 flex-1 items-center gap-3">
-                    <div className="tnum flex w-11 flex-shrink-0 flex-col items-center rounded-[10px] bg-warn-soft py-1 text-warn-ink">
-                      <span className="text-[11px] font-semibold uppercase tracking-[0.04em]">{formatDay(shift.date)}</span>
-                      <span className="text-[17px] font-semibold leading-5">{d.getDate()}</span>
-                    </div>
-                    <div className="min-w-0">
-                      <div className="tnum text-[15px] font-semibold">{shift.startTime} – {shift.endTime}</div>
-                      <div className="flex flex-wrap items-center gap-x-3 text-[13px] text-fg-3">
-                        <span>{formatDate(shift.date)}</span>
-                        {storeOf(shift) && (
-                          <span className="inline-flex items-center gap-1"><MapPin className="h-3 w-3" />{storeOf(shift)}</span>
-                        )}
-                        {shift.rota.name && <span>{shift.rota.name}</span>}
-                      </div>
-                    </div>
-                  </div>
-                  {editable && (
-                    <div className="grid grid-cols-2 gap-2 sm:flex">
-                      <Button variant="secondary" size="sm" onClick={() => handleEdit(shift)}>
-                        <UserPlus className="h-4 w-4" /> Assign
-                      </Button>
-                      <Button size="sm" onClick={() => requestCover.mutate(shift.id)} disabled={requestCover.isPending}>
-                        <Megaphone className="h-4 w-4" /> Request cover
-                      </Button>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+            {shifts.map((shift) => (
+              <CoverRow
+                key={shift.id}
+                shift={shift}
+                people={staffFor(employees ?? [], locations, storeOf(shift))}
+                editable={canEditStore(storeOf(shift))}
+                onAssign={(p) => assign(shift, p)}
+                onOpen={() => setEditingShift(shift)}
+                onRequestCover={() => requestCover.mutate(shift.id)}
+                requesting={requestCover.isPending}
+              />
+            ))}
           </Card>
         )}
       </div>
 
-      <Modal open={!!editingShift} onClose={() => setEditingShift(null)} title="Assign or edit shift">
-        <form onSubmit={shiftForm.handleSubmit(onSaveShift)} className="flex flex-col gap-4">
-          <ShiftTemplatePicker
-            store={shiftForm.watch("location")}
-            selected={{ startTime: shiftForm.watch("startTime"), endTime: shiftForm.watch("endTime") }}
-            onPick={(t) => applyShiftTemplate(t, (field, value) => shiftForm.setValue(field, value))}
-          />
-          <div className="grid grid-cols-2 gap-3">
-            <Input id="startTime" label="Start" type="time" {...shiftForm.register("startTime", { required: true })} />
-            <Input id="endTime" label="End" type="time" {...shiftForm.register("endTime", { required: true })} />
+      <ShiftSheet
+        open={!!editingShift}
+        onClose={() => setEditingShift(null)}
+        title="Fill this shift"
+        statusChoice
+        people={editingPeople}
+        stores={storeOptions(locations)}
+        selfKey={editingShift?.id}
+        initial={
+          editingShift
+            ? {
+                date: editingShift.date.slice(0, 10),
+                startTime: editingShift.startTime,
+                endTime: editingShift.endTime,
+                userId: "",
+                location: editingShift.location || "",
+                status: "AVAILABLE",
+              }
+            : {}
+        }
+        submitting={updateShift.isPending}
+        submitLabel={(v) => (v.userId ? "Assign shift" : "Save")}
+        onSubmit={(v) =>
+          updateShift.mutate(
+            {
+              id: editingShift!.id,
+              data: { startTime: v.startTime, endTime: v.endTime, userId: v.userId || null, location: v.location, notes: v.notes || undefined, status: v.status },
+            },
+            { onSuccess: () => setEditingShift(null) },
+          )
+        }
+        onDelete={async () => {
+          const s = editingShift!;
+          const ok = await confirmAction({
+            title: "Delete this open shift?",
+            body: `${s.startTime}–${s.endTime} on ${new Date(s.date).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })} will be removed from the rota.`,
+            confirmLabel: "Delete shift",
+          });
+          if (!ok) return;
+          deleteShift.mutate(s.id);
+          setEditingShift(null);
+        }}
+      />
+    </>
+  );
+}
+
+interface CoverRowProps {
+  shift: ShiftToCover;
+  people: User[];
+  editable: boolean;
+  onAssign: (p: User) => void;
+  onOpen: () => void;
+  onRequestCover: () => void;
+  requesting: boolean;
+}
+
+// One open shift, with the people who are free for it
+function CoverRow({ shift, people, editable, onAssign, onOpen, onRequestCover, requesting }: CoverRowProps) {
+  const date = shift.date.slice(0, 10);
+  const availability = useDayAvailability(date, { enabled: editable });
+  const free = editable && availability.ready ? people.filter((p) => availability(p.id, shift, shift.id).tone === "ok") : [];
+  const d = new Date(shift.date);
+  const store = storeOf(shift);
+  const shown = free.slice(0, 4);
+
+  return (
+    <div className="flex flex-col gap-3 px-4 py-4 sm:px-5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <div className="tnum flex w-11 flex-shrink-0 flex-col items-center rounded-[10px] bg-warn-soft py-1 text-warn-ink">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.04em]">{formatDay(shift.date)}</span>
+            <span className="text-[17px] font-semibold leading-5">{d.getDate()}</span>
           </div>
-          <Select id="userId" label="Assign to" options={employeeOptions} {...shiftForm.register("userId")} />
-          <Select
-            id="location"
-            label="Location"
-            options={locationSelectOptions}
-            {...shiftForm.register("location")}
-          />
-          <div>
-            <button
-              type="button"
-              onClick={() => setShowAdvanced(!showAdvanced)}
-              className="text-[13px] font-medium text-iris hover:text-iris-hover"
-            >
-              {showAdvanced ? "Hide status" : "Change status"}
-            </button>
-            {showAdvanced && (
-              <div className="mt-3">
-                <Select
-                  id="status"
-                  label="Status"
-                  options={ALL_STATUSES}
-                  {...shiftForm.register("status")}
-                />
-              </div>
-            )}
-          </div>
-          <div className="flex justify-between border-t border-gray-200 pt-4 -mx-[22px] px-[22px] -mb-[22px] pb-4">
-            <Button
-              variant="danger-ghost"
-              type="button"
-              className="-ml-2 px-2"
-              onClick={() => {
-                deleteShift.mutate(editingShift!.id);
-                setEditingShift(null);
-              }}
-            >
-              <Trash2 className="h-4 w-4" /> Delete
-            </Button>
-            <div className="flex gap-2.5">
-              <Button variant="secondary" type="button" onClick={() => setEditingShift(null)}>Cancel</Button>
-              <Button type="submit" loading={updateShift.isPending}>Save</Button>
+          <div className="min-w-0">
+            <div className="tnum text-[15px] font-semibold">
+              {shift.startTime} – {shift.endTime}
+              <span className="ml-2 text-[13px] font-normal text-fg-3">{formatDuration(shiftHours(shift.startTime, shift.endTime))}</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-3 text-[13px] text-fg-3">
+              <span>{d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}</span>
+              {store && (
+                <span className="inline-flex items-center gap-1">
+                  <MapPin className="h-3 w-3" />
+                  {store}
+                </span>
+              )}
+              {shift.rota.name && <span>{shift.rota.name}</span>}
             </div>
           </div>
-        </form>
-      </Modal>
-    </>
+        </div>
+        {editable && (
+          <div className="grid grid-cols-2 gap-2 sm:flex">
+            <Button variant="secondary" size="sm" onClick={onOpen}>
+              <UserPlus className="h-4 w-4" /> Choose…
+            </Button>
+            <Button size="sm" variant="dark" onClick={onRequestCover} disabled={requesting}>
+              <Megaphone className="h-4 w-4" /> Ask the team
+            </Button>
+          </div>
+        )}
+      </div>
+      {editable && availability.ready && (
+        <div className="flex flex-wrap items-center gap-1.5 sm:pl-14">
+          {shown.length ? (
+            <>
+              <span className="mr-1 text-[12px] font-medium text-fg-3">Free:</span>
+              {shown.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => onAssign(p)}
+                  title={`Give this shift to ${p.firstName} ${p.lastName}`}
+                  className="group inline-flex h-8 items-center gap-1.5 rounded-full border border-line-strong bg-white pl-1 pr-3 text-[13px] font-medium transition-colors hover:border-iris hover:bg-iris-soft hover:text-iris-ink"
+                >
+                  <Avatar firstName={p.firstName} lastName={p.lastName} size="xs" />
+                  {p.firstName} {p.lastName[0]}.
+                  <span className="hidden text-iris sm:group-hover:inline">· Assign</span>
+                </button>
+              ))}
+              {free.length > shown.length && (
+                <button type="button" onClick={onOpen} className="h-8 rounded-full px-2.5 text-[13px] font-medium text-fg-2 hover:bg-line-soft">
+                  +{free.length - shown.length} more
+                </button>
+              )}
+            </>
+          ) : (
+            <span className="text-[12px] text-fg-3">No one at {store ?? "the store"} is free then. Ask the team to see who can swap.</span>
+          )}
+        </div>
+      )}
+    </div>
   );
 }

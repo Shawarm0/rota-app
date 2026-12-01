@@ -13,11 +13,24 @@ interface AuthState {
   hydrate: () => void;
 }
 
+// Read the saved session before the first render, so opening a link (or refreshing) on any page
+// lands on that page instead of bouncing through sign-in to home
+function savedSession() {
+  try {
+    const accessToken = localStorage.getItem("accessToken");
+    const refreshToken = localStorage.getItem("refreshToken");
+    const userStr = localStorage.getItem("user");
+    if (accessToken && refreshToken && userStr) {
+      return { user: JSON.parse(userStr) as User, accessToken, refreshToken, isAuthenticated: true };
+    }
+  } catch {
+    // Unreadable storage: start signed out
+  }
+  return { user: null, accessToken: null, refreshToken: null, isAuthenticated: false };
+}
+
 export const useAuthStore = create<AuthState>((set) => ({
-  user: null,
-  accessToken: null,
-  refreshToken: null,
-  isAuthenticated: false,
+  ...savedSession(),
 
   setAuth: (user, accessToken, refreshToken) => {
     localStorage.setItem("accessToken", accessToken);

@@ -2,10 +2,11 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import * as userApi from "../api/user.api";
 import { toast } from "../components/ui/Toast";
 
-export function useUsers(role?: string) {
+export function useUsers(role?: string, enabled = true) {
   return useQuery({
     queryKey: ["users", role],
     queryFn: () => userApi.listUsers(role),
+    enabled,
   });
 }
 
@@ -40,7 +41,6 @@ export function useDisableUser() {
     mutationFn: userApi.disableUser,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["users"] });
-      toast("User disabled", "success");
     },
   });
 }

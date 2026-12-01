@@ -1,8 +1,9 @@
-import { Bell } from "lucide-react";
+import { Bell, Search } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useUnreadCount } from "../../hooks/useNotifications";
 import { useAuthStore } from "../../stores/authStore";
 import { Avatar } from "../ui/Avatar";
+import { useOverlays } from "../../lib/overlays";
 
 interface TopBarProps {
   title: React.ReactNode;
@@ -19,6 +20,7 @@ export function TopBar({ title, subtitle, eyebrow, actions }: TopBarProps) {
   // The system admin doesn't get notifications
   const isSystemAdmin = user?.role === "SYSTEM_ADMIN";
   const { data: unreadCount } = useUnreadCount(!isSystemAdmin);
+  const setSearchOpen = useOverlays((s) => s.setSearchOpen);
 
   return (
     <>
@@ -33,6 +35,16 @@ export function TopBar({ title, subtitle, eyebrow, actions }: TopBarProps) {
           </div>
           {actions && <div className="hidden flex-shrink-0 items-center gap-2 md:flex">{actions}</div>}
           <div className="flex flex-shrink-0 items-center gap-2 md:hidden">
+            {!isSystemAdmin && (
+              <button
+                type="button"
+                onClick={() => setSearchOpen(true)}
+                aria-label="Search"
+                className="flex h-10 w-10 items-center justify-center rounded-full border border-line bg-white text-fg"
+              >
+                <Search className="h-[18px] w-[18px]" strokeWidth={1.9} />
+              </button>
+            )}
             {!isSystemAdmin && (
               <Link
                 to="/notifications"

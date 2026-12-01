@@ -5,6 +5,7 @@ import { useAuthStore } from "./stores/authStore";
 import { ProtectedRoute } from "./components/auth/ProtectedRoute";
 import { AppLayout } from "./components/layout/AppLayout";
 import { ToastContainer } from "./components/ui/Toast";
+import { ConfirmHost } from "./components/ui/Confirm";
 import { LoginPage } from "./pages/LoginPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { CalendarPage } from "./pages/CalendarPage";
@@ -73,6 +74,7 @@ export default function App() {
       <BrowserRouter>
         <AppRoutes />
         <ToastContainer />
+        <ConfirmHost />
       </BrowserRouter>
     </QueryClientProvider>
   );

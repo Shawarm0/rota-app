@@ -1,4 +1,10 @@
+import { useState } from "react";
 import { useForm } from "react-hook-form";
+import { useMutation } from "@tanstack/react-query";
+import { MailCheck } from "lucide-react";
+import { PasswordField } from "../components/ui/PasswordField";
+import { Modal } from "../components/ui/Modal";
+import { forgotPassword } from "../api/auth.api";
 import { Navigate } from "react-router-dom";
 import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
@@ -27,8 +33,10 @@ export function LoginPage() {
   const {
     register,
     handleSubmit,
+    getValues,
     formState: { errors },
   } = useForm<LoginForm>();
+  const [forgotOpen, setForgotOpen] = useState(false);
 
   if (isAuthenticated) {
     return <Navigate to="/" replace />;
@@ -77,20 +85,79 @@ export function LoginPage() {
               error={errors.email?.message}
               {...register("email", { required: "Email is required" })}
             />
-            <Input
-              id="password"
-              label="Password"
-              type="password"
-              autoComplete="current-password"
-              error={errors.password?.message}
-              {...register("password", { required: "Password is required" })}
-            />
+            <div>
+              <PasswordField
+                id="password"
+                label="Password"
+                autoComplete="current-password"
+                error={errors.password?.message}
+                {...register("password", { required: "Password is required" })}
+              />
+              <button type="button" onClick={() => setForgotOpen(true)} className="mt-2 text-[13px] font-medium text-iris hover:text-iris-hover">
+                Forgot password?
+              </button>
+            </div>
             <Button type="submit" size="lg" className="mt-2 w-full" loading={loginMutation.isPending}>
               Sign in
             </Button>
           </form>
         </div>
       </main>
+      <ForgotPasswordModal open={forgotOpen} onClose={() => setForgotOpen(false)} initialEmail={forgotOpen ? getValues("email") : ""} />
     </div>
+  );
+}
+
+// No email service: the request goes to their manager, who sets a new password from Employees
+function ForgotPasswordModal({ open, onClose, initialEmail }: { open: boolean; onClose: () => void; initialEmail: string }) {
+  const [email, setEmail] = useState("");
+  const [seededFor, setSeededFor] = useState<boolean>(false);
+  if (open && !seededFor) {
+    setSeededFor(true);
+    setEmail(initialEmail || "");
+  }
+  if (!open && seededFor) setSeededFor(false);
+  const send = useMutation({ mutationFn: forgotPassword });
+  const close = () => {
+    send.reset();
+    onClose();
+  };
+  return (
+    <Modal
+      open={open}
+      onClose={close}
+      title={send.isSuccess ? "Request sent" : "Forgot your password?"}
+      description={send.isSuccess ? undefined : "We'll ask your manager to set you a new one."}
+      footer={
+        send.isSuccess ? (
+          <Button className="ml-auto" onClick={close}>Done</Button>
+        ) : (
+          <div className="ml-auto flex gap-2">
+            <Button variant="secondary" type="button" onClick={close}>Cancel</Button>
+            <Button type="submit" form="forgot-form" loading={send.isPending}>Ask my manager</Button>
+          </div>
+        )
+      }
+    >
+      {send.isSuccess ? (
+        <div className="flex gap-3">
+          <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-ok-soft text-ok">
+            <MailCheck className="h-5 w-5" />
+          </span>
+          <p className="text-sm text-fg-2">{send.data.message} They'll let you know the new one; you can change it in Settings after you sign in.</p>
+        </div>
+      ) : (
+        <form
+          id="forgot-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (email.trim()) send.mutate(email.trim());
+          }}
+        >
+          <Input id="forgotEmail" label="Your work email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          {send.isError && <p className="mt-2 text-[13px] text-bad">Too many tries. Wait a few minutes, or ask your manager in person.</p>}
+        </form>
+      )}
+    </Modal>
   );
 }

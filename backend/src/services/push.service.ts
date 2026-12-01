@@ -17,7 +17,26 @@ const PUSH_TYPES = new Set([
   "HOLIDAY_REJECTED",
   "CROSS_STORE_REQUEST",
   "CROSS_STORE_DECISION",
+  "PASSWORD_RESET_REQUEST",
 ]);
+
+// The groups people can switch off in Settings, so one switch covers related notifications
+export const ALERT_GROUPS: Record<string, string> = {
+  ROTA_PUBLISHED: "ROTA",
+  SHIFT_ADDITIONAL: "ROTA",
+  SHIFT_COVER: "COVER",
+  SWAP_REQUEST: "SWAP",
+  SWAP_ACCEPTED: "SWAP",
+  SWAP_COMPLETED: "SWAP",
+  SWAP_REJECTED: "SWAP",
+  HOLIDAY_REQUEST: "HOLIDAY",
+  HOLIDAY_APPROVED: "HOLIDAY",
+  HOLIDAY_REJECTED: "HOLIDAY",
+  CROSS_STORE_REQUEST: "STAFF",
+  CROSS_STORE_DECISION: "STAFF",
+  PASSWORD_RESET_REQUEST: "ACCOUNT",
+};
+export const ALERT_GROUP_KEYS = ["ROTA", "COVER", "SWAP", "HOLIDAY", "STAFF", "ACCOUNT"] as const;
 
 // Where tapping the notification takes the user
 const PUSH_URLS: Record<string, string> = {
@@ -29,6 +48,7 @@ const PUSH_URLS: Record<string, string> = {
   HOLIDAY_REJECTED: "/holidays",
   CROSS_STORE_REQUEST: "/manager",
   CROSS_STORE_DECISION: "/calendar",
+  PASSWORD_RESET_REQUEST: "/manager/employees",
 };
 
 const pushEnabled = Boolean(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY);
@@ -71,12 +91,17 @@ export function sendPush(notifications: PushNotification[]) {
 }
 
 async function deliver(notifications: PushNotification[]) {
-  const tokens = await prisma.pushToken.findMany({
-    where: { userId: { in: [...new Set(notifications.map((n) => n.userId))] } },
-  });
+  const userIds = [...new Set(notifications.map((n) => n.userId))];
+  const [tokens, prefs] = await Promise.all([
+    prisma.pushToken.findMany({ where: { userId: { in: userIds } } }),
+    prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, mutedAlerts: true } }),
+  ]);
+  // Skip alerts the person switched off; they still see them in the app
+  const muted = new Map(prefs.map((p) => [p.id, new Set(p.mutedAlerts)]));
+  const wanted = notifications.filter((n) => !muted.get(n.userId)?.has(ALERT_GROUPS[n.data.type] ?? ""));
 
   await Promise.all(
-    notifications.flatMap((n) =>
+    wanted.flatMap((n) =>
       tokens
         .filter((t) => t.userId === n.userId)
         .map(async (t) => {

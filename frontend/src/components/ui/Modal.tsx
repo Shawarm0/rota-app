@@ -14,9 +14,14 @@ interface ModalProps {
   // dialog: centred card. panel: docked to the right edge on desktop, for editing beside a grid.
   // Both open as a bottom sheet on phones.
   variant?: "dialog" | "panel";
+  // Actions pinned under the scrolling body, so Save stays in reach on long forms and phones.
+  // A submit button here can reach its form with form="the-form-id".
+  footer?: React.ReactNode;
+  // Wider dialog, e.g. for a calendar beside a form
+  size?: "md" | "lg";
 }
 
-export function Modal({ open, onClose, title, description, children, className, variant = "dialog" }: ModalProps) {
+export function Modal({ open, onClose, title, description, children, className, variant = "dialog", footer, size = "md" }: ModalProps) {
   const overlayRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -65,7 +70,7 @@ export function Modal({ open, onClose, title, description, children, className, 
           "max-h-[92dvh] rounded-t-sheet animate-sheet-in",
           isPanel
             ? "sm:h-full sm:max-h-none sm:w-[420px] sm:rounded-card sm:border sm:border-line sm:animate-panel-in"
-            : "sm:max-w-[480px] sm:rounded-card sm:border sm:border-line sm:animate-pop-in",
+            : clsx(size === "lg" ? "sm:max-w-[640px]" : "sm:max-w-[480px]", "sm:rounded-card sm:border sm:border-line sm:animate-pop-in"),
           className,
         )}
       >
@@ -85,9 +90,21 @@ export function Modal({ open, onClose, title, description, children, className, 
             </button>
           </div>
         )}
-        <div className={clsx("overflow-y-auto overflow-x-hidden px-[22px] pb-[22px]", !title && "pt-[22px]", isPanel && "sm:flex-1")}>
+        <div
+          className={clsx(
+            "overflow-y-auto overflow-x-hidden px-[22px]",
+            footer ? "pb-5" : "pb-[22px]",
+            !title && "pt-[22px]",
+            isPanel && "sm:flex-1",
+          )}
+        >
           {children}
         </div>
+        {footer && (
+          <div className="flex flex-shrink-0 items-center gap-2 border-t border-line bg-white px-[22px] pt-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))]">
+            {footer}
+          </div>
+        )}
       </div>
     </div>,
     document.body,

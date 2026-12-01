@@ -106,3 +106,13 @@ export function roleLabel(role: string | undefined, isAssistantManager: boolean)
   if (role === "SYSTEM_ADMIN") return "System admin";
   return isAssistantManager ? "Assistant manager" : "Team member";
 }
+
+// Every screen this person can open, for search
+export function allNavItems(access: NavAccess): NavItem[] {
+  const seen = new Set<string>();
+  return [...sidebarGroups(access).flatMap((g) => g.items), ...(access.isSystemAdmin ? [item.settings] : sidebarFooter)].filter((i) => {
+    if (seen.has(i.to)) return false;
+    seen.add(i.to);
+    return true;
+  });
+}

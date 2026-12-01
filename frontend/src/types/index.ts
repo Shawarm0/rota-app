@@ -17,6 +17,8 @@ export interface Location {
   name: string;
   businessId?: string;
   _count?: { users: number };
+  // People wanted each day, Monday first; 0 or missing means no target
+  staffTargets?: number[];
 }
 
 // Each category belongs to one store. Staff the viewer can't see the category for come back without one
@@ -55,6 +57,11 @@ export interface User {
   categoryId: string | null;
   category?: { id: string; name: string; color: string } | null;
   active?: boolean;
+  phone?: string | null;
+  // Phone alert groups they've switched off (from /auth/me)
+  mutedAlerts?: string[];
+  // Secret for their calendar feed link; null when the feed is off (from /auth/me)
+  calendarToken?: string | null;
   // Other stores the owner lets a store manager see, and whether they can edit them
   storeAccess?: { locationId: string; canEdit: boolean }[];
   // Other stores they also work at, which can schedule them

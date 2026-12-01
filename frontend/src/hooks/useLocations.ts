@@ -54,3 +54,17 @@ export function useDeleteLocation() {
     },
   });
 }
+
+export function useSetStaffTargets() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, staffTargets }: { id: string; staffTargets: number[] }) => locationApi.setStaffTargets(id, staffTargets),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["locations"] });
+      toast("Staffing targets saved", "success");
+    },
+    onError: (err: any) => {
+      toast(err.response?.data?.error?.message || "Couldn't save the targets", "error");
+    },
+  });
+}

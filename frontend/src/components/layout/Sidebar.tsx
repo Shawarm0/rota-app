@@ -1,5 +1,6 @@
+import { useRef, useState } from "react";
 import { NavLink } from "react-router-dom";
-import { LogOut } from "lucide-react";
+import { Bell, LogOut, Search } from "lucide-react";
 import clsx from "clsx";
 import { useAuthStore } from "../../stores/authStore";
 import { useLogout } from "../../hooks/useAuth";
@@ -8,6 +9,8 @@ import { useNavCounts } from "../../hooks/useNavCounts";
 import { sidebarGroups, sidebarFooter, roleLabel, type NavItem } from "../../lib/navigation";
 import { Avatar } from "../ui/Avatar";
 import { BrandMark } from "./BrandMark";
+import { NotificationsPopover } from "../notifications/NotificationsPopover";
+import { useOverlays } from "../../lib/overlays";
 
 function NavBadge({ item, counts }: { item: NavItem; counts: ReturnType<typeof useNavCounts> }) {
   if (!item.badge) return null;
@@ -61,7 +64,11 @@ export function Sidebar() {
   const logoutMutation = useLogout();
   const counts = useNavCounts();
   const groups = sidebarGroups({ isManager, isAssistantManager, isSystemAdmin });
-  const footer = isSystemAdmin ? sidebarFooter.filter((i) => i.to !== "/notifications") : sidebarFooter;
+  const footer = sidebarFooter.filter((i) => i.to !== "/notifications");
+  const setSearchOpen = useOverlays((s) => s.setSearchOpen);
+  const [bellOpen, setBellOpen] = useState(false);
+  const bellRef = useRef<HTMLButtonElement>(null);
+  const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
   return (
     <aside className="sticky top-0 flex h-screen w-60 flex-shrink-0 flex-col bg-ink px-3 py-3.5 text-sidebar-fg">
@@ -72,6 +79,18 @@ export function Sidebar() {
           <div className="truncate text-xs">{homeStore?.name ?? (isSystemAdmin ? "Administration" : "All stores")}</div>
         </div>
       </div>
+
+      {!isSystemAdmin && (
+        <button
+          type="button"
+          onClick={() => setSearchOpen(true)}
+          className="mb-1 flex h-[34px] items-center gap-2.5 rounded-lg border border-ink-3 bg-ink-2/60 px-2.5 text-sm text-sidebar-fg transition-colors hover:bg-ink-2 hover:text-white"
+        >
+          <Search className="h-4 w-4" strokeWidth={1.9} />
+          <span className="flex-1 text-left">Search</span>
+          <kbd className="rounded border border-ink-3 px-1 text-[11px] text-sidebar-label">{isMac ? "⌘K" : "Ctrl K"}</kbd>
+        </button>
+      )}
 
       <nav aria-label="Main" className="flex-1 space-y-0.5 overflow-y-auto">
         {groups.map((group, i) => (
@@ -85,6 +104,28 @@ export function Sidebar() {
       </nav>
 
       <div className="space-y-0.5 pt-4">
+        {!isSystemAdmin && (
+          <>
+            <button
+              ref={bellRef}
+              type="button"
+              onClick={() => setBellOpen((o) => !o)}
+              aria-expanded={bellOpen}
+              aria-haspopup="dialog"
+              className={clsx(
+                "flex h-[34px] w-full items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium transition-colors",
+                bellOpen ? "bg-ink-2 text-white" : "text-sidebar-fg hover:bg-[#1a1d24] hover:text-white",
+              )}
+            >
+              <Bell className={clsx("h-4 w-4", bellOpen && "text-iris-light")} strokeWidth={1.9} />
+              <span className="flex-1 text-left">Notifications</span>
+              {counts.notifications > 0 && (
+                <span className="tnum rounded-full bg-[#f97066]/15 px-[7px] text-xs font-semibold leading-5 text-[#f97066]">{counts.notifications}</span>
+              )}
+            </button>
+            <NotificationsPopover open={bellOpen} onClose={() => setBellOpen(false)} anchorRef={bellRef} />
+          </>
+        )}
         {footer.map((item) => (
           <SidebarLink key={item.to} item={item} counts={counts} />
         ))}

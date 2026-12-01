@@ -1,7 +1,8 @@
 import { RequestHandler } from "express";
 import * as locationService from "../services/location.service.js";
 import { param } from "../lib/params.js";
-import { getVisibleStoreIds } from "../middleware/authorize.js";
+import { assertCanEditStore, getVisibleStoreIds } from "../middleware/authorize.js";
+import { NotFoundError } from "../lib/errors.js";
 
 export const createLocation: RequestHandler = async (req, res, next) => {
   try {
@@ -35,6 +36,17 @@ export const deleteLocation: RequestHandler = async (req, res, next) => {
   try {
     await locationService.deleteLocation(param(req, "id"), req.user!.businessId!);
     res.json({ message: "Location deleted" });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const setStaffTargets: RequestHandler = async (req, res, next) => {
+  try {
+    const store = await locationService.findStore(req.user!.businessId!, param(req, "id"));
+    if (!store) throw new NotFoundError("Location");
+    await assertCanEditStore(req, store.name);
+    res.json(await locationService.setStaffTargets(store.id, req.body.staffTargets));
   } catch (err) {
     next(err);
   }
