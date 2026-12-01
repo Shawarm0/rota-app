@@ -1,0 +1,71 @@
+{
+  "shape": "package",
+  "pkg": "frontend",
+  "globalName": "Rota",
+  "entry": "frontend/src/components/ui/index.ts",
+  "srcDir": "src/components/ui",
+  "tsconfig": "tsconfig.app.json",
+  "buildCmd": "cd frontend && npm run build && node ../.design-sync/design-system-css.mjs && ./node_modules/.bin/tsc src/components/ui/index.ts --ignoreConfig --declaration --emitDeclarationOnly --outDir dist/types --rootDir src --jsx react-jsx --moduleResolution bundler --module esnext --target es2023 --skipLibCheck --lib ES2023,DOM --types vite/client",
+  "cssEntry": "dist/design-system.css",
+  "componentSrcMap": {
+    "Avatar": "src/components/ui/Avatar.tsx",
+    "CardHeader": "src/components/ui/Card.tsx",
+    "Segmented": "src/components/ui/Segmented.tsx",
+    "Badge": "src/components/ui/Badge.tsx",
+    "ShiftBadge": "src/components/ui/Badge.tsx",
+    "Button": "src/components/ui/Button.tsx",
+    "Card": "src/components/ui/Card.tsx",
+    "EmptyState": "src/components/ui/EmptyState.tsx",
+    "Input": "src/components/ui/Input.tsx",
+    "Modal": "src/components/ui/Modal.tsx",
+    "Select": "src/components/ui/Select.tsx",
+    "Spinner": "src/components/ui/Spinner.tsx",
+    "FullPageSpinner": "src/components/ui/Spinner.tsx",
+    "ToastContainer": "src/components/ui/Toast.tsx"
+  },
+  "docsMap": {
+    "Avatar": "../.design-sync/docs/Avatar.md",
+    "CardHeader": "../.design-sync/docs/CardHeader.md",
+    "Segmented": "../.design-sync/docs/Segmented.md",
+    "Button": "../.design-sync/docs/Button.md",
+    "Input": "../.design-sync/docs/Input.md",
+    "Select": "../.design-sync/docs/Select.md",
+    "Badge": "../.design-sync/docs/Badge.md",
+    "ShiftBadge": "../.design-sync/docs/ShiftBadge.md",
+    "Spinner": "../.design-sync/docs/Spinner.md",
+    "FullPageSpinner": "../.design-sync/docs/FullPageSpinner.md",
+    "ToastContainer": "../.design-sync/docs/ToastContainer.md",
+    "EmptyState": "../.design-sync/docs/EmptyState.md",
+    "Card": "../.design-sync/docs/Card.md",
+    "Modal": "../.design-sync/docs/Modal.md"
+  },
+  "dtsPropsFor": {
+    "Badge": "children: React.ReactNode; variant?: \"blue\" | \"green\" | \"red\" | \"yellow\" | \"gray\" | \"purple\"; className?: string;",
+    "ShiftBadge": "status: \"ASSIGNED\" | \"ADDITIONAL\" | \"AVAILABLE\"; className?: string;",
+    "Segmented": "options: { value: string; label: React.ReactNode; }[]; value: string; onChange: (value: string) => void; label: string; className?: string; size?: \"sm\" | \"md\";"
+  },
+  "overrides": {
+    "Modal": {
+      "cardMode": "single",
+      "viewport": "640x440"
+    },
+    "ToastContainer": {
+      "cardMode": "single",
+      "viewport": "480x260"
+    },
+    "FullPageSpinner": {
+      "cardMode": "single",
+      "viewport": "480x200"
+    },
+    "Card": {
+      "cardMode": "column"
+    },
+    "CardHeader": {
+      "cardMode": "column"
+    },
+    "ShiftBadge": {
+      "cardMode": "column"
+    }
+  },
+  "readmeHeader": ".design-sync/conventions.md"
+}
