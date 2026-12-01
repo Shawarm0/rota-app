@@ -147,3 +147,28 @@ export const changePassword: RequestHandler = async (req, res, next) => {
     next(err);
   }
 };
+
+export const updateProfile: RequestHandler = async (req, res, next) => {
+  try {
+    res.json(await userService.updateProfile(req.user!.userId, req.body));
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const enableCalendarFeed: RequestHandler = async (req, res, next) => {
+  try {
+    res.json({ calendarToken: await userService.resetCalendarToken(req.user!.userId) });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const disableCalendarFeed: RequestHandler = async (req, res, next) => {
+  try {
+    await userService.clearCalendarToken(req.user!.userId);
+    res.json({ calendarToken: null });
+  } catch (err) {
+    next(err);
+  }
+};

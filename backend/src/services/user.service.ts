@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { Role } from "@prisma/client";
 import prisma from "../lib/db.js";
 import { staffAtStores } from "../lib/storeScope.js";
@@ -86,6 +87,7 @@ export async function listUsers(businessId: string | null, roles?: Role[], locat
       categoryId: true,
       category: { select: { id: true, name: true, color: true } },
       active: true,
+      phone: true,
       createdAt: true,
       storeAccess: { select: { locationId: true, canEdit: true } },
       workStores: { select: { locationId: true } },
@@ -291,4 +293,32 @@ export async function changePassword(userId: string, currentPassword: string, ne
     where: { id: userId },
     data: { passwordHash },
   });
+}
+
+// Someone changing their own name, phone number or which phone alerts they get
+export async function updateProfile(
+  userId: string,
+  data: { firstName?: string; lastName?: string; phone?: string | null; mutedAlerts?: string[] },
+) {
+  return prisma.user.update({
+    where: { id: userId },
+    data: {
+      ...data,
+      ...(data.phone !== undefined ? { phone: data.phone?.trim() || null } : {}),
+      ...(data.mutedAlerts ? { mutedAlerts: [...new Set(data.mutedAlerts)] } : {}),
+    },
+    select: { id: true, firstName: true, lastName: true, phone: true, mutedAlerts: true },
+  });
+}
+
+// Turns on (or replaces) the secret link calendar apps use to subscribe to their shifts.
+// A new link stops the old one working, e.g. if it was shared by mistake.
+export async function resetCalendarToken(userId: string) {
+  const calendarToken = crypto.randomBytes(24).toString("base64url");
+  await prisma.user.update({ where: { id: userId }, data: { calendarToken } });
+  return calendarToken;
+}
+
+export async function clearCalendarToken(userId: string) {
+  await prisma.user.update({ where: { id: userId }, data: { calendarToken: null } });
 }

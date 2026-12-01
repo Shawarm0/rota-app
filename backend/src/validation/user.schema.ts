@@ -33,3 +33,17 @@ export const changePasswordSchema = z.object({
 export const resetPasswordSchema = z.object({
   newPassword: z.string().min(8),
 });
+
+// What anyone can change about themselves
+export const updateProfileSchema = z.object({
+  firstName: z.string().trim().min(1).max(100).optional(),
+  lastName: z.string().trim().min(1).max(100).optional(),
+  phone: z
+    .string()
+    .trim()
+    .max(30)
+    .regex(/^[+\d\s()-]*$/, "Use digits, spaces and + only")
+    .nullable()
+    .optional(),
+  mutedAlerts: z.array(z.enum(["ROTA", "COVER", "SWAP", "HOLIDAY", "STAFF", "ACCOUNT"])).max(6).optional(),
+});

@@ -48,11 +48,24 @@ export const me: RequestHandler = async (req, res, next) => {
         locationId: true,
         location: { select: { id: true, name: true } },
         active: true,
+        phone: true,
+        mutedAlerts: true,
+        calendarToken: true,
       },
     });
     // Stores this person can change (null means every store), so the app can hide what they can't edit
     const access = await getAccess(req);
     res.json({ ...user, editableStores: access.editableStores, calendarStores: access.calendarStores });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const forgotPassword: RequestHandler = async (req, res, next) => {
+  try {
+    await authService.requestPasswordReset(req.body.email);
+    // The same answer whether or not the email has an account, so it can't be used to find accounts
+    res.json({ message: "If that email has an account, we've asked your manager to set you a new password." });
   } catch (err) {
     next(err);
   }

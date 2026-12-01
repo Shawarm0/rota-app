@@ -3,7 +3,7 @@ import * as locationController from "../controllers/location.controller.js";
 import { authenticate } from "../middleware/auth.js";
 import { authorize } from "../middleware/authorize.js";
 import { validate } from "../middleware/validate.js";
-import { createLocationSchema, updateLocationSchema } from "../validation/location.schema.js";
+import { createLocationSchema, updateLocationSchema, staffTargetsSchema } from "../validation/location.schema.js";
 
 const router = Router();
 
@@ -24,6 +24,9 @@ router.patch(
   validate(updateLocationSchema),
   locationController.updateLocation,
 );
+
+// Managers of a store set how many people they want each day
+router.put("/:id/targets", authorize("MANAGER"), validate(staffTargetsSchema), locationController.setStaffTargets);
 
 router.delete(
   "/:id",

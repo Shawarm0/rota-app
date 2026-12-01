@@ -50,3 +50,7 @@ export async function deleteLocation(id: string, businessId: string) {
 export async function findStore(businessId: string, id: string) {
   return prisma.location.findFirst({ where: { id, businessId }, select: { id: true, name: true } });
 }
+
+export async function setStaffTargets(id: string, staffTargets: number[]) {
+  return prisma.location.update({ where: { id }, data: { staffTargets }, select: { id: true, name: true, staffTargets: true } });
+}

@@ -2,6 +2,8 @@ import prisma from "../lib/db.js";
 import { hashPassword, verifyPassword } from "../lib/password.js";
 import { signAccessToken, signRefreshToken, verifyRefreshToken, TokenPayload } from "../lib/jwt.js";
 import { UnauthorizedError } from "../lib/errors.js";
+import { findStoreManagerIds } from "./recipients.service.js";
+import { sendPush } from "./push.service.js";
 
 export async function login(email: string, password: string) {
   const user = await prisma.user.findUnique({ where: { email }, include: { location: { select: { id: true, name: true } } } });
@@ -97,4 +99,45 @@ export async function refresh(refreshToken: string) {
 
 export async function logout(refreshToken: string) {
   await prisma.session.deleteMany({ where: { refreshToken } });
+}
+
+// There's no email service, so a forgotten password goes to the people who can set a new one:
+// the store's managers and the owner for staff, the owner for store managers, system admins for owners.
+export async function requestPasswordReset(email: string) {
+  const user = await prisma.user.findFirst({
+    where: { email: { equals: email.trim(), mode: "insensitive" } },
+    select: { id: true, firstName: true, lastName: true, role: true, active: true, businessId: true, locationId: true },
+  });
+  if (!user || !user.active || user.role === "SYSTEM_ADMIN") return;
+
+  // One request an hour is enough; more would only repeat the same alert
+  const recent = await prisma.notification.findFirst({
+    where: {
+      createdAt: { gte: new Date(Date.now() - 60 * 60 * 1000) },
+      data: { path: ["requestUserId"], equals: user.id },
+    },
+    select: { id: true },
+  });
+  if (recent) return;
+
+  let recipientIds: string[] = [];
+  if (user.role === "OWNER") {
+    const admins = await prisma.user.findMany({ where: { role: "SYSTEM_ADMIN", active: true }, select: { id: true } });
+    recipientIds = admins.map((a) => a.id);
+  } else if (user.businessId && user.role === "MANAGER") {
+    const owners = await prisma.user.findMany({ where: { businessId: user.businessId, role: "OWNER", active: true }, select: { id: true } });
+    recipientIds = owners.map((o) => o.id);
+  } else if (user.businessId) {
+    recipientIds = await findStoreManagerIds(user.businessId, user.locationId, user.id);
+  }
+  if (!recipientIds.length) return;
+
+  const notifications = recipientIds.map((id) => ({
+    userId: id,
+    title: "Password reset requested",
+    body: `${user.firstName} ${user.lastName} can't sign in and asked for a new password.`,
+    data: { type: "PASSWORD_RESET_REQUEST", requestUserId: user.id },
+  }));
+  await prisma.notification.createMany({ data: notifications });
+  sendPush(notifications);
 }
