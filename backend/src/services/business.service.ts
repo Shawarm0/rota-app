@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import prisma from "../lib/db.js";
 import { hashPassword } from "../lib/password.js";
 import { AppError, ConflictError, NotFoundError } from "../lib/errors.js";
@@ -48,45 +49,85 @@ export async function createBusiness(data: {
 // Permanently deletes a business and everything in it: its people, stores, rotas, shifts, holidays,
 // swaps, notifications, categories, templates and activity log. The name must be typed again to confirm.
 export async function deleteBusiness(businessId: string, confirmName: string) {
-  const business = await prisma.business.findUnique({
-    where: { id: businessId },
-    select: { name: true, _count: { select: { users: true, locations: true, rotas: true } } },
-  });
-  if (!business) throw new NotFoundError("Business");
-  if (confirmName.trim() !== business.name.trim()) {
-    throw new AppError(400, "The name you typed doesn't match the business name");
-  }
-
   const ofBusiness = { businessId };
   const peopleOfBusiness = { user: ofBusiness };
-  const shiftsOfBusiness = { shift: { rota: ofBusiness } };
-  // One transaction, in an order that never leaves a row pointing at something already deleted
-  await prisma.$transaction([
-    prisma.swapRequest.deleteMany({ where: { OR: [{ requester: ofBusiness }, { acceptor: ofBusiness }, shiftsOfBusiness] } }),
-    prisma.holidayRequest.deleteMany({ where: { OR: [peopleOfBusiness, shiftsOfBusiness] } }),
-    prisma.notification.deleteMany({ where: peopleOfBusiness }),
-    prisma.pushToken.deleteMany({ where: peopleOfBusiness }),
-    prisma.auditLog.deleteMany({ where: peopleOfBusiness }),
-    prisma.session.deleteMany({ where: peopleOfBusiness }),
-    prisma.storeAccess.deleteMany({ where: { OR: [peopleOfBusiness, { location: ofBusiness }] } }),
-    prisma.userWorkStore.deleteMany({ where: { OR: [peopleOfBusiness, { location: ofBusiness }] } }),
-    prisma.shift.deleteMany({ where: { rota: ofBusiness } }),
-    // Shouldn't exist, but a shift elsewhere must not stop its person being deleted
-    prisma.shift.updateMany({ where: peopleOfBusiness, data: { userId: null, status: "AVAILABLE" } }),
-    prisma.rota.deleteMany({ where: ofBusiness }),
-    prisma.user.deleteMany({ where: ofBusiness }),
-    prisma.shiftTemplate.deleteMany({ where: ofBusiness }),
-    prisma.category.deleteMany({ where: ofBusiness }),
-    prisma.location.deleteMany({ where: ofBusiness }),
-    prisma.business.delete({ where: { id: businessId } }),
-  ]);
+  try {
+    return await prisma.$transaction(
+      async (tx) => {
+        // Locking the business, its people, stores and rotas first makes anything being added to them meanwhile
+        // wait and then fail, rather than slip in mid-delete (or outlive the business with no business of its own)
+        const locked = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Business" WHERE id = ${businessId} FOR UPDATE`;
+        if (!locked.length) throw new NotFoundError("Business");
+        await tx.$queryRaw`SELECT id FROM "User" WHERE "businessId" = ${businessId} FOR UPDATE`;
+        await tx.$queryRaw`SELECT id FROM "Location" WHERE "businessId" = ${businessId} FOR UPDATE`;
+        await tx.$queryRaw`SELECT id FROM "Rota" WHERE "businessId" = ${businessId} FOR UPDATE`;
 
-  return {
-    name: business.name,
-    people: business._count.users,
-    stores: business._count.locations,
-    rotas: business._count.rotas,
-  };
+        const business = await tx.business.findUniqueOrThrow({
+          where: { id: businessId },
+          select: { name: true, _count: { select: { users: true, locations: true, rotas: true } } },
+        });
+        if (normaliseName(confirmName) !== normaliseName(business.name)) {
+          throw new AppError(400, "The name you typed doesn't match the business name");
+        }
+        // System admins can't be deleted, so neither can a business one belongs to
+        if (await tx.user.count({ where: { ...ofBusiness, role: "SYSTEM_ADMIN" } })) {
+          throw new ConflictError("A system admin account belongs to this business, so it can't be deleted");
+        }
+
+        // In an order that never leaves a row pointing at something already deleted
+        await tx.swapRequest.deleteMany({ where: { OR: [{ requester: ofBusiness }, { shift: { rota: ofBusiness } }] } });
+        // Shouldn't exist, but a swap elsewhere only loses its acceptor: an accepted one waits for someone else again
+        await tx.swapRequest.updateMany({ where: { acceptor: ofBusiness, status: "ACCEPTED" }, data: { acceptorId: null, status: "PENDING" } });
+        await tx.swapRequest.updateMany({ where: { acceptor: ofBusiness }, data: { acceptorId: null } });
+        // Anyone else's holiday on one of this business's shifts keeps the holiday and just loses the shift link
+        await tx.holidayRequest.deleteMany({ where: peopleOfBusiness });
+        await tx.notification.deleteMany({ where: peopleOfBusiness });
+        await tx.pushToken.deleteMany({ where: peopleOfBusiness });
+        await tx.auditLog.deleteMany({ where: peopleOfBusiness });
+        await tx.session.deleteMany({ where: peopleOfBusiness });
+        await tx.storeAccess.deleteMany({ where: { OR: [peopleOfBusiness, { location: ofBusiness }] } });
+        await tx.userWorkStore.deleteMany({ where: { OR: [peopleOfBusiness, { location: ofBusiness }] } });
+        await tx.shift.deleteMany({ where: { rota: ofBusiness } });
+        // Shouldn't exist, but a shift elsewhere must not stop its person being deleted
+        await tx.shift.updateMany({
+          where: peopleOfBusiness,
+          data: { userId: null, status: "AVAILABLE", crossStoreStatus: "NONE", requestedById: null },
+        });
+        await tx.rota.deleteMany({ where: ofBusiness });
+        await tx.user.deleteMany({ where: ofBusiness });
+        await tx.shiftTemplate.deleteMany({ where: ofBusiness });
+        await tx.category.deleteMany({ where: ofBusiness });
+        await tx.location.deleteMany({ where: ofBusiness });
+        await tx.business.delete({ where: { id: businessId } });
+
+        return {
+          name: business.name,
+          people: business._count.users,
+          stores: business._count.locations,
+          rotas: business._count.rotas,
+        };
+      },
+      // A big business takes a while to clear, and the locks may have to wait for requests already under way
+      { maxWait: 10_000, timeout: 60_000 },
+    );
+  } catch (err) {
+    if (isConcurrentChange(err)) {
+      throw new ConflictError("Something in this business changed while it was being deleted. Try again.");
+    }
+    throw err;
+  }
+}
+
+// The name typed to confirm a deletion, compared the way it reads on screen (where runs of spaces show as one)
+function normaliseName(name: string) {
+  return name.trim().replace(/\s+/g, " ");
+}
+
+// A row added meanwhile (foreign key), a write conflict, or a deadlock between the locks and another request
+function isConcurrentChange(err: unknown) {
+  if (!(err instanceof Prisma.PrismaClientKnownRequestError)) return false;
+  if (err.code === "P2003" || err.code === "P2034") return true;
+  return err.code === "P2010" && (err.meta as { code?: string } | undefined)?.code === "40P01";
 }
 
 const ACTIVITY_LIMIT = 200;

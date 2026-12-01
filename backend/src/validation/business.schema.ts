@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 export const createBusinessSchema = z.object({
-  name: z.string().min(1).max(100),
+  name: z.string().trim().min(1).max(100),
   owner: z.object({
     email: z.string().email(),
     password: z.string().min(8),
@@ -10,9 +10,9 @@ export const createBusinessSchema = z.object({
   }),
 });
 
-// The business's name, typed again to confirm the deletion
+// The business's name, typed again to confirm the deletion. It can be empty, as older businesses may have a blank name.
 export const deleteBusinessSchema = z.object({
-  name: z.string().min(1).max(100),
+  name: z.string().trim().max(100),
 });
 
 // Without ids, every entry for the business is deleted

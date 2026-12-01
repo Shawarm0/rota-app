@@ -134,20 +134,30 @@ function ActivityModal({ businessId, businessName, onClose }: { businessId: stri
   );
 }
 
+// Compared the way the name reads on screen, where runs of spaces show as one
+function normaliseName(name: string) {
+  return name.trim().replace(/\s+/g, " ");
+}
+
 // Deleting a business removes everything in it, so the name has to be typed out to confirm
 function DeleteBusinessModal({ business, onClose }: { business: BusinessSummary | null; onClose: () => void }) {
   const deleteBusiness = useDeleteBusiness();
   const [typed, setTyped] = useState("");
-  const matches = !!business && typed.trim() === business.name.trim();
+  const matches = !!business && normaliseName(typed) === normaliseName(business.name);
 
-  const close = () => {
+  const reset = () => {
     setTyped("");
     onClose();
   };
 
+  // Stays open until a deletion under way has finished, so it can't close a different business's dialog later
+  const close = () => {
+    if (!deleteBusiness.isPending) reset();
+  };
+
   const onDelete = () => {
     if (!business || !matches) return;
-    deleteBusiness.mutate({ businessId: business.id, name: typed }, { onSuccess: close });
+    deleteBusiness.mutate({ businessId: business.id, name: typed.trim() }, { onSuccess: reset });
   };
 
   const people = business?._count.users ?? 0;
@@ -171,7 +181,7 @@ function DeleteBusinessModal({ business, onClose }: { business: BusinessSummary 
           onChange={(e) => setTyped(e.target.value)}
         />
         <div className="flex justify-end gap-2.5 border-t border-gray-200 pt-4 -mx-[22px] px-[22px] -mb-[22px] pb-4">
-          <Button variant="secondary" type="button" onClick={close}>Cancel</Button>
+          <Button variant="secondary" type="button" onClick={close} disabled={deleteBusiness.isPending}>Cancel</Button>
           <Button variant="danger" type="submit" disabled={!matches} loading={deleteBusiness.isPending}>
             <Trash2 className="h-3.5 w-3.5 mr-1.5" /> Delete business
           </Button>

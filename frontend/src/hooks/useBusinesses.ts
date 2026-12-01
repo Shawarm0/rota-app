@@ -35,6 +35,11 @@ export function useDeleteBusiness() {
       toast(`${name} deleted`, "success");
     },
     onError: (err: any) => {
+      // Already deleted elsewhere, so the list is out of date
+      if (err.response?.status === 404) {
+        qc.invalidateQueries({ queryKey: ["businesses"] });
+        qc.invalidateQueries({ queryKey: ["users"] });
+      }
       toast(err.response?.data?.error?.message || "Failed to delete business", "error");
     },
   });

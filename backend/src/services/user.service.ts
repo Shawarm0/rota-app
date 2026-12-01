@@ -261,7 +261,12 @@ export async function deleteUser(id: string, callerRole: Role) {
     await tx.session.deleteMany({ where: { userId: id } });
     await tx.swapRequest.deleteMany({ where: { OR: [{ requesterId: id }, { acceptorId: id }] } });
     await tx.holidayRequest.deleteMany({ where: { userId: id } });
-    await tx.shift.updateMany({ where: { userId: id }, data: { userId: null, status: "AVAILABLE" } });
+    await tx.shift.updateMany({
+      where: { userId: id },
+      data: { userId: null, status: "AVAILABLE", crossStoreStatus: "NONE", requestedById: null },
+    });
+    // Requests they made for other staff stay pending, but nobody is left to tell about the decision
+    await tx.shift.updateMany({ where: { requestedById: id }, data: { requestedById: null } });
     await tx.user.delete({ where: { id } });
   });
 }
