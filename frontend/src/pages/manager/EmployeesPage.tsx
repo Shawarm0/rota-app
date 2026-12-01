@@ -12,7 +12,7 @@ import { useLocations, useCreateLocation, useDeleteLocation } from "../../hooks/
 import { useCategories, useCreateCategory, useDeleteCategory } from "../../hooks/useCategories";
 import { useAuthStore } from "../../stores/authStore";
 import { usePermissions } from "../../hooks/usePermissions";
-import { Users, Plus, UserX, UserCheck, KeyRound, MapPin, Trash2, Search, ChevronsUpDown, Pencil, Tag } from "lucide-react";
+import { Users, Plus, UserX, UserCheck, KeyRound, MapPin, Trash2, Search, ChevronsUpDown, Pencil, Tag, Check } from "lucide-react";
 import { Card } from "../../components/ui/Card";
 import { Avatar } from "../../components/ui/Avatar";
 import { Badge } from "../../components/ui/Badge";
@@ -598,10 +598,16 @@ export function EmployeesPage() {
           <div className="flex gap-2.5">
             <Input
               id="newLocation"
-              placeholder="New location name"
+              aria-label="New store name"
+              placeholder="New store name"
               value={newLocationName}
               onChange={(e) => setNewLocationName(e.target.value)}
-              className="flex-1"
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && newLocationName.trim()) {
+                  createLocation.mutate(newLocationName.trim(), { onSuccess: () => setNewLocationName("") });
+                }
+              }}
+              wrapperClassName="flex-1"
             />
             <Button
               onClick={() => {
@@ -647,10 +653,11 @@ export function EmployeesPage() {
             <div className="flex gap-2.5">
               <Input
                 id="newCategory"
+                aria-label="New category name"
                 placeholder="New category name"
                 value={newCategoryName}
                 onChange={(e) => setNewCategoryName(e.target.value)}
-                className="flex-1"
+                wrapperClassName="flex-1"
               />
               <Button
                 onClick={() => {
@@ -674,19 +681,27 @@ export function EmployeesPage() {
                 onChange={(e) => setNewCategoryStore(e.target.value)}
               />
             )}
-            <div className="flex items-center gap-1.5">
-              {PRESET_COLORS.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() => setNewCategoryColor(c)}
-                  className={clsx(
-                    "w-7 h-7 rounded-full cursor-pointer transition-all",
-                    newCategoryColor === c ? "ring-2 ring-offset-2 ring-gray-400 scale-110" : "hover:scale-105",
-                  )}
-                  style={{ backgroundColor: c }}
-                />
-              ))}
+            <div role="radiogroup" aria-label="Category colour" className="flex flex-wrap items-center gap-2">
+              {PRESET_COLORS.map((c) => {
+                const selected = newCategoryColor === c;
+                return (
+                  <button
+                    key={c}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    aria-label={`Colour ${c}`}
+                    onClick={() => setNewCategoryColor(c)}
+                    className={clsx(
+                      "flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition-transform",
+                      !selected && "hover:scale-110",
+                    )}
+                    style={{ backgroundColor: c, boxShadow: selected ? `0 0 0 2px #fff, 0 0 0 4px ${c}` : undefined }}
+                  >
+                    {selected && <Check className="h-3.5 w-3.5 text-white" strokeWidth={3} />}
+                  </button>
+                );
+              })}
             </div>
           </div>
           {categories && categories.length > 0 ? (

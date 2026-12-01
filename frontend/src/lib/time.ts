@@ -17,6 +17,15 @@ export function formatHours(hours: number) {
   return `${Math.round(hours * 100) / 100}h`;
 }
 
+// Hours and minutes for odd lengths: 3.1667 → "3h 10m", 8 → "8h"
+export function formatDuration(hours: number) {
+  const total = Math.round(hours * 60);
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  if (!m) return `${h}h`;
+  return h ? `${h}h ${m}m` : `${m}m`;
+}
+
 // "07:00 – 15:00"
 export function timeRange(startTime: string, endTime: string) {
   return `${startTime} – ${endTime}`;
