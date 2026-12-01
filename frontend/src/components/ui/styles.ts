@@ -1,6 +1,6 @@
 // Shared class strings for form fields, so hand-built inputs match Input and Select
 export const fieldClass =
-  "block w-full min-w-0 h-10 rounded-control border bg-white px-3 text-sm text-fg placeholder:text-fg-3 transition-[border-color,box-shadow] outline-none focus:border-iris focus:ring-[3px] focus:ring-iris-tint disabled:bg-canvas disabled:text-fg-3";
+  "block w-full min-w-0 h-[38px] rounded-control border bg-white px-3 text-sm text-fg placeholder:text-fg-3 transition-[border-color,box-shadow] outline-none focus:border-iris focus:ring-[3px] focus:ring-iris-tint disabled:bg-canvas disabled:text-fg-3";
 
 // A compact field for toolbars and filters (store pickers, search boxes)
 export const compactFieldClass =

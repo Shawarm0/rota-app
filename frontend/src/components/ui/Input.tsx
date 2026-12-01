@@ -5,11 +5,13 @@ import { fieldClass } from "./styles";
 interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   label?: string;
   error?: string;
+  // Classes for the wrapper, e.g. flex-1 to fill a row beside a button
+  wrapperClassName?: string;
 }
 
-export const Input = forwardRef<HTMLInputElement, InputProps>(({ className, label, error, id, ...props }, ref) => {
+export const Input = forwardRef<HTMLInputElement, InputProps>(({ className, label, error, id, wrapperClassName, ...props }, ref) => {
   return (
-    <div className="space-y-1.5 min-w-0">
+    <div className={clsx("space-y-1.5 min-w-0", wrapperClassName)}>
       {label && (
         <label htmlFor={id} className="block text-[13px] font-medium text-fg-2">
           {label}

@@ -115,14 +115,23 @@
   --shadow-float: 0 16px 32px -12px rgb(15 17 21 / 0.45);
 }
 
-html {
-  -webkit-tap-highlight-color: transparent;
-}
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
 
-body {
-  @apply bg-canvas text-fg antialiased;
-  /* Disable double-tap zoom */
-  touch-action: manipulation;
+  body {
+    @apply bg-canvas text-fg antialiased;
+    /* Disable double-tap zoom */
+    touch-action: manipulation;
+  }
+
+  /* Keyboard focus for buttons and links. In the base layer so form fields, which draw their own
+     focus ring, can turn it off with outline-none instead of showing both. */
+  :focus-visible {
+    outline: 2px solid var(--color-iris);
+    outline-offset: 2px;
+  }
 }
 
 /* Times, hours and counts line up */
@@ -135,10 +144,6 @@ body {
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }
 
-:focus-visible {
-  outline: 2px solid var(--color-iris);
-  outline-offset: 2px;
-}
 
 /* Open shifts: a light hatch so they read as "not yet filled" without relying on colour */
 .hatch-open {
