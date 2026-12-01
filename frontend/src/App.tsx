@@ -20,6 +20,8 @@ import { ReportsPage } from "./pages/manager/ReportsPage";
 import { ShiftsToCoverPage } from "./pages/manager/ShiftsToCoverPage";
 import { ShiftTemplatesPage } from "./pages/manager/ShiftTemplatesPage";
 import { AdminPage } from "./pages/admin/AdminPage";
+import { RequestsPage } from "./pages/manager/RequestsPage";
+import { HomeRedirect } from "./components/auth/HomeRedirect";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -41,6 +43,7 @@ function AppRoutes() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route element={<ProtectedRoute />}>
+        <Route path="/" element={<HomeRedirect />} />
         <Route element={<AppLayout />}>
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/calendar" element={<CalendarPage />} />
@@ -55,10 +58,11 @@ function AppRoutes() {
           <Route path="/manager/reports" element={<ReportsPage />} />
           <Route path="/manager/shifts-to-cover" element={<ShiftsToCoverPage />} />
           <Route path="/manager/shift-templates" element={<ShiftTemplatesPage />} />
+          <Route path="/requests" element={<RequestsPage />} />
           <Route path="/admin" element={<AdminPage />} />
         </Route>
       </Route>
-      <Route path="*" element={<Navigate to="/dashboard" replace />} />
+      <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
 }

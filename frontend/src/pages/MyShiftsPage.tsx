@@ -1,54 +1,104 @@
+import { useState } from "react";
+import { Clock } from "lucide-react";
 import { TopBar } from "../components/layout/TopBar";
-import { ShiftBadge } from "../components/ui/Badge";
+import { Card, CardHeader } from "../components/ui/Card";
 import { Spinner } from "../components/ui/Spinner";
 import { EmptyState } from "../components/ui/EmptyState";
+import { Button } from "../components/ui/Button";
+import { ShiftRow } from "../components/shifts/ShiftRow";
 import { useMyShifts } from "../hooks/useShifts";
-import { formatDate, formatDay } from "../lib/dateUtils";
-import { Clock, MapPin } from "lucide-react";
+import { addDays, formatShortDate, getMonday, toDateString } from "../lib/dateUtils";
+import { formatHours, shiftHours, toHours } from "../lib/time";
+import type { Shift } from "../types";
+
+function weekTitle(monday: Date, thisMonday: Date) {
+  const diff = Math.round((monday.getTime() - thisMonday.getTime()) / (7 * 86_400_000));
+  if (diff === 0) return "This week";
+  if (diff === 1) return "Next week";
+  if (diff === -1) return "Last week";
+  return `Week of ${formatShortDate(monday)}`;
+}
+
+function groupByWeek(shifts: Shift[], thisMonday: Date) {
+  const groups = new Map<string, { monday: Date; shifts: Shift[] }>();
+  for (const s of shifts) {
+    const monday = getMonday(new Date(s.date));
+    const key = toDateString(monday);
+    if (!groups.has(key)) groups.set(key, { monday, shifts: [] });
+    groups.get(key)!.shifts.push(s);
+  }
+  return [...groups.values()].map((g) => ({
+    ...g,
+    title: weekTitle(g.monday, thisMonday),
+    range: `${formatShortDate(g.monday)} – ${formatShortDate(addDays(g.monday, 6))}`,
+    hours: g.shifts.reduce((h, s) => h + shiftHours(s.startTime, s.endTime), 0),
+  }));
+}
+
+const byTime = (a: Shift, b: Shift) => new Date(a.date).getTime() - new Date(b.date).getTime() || toHours(a.startTime) - toHours(b.startTime);
 
 export function MyShiftsPage() {
   const { data: shifts, isLoading } = useMyShifts();
-  const count = shifts?.length || 0;
+  const [showPast, setShowPast] = useState(false);
+  const todayKey = toDateString(new Date());
+  const thisMonday = getMonday(new Date());
+
+  const all = [...(shifts ?? [])].sort(byTime);
+  const upcoming = all.filter((s) => toDateString(new Date(s.date)) >= todayKey);
+  const past = all.filter((s) => toDateString(new Date(s.date)) < todayKey).reverse();
+  const groups = groupByWeek(upcoming, thisMonday);
+  const pastGroups = groupByWeek(past, thisMonday);
 
   return (
     <>
-      <TopBar title="My Shifts" subtitle={`${count} shift${count !== 1 ? "s" : ""}`} />
-      <div className="p-4 md:px-7 md:py-5 flex flex-col gap-3 max-w-[1200px]">
+      <TopBar
+        title="My shifts"
+        subtitle={isLoading ? undefined : `${upcoming.length} upcoming · ${formatHours(upcoming.reduce((h, s) => h + shiftHours(s.startTime, s.endTime), 0))}`}
+      />
+      <div className="flex max-w-[880px] flex-col gap-4 px-4 pb-10 pt-3 md:gap-5 md:px-8 md:pt-0">
         {isLoading ? (
           <div className="flex justify-center py-12"><Spinner /></div>
-        ) : !shifts?.length ? (
-          <EmptyState icon={Clock} title="No shifts" description="You don't have any published shifts yet" />
+        ) : all.length === 0 ? (
+          <Card>
+            <EmptyState icon={Clock} title="No shifts" description="You don't have any published shifts yet." />
+          </Card>
         ) : (
-          shifts.map((shift) => (
-            <div
-              key={shift.id}
-              className="bg-white border border-gray-200 rounded-xl px-5 py-[18px] flex items-center justify-between gap-4 flex-wrap"
-            >
-              <div className="min-w-0">
-                <div className="flex items-center gap-[10px] flex-wrap">
-                  <div className="text-[14.5px] font-semibold text-gray-900">
-                    {formatDay(shift.date)} {formatDate(shift.date)}
-                  </div>
-                  <ShiftBadge status={shift.status} />
+          <>
+            {groups.length === 0 && (
+              <Card>
+                <EmptyState icon={Clock} title="No upcoming shifts" description="When your next rota is published, your shifts will show here." />
+              </Card>
+            )}
+            {groups.map((g) => (
+              <Card key={g.title} padding={false} className="overflow-hidden">
+                <CardHeader title={g.title} subtitle={`${g.range} · ${formatHours(g.hours)}`} divided />
+                <div className="divide-y divide-line-soft">
+                  {g.shifts.map((s) => (
+                    <ShiftRow key={s.id} shift={s} />
+                  ))}
                 </div>
-                <div className="flex items-center gap-[14px] mt-[6px] flex-wrap">
-                  <span className="flex items-center gap-[5px] text-[13px] text-gray-500">
-                    <Clock className="h-[14px] w-[14px]" />
-                    {shift.startTime} - {shift.endTime}
-                  </span>
-                  {shift.location && (
-                    <span className="flex items-center gap-[5px] text-[13px] text-gray-500">
-                      <MapPin className="h-[14px] w-[14px]" />
-                      {shift.location}
-                    </span>
-                  )}
-                </div>
-                {shift.notes && (
-                  <p className="text-[12px] text-gray-400 mt-1">{shift.notes}</p>
-                )}
+              </Card>
+            ))}
+
+            {past.length > 0 && (
+              <div className="flex justify-center">
+                <Button variant="ghost" size="sm" onClick={() => setShowPast(!showPast)}>
+                  {showPast ? "Hide past shifts" : `Show past shifts (${past.length})`}
+                </Button>
               </div>
-            </div>
-          ))
+            )}
+            {showPast &&
+              pastGroups.map((g) => (
+                <Card key={`past-${g.title}`} padding={false} className="overflow-hidden opacity-90">
+                  <CardHeader title={g.title} subtitle={`${g.range} · ${formatHours(g.hours)}`} divided />
+                  <div className="divide-y divide-line-soft">
+                    {g.shifts.map((s) => (
+                      <ShiftRow key={s.id} shift={s} />
+                    ))}
+                  </div>
+                </Card>
+              ))}
+          </>
         )}
       </div>
     </>

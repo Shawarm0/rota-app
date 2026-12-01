@@ -1,16 +1,165 @@
 @import "tailwindcss";
+@import "@fontsource-variable/geist";
 
+/*
+ * Rota design tokens ("Modern pro").
+ * Semantic names (ink, canvas, line, fg, iris, ok, warn, bad) are what new code should use.
+ * Tailwind's gray, indigo and status scales are remapped to the same palette so any older
+ * class still lands on the brand colours.
+ */
 @theme {
-  --color-shift-assigned: #4F46E5;
-  --color-shift-additional: #10B981;
-  --color-shift-available: #9CA3AF;
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  /* Surfaces and text */
+  --color-ink: #0f1115;
+  --color-ink-2: #1f232b;
+  --color-ink-3: #262a33;
+  --color-canvas: #f4f5f7;
+  --color-line: #e6e8ec;
+  --color-line-strong: #d5d8de;
+  --color-line-soft: #f0f1f4;
+  --color-fg: #0f1115;
+  --color-fg-2: #4b5260;
+  --color-fg-3: #646b78;
+  --color-sidebar-fg: #9ba1ad;
+  --color-sidebar-label: #7d8491;
+
+  /* Accent */
+  --color-iris: #5b5bd6;
+  --color-iris-hover: #4c4cc4;
+  --color-iris-soft: #eeeefc;
+  --color-iris-tint: #e2e3fb;
+  --color-iris-ink: #3e3ea8;
+  --color-iris-light: #a5a6f6;
+
+  /* Status: additional shifts and success, warnings and pending, danger */
+  --color-ok: #0e7c55;
+  --color-ok-bright: #12a06e;
+  --color-ok-soft: #e8f7f0;
+  --color-ok-ink: #0b6b49;
+  --color-warn: #a15c07;
+  --color-warn-soft: #fff6e5;
+  --color-warn-ink: #8a4f06;
+  --color-warn-line: #e9a23b;
+  --color-warn-light: #f5b451;
+  --color-bad: #c4321f;
+  --color-bad-soft: #fdeeec;
+  --color-bad-line: #f6c3bc;
+
+  /* Remapped scales */
+  --color-gray-50: #fafafb;
+  --color-gray-100: #f4f5f7;
+  --color-gray-150: #eceef1;
+  --color-gray-200: #e6e8ec;
+  --color-gray-300: #d5d8de;
+  --color-gray-400: #9ba1ad;
+  --color-gray-500: #646b78;
+  --color-gray-600: #4b5260;
+  --color-gray-700: #393e48;
+  --color-gray-800: #22262e;
+  --color-gray-900: #0f1115;
+
+  --color-indigo-50: #eeeefc;
+  --color-indigo-100: #e2e3fb;
+  --color-indigo-200: #c7c8fa;
+  --color-indigo-300: #a5a6f6;
+  --color-indigo-400: #8183ec;
+  --color-indigo-500: #6d6de2;
+  --color-indigo-600: #5b5bd6;
+  --color-indigo-700: #4c4cc4;
+  --color-indigo-800: #3e3ea8;
+  --color-indigo-900: #2f2f80;
+
+  --color-green-50: #e8f7f0;
+  --color-green-100: #d1f0e2;
+  --color-green-200: #a8e2c8;
+  --color-green-500: #12a06e;
+  --color-green-600: #0e7c55;
+  --color-green-700: #0b6b49;
+  --color-green-800: #08573b;
+  --color-emerald-50: #e8f7f0;
+  --color-emerald-100: #d1f0e2;
+  --color-emerald-600: #0e7c55;
+  --color-emerald-700: #0b6b49;
+
+  --color-amber-50: #fff6e5;
+  --color-amber-200: #fbe3b8;
+  --color-amber-400: #e9a23b;
+  --color-amber-500: #d98a1c;
+  --color-amber-600: #a15c07;
+  --color-amber-700: #8a4f06;
+  --color-yellow-50: #fff6e5;
+  --color-yellow-100: #ffedc7;
+  --color-yellow-200: #fbe3b8;
+  --color-yellow-400: #e9a23b;
+  --color-yellow-700: #8a4f06;
+  --color-yellow-800: #6e3f05;
+
+  --color-red-50: #fdeeec;
+  --color-red-100: #fbdcd8;
+  --color-red-200: #f6c3bc;
+  --color-red-300: #f0a196;
+  --color-red-400: #e5705f;
+  --color-red-500: #c4321f;
+  --color-red-600: #c4321f;
+  --color-red-700: #a52a1a;
+  --color-red-800: #8a2316;
+
+  /* Shape and depth */
+  --radius-control: 9px;
+  --radius-card: 14px;
+  --radius-sheet: 20px;
+  --shadow-card: 0 1px 2px rgb(15 17 21 / 0.04);
+  --shadow-button: 0 1px 2px rgb(15 17 21 / 0.12), inset 0 1px 0 rgb(255 255 255 / 0.12);
+  --shadow-pop: 0 24px 48px -12px rgb(15 17 21 / 0.22), 0 4px 10px rgb(15 17 21 / 0.06);
+  --shadow-float: 0 16px 32px -12px rgb(15 17 21 / 0.45);
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
-  @apply bg-gray-50 text-gray-900 antialiased;
+  @apply bg-canvas text-fg antialiased;
   /* Disable double-tap zoom */
   touch-action: manipulation;
 }
+
+/* Times, hours and counts line up */
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Room for the iPhone home indicator under the mobile tab bar */
+.safe-area-pb {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-iris);
+  outline-offset: 2px;
+}
+
+/* Open shifts: a light hatch so they read as "not yet filled" without relying on colour */
+.hatch-open {
+  background: repeating-linear-gradient(135deg, #f4f5f7 0 6px, #eceef1 6px 9px);
+}
+
+@keyframes sheet-in {
+  from { transform: translateY(16px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+@keyframes pop-in {
+  from { transform: scale(0.97); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+@keyframes panel-in {
+  from { transform: translateX(24px); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+.animate-sheet-in { animation: sheet-in 180ms ease-out; }
+.animate-pop-in { animation: pop-in 160ms ease-out; }
+.animate-panel-in { animation: panel-in 180ms ease-out; }
 
 /* iOS zooms in on any field under 16px when it's focused, and the app stays zoomed */
 @media (max-width: 767px) {

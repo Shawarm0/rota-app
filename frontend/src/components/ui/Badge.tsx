@@ -11,7 +11,7 @@ export function ShiftBadge({ status, className }: BadgeProps) {
   return (
     <span
       className={clsx(
-        "inline-flex items-center rounded-full px-3 py-[5px] text-xs font-semibold",
+        "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap",
         SHIFT_STATUS_COLORS[status],
         className,
       )}
@@ -28,19 +28,19 @@ interface GenericBadgeProps {
 }
 
 const badgeVariants = {
-  blue: "bg-blue-100 text-blue-800",
-  green: "bg-green-100 text-green-800",
-  red: "bg-red-100 text-red-800",
-  yellow: "bg-yellow-100 text-yellow-800",
-  gray: "bg-gray-100 text-gray-800",
-  purple: "bg-purple-100 text-purple-800",
+  blue: "bg-iris-soft text-iris-ink",
+  green: "bg-ok-soft text-ok-ink",
+  red: "bg-bad-soft text-bad",
+  yellow: "bg-warn-soft text-warn-ink",
+  gray: "bg-line-soft text-fg-2",
+  purple: "bg-[#f3edfd] text-[#6a3bb5]",
 };
 
 export function Badge({ children, variant = "gray", className }: GenericBadgeProps) {
   return (
     <span
       className={clsx(
-        "inline-flex items-center rounded-md px-2.5 py-0.5 text-xs font-medium",
+        "inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium whitespace-nowrap",
         badgeVariants[variant],
         className,
       )}

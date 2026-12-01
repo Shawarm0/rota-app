@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { useForm, type UseFormRegister } from "react-hook-form";
 import { TopBar } from "../../components/layout/TopBar";
-import { Card } from "../../components/ui/Card";
+import { Card, CardHeader } from "../../components/ui/Card";
+import { Avatar } from "../../components/ui/Avatar";
+import { compactFieldClass } from "../../components/ui/styles";
 import { Button } from "../../components/ui/Button";
 import { Input } from "../../components/ui/Input";
 import { Modal } from "../../components/ui/Modal";
@@ -33,8 +35,8 @@ function OwnerFields({ register }: { register: UseFormRegister<OwnerForm> }) {
   return (
     <>
       <div className="grid grid-cols-2 gap-3">
-        <Input id="ownerFirstName" label="First Name" {...register("firstName", { required: true })} />
-        <Input id="ownerLastName" label="Last Name" {...register("lastName", { required: true })} />
+        <Input id="ownerFirstName" label="First name" {...register("firstName", { required: true })} />
+        <Input id="ownerLastName" label="Last name" {...register("lastName", { required: true })} />
       </div>
       <Input id="ownerEmail" label="Email" type="email" {...register("email", { required: true })} />
       <Input id="ownerPassword" label="Password" type="password" {...register("password", { required: true, minLength: 8 })} />
@@ -83,7 +85,7 @@ function ActivityModal({ businessId, businessName, onClose }: { businessId: stri
             <label className="flex items-center gap-2 text-[13px] text-gray-700 cursor-pointer">
               <input
                 type="checkbox"
-                className="h-4 w-4 accent-indigo-600"
+                className="h-4 w-4 accent-iris"
                 checked={chosen.length === items.length}
                 onChange={(e) => setSelected(e.target.checked ? items.map((i) => i.id) : [])}
               />
@@ -100,7 +102,7 @@ function ActivityModal({ businessId, businessName, onClose }: { businessId: stri
                 <label key={log.id} className="flex items-start gap-3 px-3 py-2.5 cursor-pointer hover:bg-gray-50">
                   <input
                     type="checkbox"
-                    className="h-4 w-4 mt-0.5 accent-indigo-600 shrink-0"
+                    className="h-4 w-4 mt-0.5 accent-iris shrink-0"
                     checked={chosen.includes(log.id)}
                     onChange={() => toggle(log.id)}
                   />
@@ -109,7 +111,7 @@ function ActivityModal({ businessId, businessName, onClose }: { businessId: stri
                       <span className="font-semibold text-gray-900">{log.user.firstName} {log.user.lastName}</span> {summary}
                     </p>
                     {detail && <p className="text-[12px] text-gray-600">{detail}</p>}
-                    <p className="text-[12px] text-gray-400">{formatActivityDate(log.createdAt)}, {formatActivityTime(log.createdAt)}</p>
+                    <p className="text-[12px] text-gray-500">{formatActivityDate(log.createdAt)}, {formatActivityTime(log.createdAt)}</p>
                   </div>
                 </label>
               );
@@ -226,123 +228,138 @@ export function AdminPage() {
 
   return (
     <>
-      <TopBar title="System Admin" />
-      <div className="p-4 md:p-6 space-y-6 max-w-[1000px]">
-        <Card>
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-sm font-semibold text-gray-900 flex items-center gap-2">
-              <Building2 className="h-4 w-4" /> Businesses
-            </h3>
-            <Button size="sm" onClick={() => setShowNewBusiness(true)}>
-              <Plus className="h-4 w-4 mr-1" /> New Business
-            </Button>
-          </div>
+      <TopBar
+        title="System admin"
+        subtitle={businesses ? `${businesses.length} ${businesses.length === 1 ? "business" : "businesses"}` : undefined}
+        actions={
+          <Button onClick={() => setShowNewBusiness(true)}>
+            <Plus className="h-4 w-4" /> New business
+          </Button>
+        }
+      />
+      <div className="flex max-w-[1000px] flex-col gap-4 px-4 pb-10 pt-3 md:gap-5 md:px-8 md:pt-0">
+        <Card padding={false} className="overflow-hidden">
+          <CardHeader title={<span className="flex items-center gap-2"><Building2 className="h-4 w-4 text-fg-3" /> Businesses</span>} divided />
           {businessesLoading ? (
-            <Spinner />
+            <div className="flex justify-center py-8"><Spinner /></div>
           ) : !businesses?.length ? (
-            <p className="text-sm text-gray-500">No businesses yet</p>
+            <p className="px-5 py-5 text-sm text-fg-3">No businesses yet.</p>
           ) : (
-            <div className="space-y-2">
+            <ul className="divide-y divide-line-soft">
               {businesses.map((b) => (
-                <div key={b.id} className="flex items-start justify-between gap-3 py-2 border-b last:border-0 flex-wrap">
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold">{b.name}</p>
-                    <p className="text-xs text-gray-500">
-                      Owner: {b.users.length ? b.users.map((o) => `${o.firstName} ${o.lastName}`).join(", ") : "none"}
-                      {" · "}
-                      {b._count.users} {b._count.users === 1 ? "person" : "people"}
-                    </p>
-                    {b.locations.length > 0 && (
-                      <p className="text-xs text-gray-400 flex items-center gap-1 mt-0.5">
-                        <MapPin className="h-3 w-3" />
-                        {b.locations.map((l) => l.name).join(", ")}
+                <li key={b.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-iris-soft text-sm font-semibold text-iris-ink">
+                      {b.name.slice(0, 2).toUpperCase()}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-[15px] font-semibold">{b.name}</p>
+                      <p className="text-[13px] text-fg-3">
+                        Owner: {b.users.length ? b.users.map((o) => `${o.firstName} ${o.lastName}`).join(", ") : "none"}
+                        {" · "}
+                        {b._count.users} {b._count.users === 1 ? "person" : "people"}
                       </p>
-                    )}
+                      {b.locations.length > 0 && (
+                        <p className="mt-0.5 flex items-center gap-1 text-xs text-fg-3">
+                          <MapPin className="h-3 w-3" />
+                          {b.locations.map((l) => l.name).join(", ")}
+                        </p>
+                      )}
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2 flex-wrap">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <Button size="sm" variant="secondary" onClick={() => setActivityForBusiness(b.id)}>
-                      <History className="h-4 w-4 mr-1" /> Activity
+                      <History className="h-4 w-4" /> Activity
                     </Button>
                     <Button size="sm" variant="secondary" onClick={() => setOwnerForBusiness(b.id)}>
-                      <UserPlus className="h-4 w-4 mr-1" /> Add Owner
+                      <UserPlus className="h-4 w-4" /> Add owner
                     </Button>
-                    <button
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-8 w-8 px-0 hover:bg-bad-soft hover:text-bad"
                       onClick={() => setBusinessToDelete(b)}
-                      className="p-1.5 rounded-lg hover:bg-red-50"
                       title="Delete business"
                       aria-label={`Delete ${b.name}`}
                     >
-                      <Trash2 className="h-4 w-4 text-red-500" />
-                    </button>
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
                   </div>
-                </div>
+                </li>
               ))}
-            </div>
+            </ul>
           )}
         </Card>
 
-        <Card>
-          <div className="flex items-center justify-between gap-3 mb-4 flex-wrap">
-            <h3 className="text-sm font-semibold text-gray-900 flex items-center gap-2">
-              <Users className="h-4 w-4" /> People
-            </h3>
-            <div className="flex items-center gap-2 flex-wrap">
-              {businesses && businesses.length > 1 && (
-                <select
-                  value={businessFilter}
-                  onChange={(e) => setBusinessFilter(e.target.value)}
-                  className="py-[7px] px-2.5 border border-gray-200 rounded-lg text-[13px] text-gray-800 bg-white outline-none"
-                >
-                  <option value="">All businesses</option>
-                  {businesses.map((b) => (
-                    <option key={b.id} value={b.id}>{b.name}</option>
-                  ))}
-                </select>
-              )}
-              <div className="relative">
-                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400" />
-                <input
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search people"
-                  className="pl-8 pr-3 py-[7px] border border-gray-200 rounded-lg text-[13px] w-[190px] outline-none bg-white"
-                />
-              </div>
-            </div>
-          </div>
+        <Card padding={false} className="overflow-hidden">
+          <CardHeader
+            title={<span className="flex items-center gap-2"><Users className="h-4 w-4 text-fg-3" /> People</span>}
+            divided
+            actions={
+              <>
+                {businesses && businesses.length > 1 && (
+                  <select
+                    aria-label="Business"
+                    value={businessFilter}
+                    onChange={(e) => setBusinessFilter(e.target.value)}
+                    className={`${compactFieldClass} cursor-pointer`}
+                  >
+                    <option value="">All businesses</option>
+                    {businesses.map((b) => (
+                      <option key={b.id} value={b.id}>{b.name}</option>
+                    ))}
+                  </select>
+                )}
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-fg-3" />
+                  <input
+                    type="search"
+                    aria-label="Search people"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Search people"
+                    className={`${compactFieldClass} w-[200px] pl-8`}
+                  />
+                </div>
+              </>
+            }
+          />
           {usersLoading ? (
-            <Spinner />
+            <div className="flex justify-center py-8"><Spinner /></div>
           ) : !people.length ? (
-            <p className="text-sm text-gray-500">No people found</p>
+            <p className="px-5 py-5 text-sm text-fg-3">No people found.</p>
           ) : (
-            <div className="space-y-2">
+            <ul className="divide-y divide-line-soft">
               {people.map((u) => (
-                <div key={u.id} className="flex items-center justify-between gap-3 py-2 border-b last:border-0">
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium">{u.firstName} {u.lastName}</p>
-                    <p className="text-xs text-gray-500 truncate">
-                      {u.email} · {businessName(u.businessId)}
-                      {u.location ? ` · ${u.location.name}` : ""}
-                    </p>
+                <li key={u.id} className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <Avatar firstName={u.firstName} lastName={u.lastName} className={!u.active ? "opacity-50" : undefined} />
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium">{u.firstName} {u.lastName}</p>
+                      <p className="truncate text-[13px] text-fg-3">
+                        {u.email} · {businessName(u.businessId)}
+                        {u.location ? ` · ${u.location.name}` : ""}
+                      </p>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex shrink-0 items-center gap-1.5">
                     <Badge variant={u.role === "OWNER" ? "purple" : u.role === "MANAGER" ? "blue" : "gray"}>{roleLabel(u)}</Badge>
                     {!u.active && <Badge variant="red">Disabled</Badge>}
-                    <button onClick={() => onDelete(u)} className="p-1.5 rounded-lg hover:bg-red-50" title="Permanently delete">
-                      <Trash2 className="h-4 w-4 text-red-500" />
-                    </button>
+                    <Button size="sm" variant="ghost" className="h-8 w-8 px-0 hover:bg-bad-soft hover:text-bad" onClick={() => onDelete(u)} title="Permanently delete" aria-label={`Delete ${u.firstName} ${u.lastName}`}>
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
                   </div>
-                </div>
+                </li>
               ))}
-            </div>
+            </ul>
           )}
         </Card>
       </div>
 
-      <Modal open={showNewBusiness} onClose={() => setShowNewBusiness(false)} title="New Business">
+      <Modal open={showNewBusiness} onClose={() => setShowNewBusiness(false)} title="New business">
         <form onSubmit={businessForm.handleSubmit(onCreateBusiness)} className="flex flex-col gap-4">
-          <Input id="businessName" label="Business Name" {...businessForm.register("name", { required: true })} />
-          <p className="text-[13px] font-semibold text-gray-700 -mb-2">Owner</p>
+          <Input id="businessName" label="Business name" {...businessForm.register("name", { required: true })} />
+          <p className="text-[13px] font-medium text-fg-2 -mb-2">Owner</p>
           <OwnerFields register={businessForm.register} />
           <p className="text-[12px] text-gray-500 -mt-2">The owner can then add stores, store managers and staff.</p>
           <div className="flex justify-end gap-2.5 border-t border-gray-200 pt-4 -mx-[22px] px-[22px] -mb-[22px] pb-4">
@@ -352,7 +369,7 @@ export function AdminPage() {
         </form>
       </Modal>
 
-      <Modal open={!!ownerForBusiness} onClose={() => setOwnerForBusiness(null)} title={`Add Owner · ${businessName(ownerForBusiness)}`}>
+      <Modal open={!!ownerForBusiness} onClose={() => setOwnerForBusiness(null)} title={`Add owner · ${businessName(ownerForBusiness)}`}>
         <form onSubmit={ownerForm.handleSubmit(onAddOwner)} className="flex flex-col gap-4">
           <OwnerFields register={ownerForm.register} />
           <div className="flex justify-end gap-2.5 border-t border-gray-200 pt-4 -mx-[22px] px-[22px] -mb-[22px] pb-4">

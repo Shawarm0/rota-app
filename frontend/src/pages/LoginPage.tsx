@@ -1,8 +1,8 @@
 import { useForm } from "react-hook-form";
 import { Navigate } from "react-router-dom";
-import { Clock } from "lucide-react";
 import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
+import { BrandMark } from "../components/layout/BrandMark";
 import { useLogin } from "../hooks/useAuth";
 import { useAuthStore } from "../stores/authStore";
 
@@ -10,6 +10,16 @@ interface LoginForm {
   email: string;
   password: string;
 }
+
+// Decorative week of shift bars for the brand panel
+const previewRows = [
+  [0, 3, "bg-iris"],
+  [1, 4, "bg-iris"],
+  [3, 2, "bg-ok-bright"],
+  [0, 2, "bg-iris"],
+  [2, 4, "bg-iris"],
+  [4, 2, "bg-white/25"],
+] as const;
 
 export function LoginPage() {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
@@ -21,7 +31,7 @@ export function LoginPage() {
   } = useForm<LoginForm>();
 
   if (isAuthenticated) {
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to="/" replace />;
   }
 
   const onSubmit = (data: LoginForm) => {
@@ -29,18 +39,36 @@ export function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gray-50 px-4">
-      <div className="w-full max-w-sm">
-        <div className="flex flex-col items-center mb-8">
-          <div className="h-12 w-12 rounded-lg bg-indigo-600 flex items-center justify-center mb-4 shadow-lg shadow-indigo-200">
-            <Clock className="h-6 w-6 text-white" />
-          </div>
-          <h1 className="text-xl font-bold text-gray-900">Welcome back</h1>
-          <p className="text-[13px] text-gray-500 mt-1">Sign in to manage your rota</p>
+    <div className="flex min-h-screen bg-canvas">
+      <aside className="relative hidden w-[44%] max-w-[620px] flex-col justify-between overflow-hidden bg-ink p-10 text-white lg:flex">
+        <div className="flex items-center gap-2.5">
+          <BrandMark className="h-8 w-8" />
+          <span className="text-[17px] font-semibold">Rota</span>
         </div>
+        <div>
+          <div className="mb-10 space-y-2.5" aria-hidden="true">
+            {previewRows.map(([offset, length, color], i) => (
+              <div key={i} className="grid grid-cols-7 gap-2.5">
+                <div className={`h-7 rounded-lg ${color}`} style={{ gridColumn: `${offset + 1} / span ${length}` }} />
+              </div>
+            ))}
+          </div>
+          <h2 className="max-w-md text-[32px] font-semibold leading-[38px] tracking-[-0.03em]">Rotas, shifts and holidays for every store.</h2>
+          <p className="mt-3 max-w-md text-[15px] text-sidebar-fg">Build the rota, cover gaps and approve time off, from the shop floor or the office.</p>
+        </div>
+        <p className="text-[13px] text-sidebar-label">© {new Date().getFullYear()} Rota</p>
+      </aside>
 
-        <div className="bg-white rounded-lg border border-gray-200 p-5">
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+      <main className="flex flex-1 items-center justify-center px-5 py-10">
+        <div className="w-full max-w-[380px]">
+          <div className="mb-8 flex items-center gap-2.5 lg:hidden">
+            <BrandMark className="h-9 w-9" />
+            <span className="text-lg font-semibold">Rota</span>
+          </div>
+          <h1 className="text-[28px] font-semibold leading-[34px] tracking-[-0.03em]">Welcome back</h1>
+          <p className="mt-1.5 text-[15px] text-fg-3">Sign in to see your rota.</p>
+
+          <form onSubmit={handleSubmit(onSubmit)} className="mt-8 space-y-4">
             <Input
               id="email"
               label="Email"
@@ -57,12 +85,12 @@ export function LoginPage() {
               error={errors.password?.message}
               {...register("password", { required: "Password is required" })}
             />
-            <Button type="submit" className="w-full" loading={loginMutation.isPending}>
+            <Button type="submit" size="lg" className="mt-2 w-full" loading={loginMutation.isPending}>
               Sign in
             </Button>
           </form>
         </div>
-      </div>
+      </main>
     </div>
   );
 }

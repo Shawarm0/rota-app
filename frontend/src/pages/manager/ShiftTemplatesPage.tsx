@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { TopBar } from "../../components/layout/TopBar";
+import { Card } from "../../components/ui/Card";
+import { formatHours, shiftHours } from "../../lib/time";
 import { Button } from "../../components/ui/Button";
 import { Input } from "../../components/ui/Input";
 import { Select } from "../../components/ui/Select";
@@ -10,7 +12,7 @@ import { EmptyState } from "../../components/ui/EmptyState";
 import { useShiftTemplates, useCreateShiftTemplate, useUpdateShiftTemplate, useDeleteShiftTemplate } from "../../hooks/useShiftTemplates";
 import { useLocations } from "../../hooks/useLocations";
 import { usePermissions } from "../../hooks/usePermissions";
-import { Clock, MapPin, Pencil, Plus, Trash2, LayoutTemplate } from "lucide-react";
+import { MapPin, Pencil, Plus, Trash2, LayoutTemplate } from "lucide-react";
 import type { ShiftTemplate } from "../../types";
 
 interface TemplateForm {
@@ -61,77 +63,75 @@ export function ShiftTemplatesPage() {
   return (
     <>
       <TopBar
-        title="Shift Templates"
-        subtitle="Presets for quickly filling in shifts"
+        title="Shift templates"
+        subtitle="Presets that fill in a shift's times in one tap"
         actions={
-          <button
-            onClick={() => open("new")}
-            className="flex items-center gap-[7px] bg-indigo-600 text-white rounded-lg px-4 py-[9px] text-[13.5px] font-semibold cursor-pointer hover:bg-indigo-700 transition-colors whitespace-nowrap"
-          >
-            <Plus className="h-[15px] w-[15px]" /> New Template
-          </button>
+          <Button onClick={() => open("new")}>
+            <Plus className="h-4 w-4" /> New template
+          </Button>
         }
       />
-      <div className="p-4 md:px-7 md:py-5 max-w-[1000px] flex flex-col gap-3">
+      <div className="max-w-[1000px] px-4 pb-10 pt-3 md:px-8 md:pt-0">
         {isLoading ? (
           <div className="flex justify-center py-12"><Spinner /></div>
         ) : !templates?.length ? (
-          <EmptyState
-            icon={LayoutTemplate}
-            title="No shift templates"
-            description="Create templates like “Morning 09:00–17:00” to fill in shifts in one click"
-          />
+          <Card>
+            <EmptyState
+              icon={LayoutTemplate}
+              title="No shift templates"
+              description="Create templates like “Morning 09:00–17:00” to fill in shifts in one tap."
+              action={<Button onClick={() => open("new")}><Plus className="h-4 w-4" /> New template</Button>}
+            />
+          </Card>
         ) : (
-          templates.map((t) => (
-            <div
-              key={t.id}
-              className="bg-white border border-gray-200 rounded-xl px-5 py-[16px] flex items-center justify-between gap-4 flex-wrap"
-            >
-              <div className="min-w-0">
-                <div className="text-[14.5px] font-semibold text-gray-900">{t.name}</div>
-                <div className="flex items-center gap-[14px] mt-[6px] flex-wrap text-[13px] text-gray-500">
-                  <span className="flex items-center gap-[5px]">
-                    <Clock className="h-[14px] w-[14px]" />
-                    {t.startTime} – {t.endTime}
-                  </span>
-                  <span className="flex items-center gap-[5px]">
-                    <MapPin className="h-[14px] w-[14px]" />
-                    {t.location?.name ?? "All stores"}
-                  </span>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {templates.map((t) => (
+              <div key={t.id} className="flex flex-col rounded-card border border-line bg-white p-4 shadow-card">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="truncate text-[15px] font-semibold">{t.name}</div>
+                    <div className="mt-0.5 flex items-center gap-1 text-[13px] text-fg-3">
+                      <MapPin className="h-3 w-3" />
+                      {t.location?.name ?? "All stores"}
+                    </div>
+                  </div>
+                  {canManage(t) && (
+                    <div className="-mr-1.5 -mt-1 flex">
+                      <Button variant="ghost" size="sm" className="h-8 w-8 px-0" onClick={() => open(t)} aria-label={`Edit ${t.name}`} title="Edit template">
+                        <Pencil className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 w-8 px-0 hover:bg-bad-soft hover:text-bad"
+                        aria-label={`Delete ${t.name}`}
+                        title="Delete template"
+                        onClick={() => {
+                          if (confirm(`Delete the "${t.name}" template?`)) deleteTemplate.mutate(t.id);
+                        }}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  )}
                 </div>
-                {t.notes && <p className="text-[12px] text-gray-400 mt-1">{t.notes}</p>}
+                <div className="tnum mt-3 flex items-baseline justify-between rounded-[10px] bg-iris-soft px-3 py-2 text-iris-ink">
+                  <span className="text-[15px] font-semibold">{t.startTime} – {t.endTime}</span>
+                  <span className="text-[13px]">{formatHours(shiftHours(t.startTime, t.endTime))}</span>
+                </div>
+                {t.notes && <p className="mt-2 text-[13px] text-fg-2">{t.notes}</p>}
               </div>
-              {canManage(t) && (
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => open(t)}
-                    className="w-8 h-8 rounded-[7px] border border-gray-200 bg-white flex items-center justify-center hover:bg-indigo-50 text-gray-500 hover:text-indigo-600"
-                    title="Edit template"
-                  >
-                    <Pencil className="h-[15px] w-[15px]" />
-                  </button>
-                  <button
-                    onClick={() => {
-                      if (confirm(`Delete the "${t.name}" template?`)) deleteTemplate.mutate(t.id);
-                    }}
-                    className="w-8 h-8 rounded-[7px] border border-gray-200 bg-white flex items-center justify-center hover:bg-red-50 text-red-500"
-                    title="Delete template"
-                  >
-                    <Trash2 className="h-[15px] w-[15px]" />
-                  </button>
-                </div>
-              )}
-            </div>
-          ))
+            ))}
+          </div>
         )}
       </div>
 
-      <Modal open={editing !== null} onClose={() => setEditing(null)} title={editing === "new" ? "New Template" : "Edit Template"}>
+      <Modal open={editing !== null} onClose={() => setEditing(null)} title={editing === "new" ? "New template" : "Edit template"}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
           <Input id="templateName" label="Name" placeholder="e.g. Morning" {...form.register("name", { required: true })} />
           <div className="grid grid-cols-2 gap-3">
-            <Input id="templateStart" label="Start Time" type="time" {...form.register("startTime", { required: true })} />
-            <Input id="templateEnd" label="End Time" type="time" {...form.register("endTime", { required: true })} />
+            <Input id="templateStart" label="Start" type="time" {...form.register("startTime", { required: true })} />
+            <Input id="templateEnd" label="End" type="time" {...form.register("endTime", { required: true })} />
           </div>
           <Select id="templateStore" label="Store" options={storeSelectOptions} {...form.register("locationId")} />
           <Input id="templateNotes" label="Notes (optional)" {...form.register("notes")} />

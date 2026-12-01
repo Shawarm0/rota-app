@@ -9,16 +9,16 @@ interface SpinnerProps {
 const spinnerSizes = {
   sm: "h-4 w-4",
   md: "h-6 w-6",
-  lg: "h-10 w-10",
+  lg: "h-9 w-9",
 };
 
 export function Spinner({ className, size = "md" }: SpinnerProps) {
-  return <Loader2 className={clsx("animate-spin text-indigo-600", spinnerSizes[size], className)} />;
+  return <Loader2 role="status" aria-label="Loading" className={clsx("animate-spin text-iris", spinnerSizes[size], className)} />;
 }
 
 export function FullPageSpinner() {
   return (
-    <div className="flex h-screen items-center justify-center">
+    <div className="flex h-screen items-center justify-center bg-canvas">
       <Spinner size="lg" />
     </div>
   );

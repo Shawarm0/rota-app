@@ -1,17 +1,19 @@
 import { useQuery } from "@tanstack/react-query";
 import * as dashboardApi from "../api/dashboard.api";
 
-export function useDashboard() {
+export function useDashboard(enabled = true) {
   return useQuery({
     queryKey: ["dashboard"],
     queryFn: dashboardApi.getDashboard,
+    enabled,
   });
 }
 
-export function useShiftsToCover() {
+export function useShiftsToCover(enabled = true) {
   return useQuery({
     queryKey: ["shiftsToCover"],
     queryFn: dashboardApi.getShiftsToCover,
+    enabled,
   });
 }
 

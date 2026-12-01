@@ -1,408 +1,263 @@
-import { useState, useMemo } from "react";
-import { useNavigate } from "react-router-dom";
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { ArrowRight, Plus } from "lucide-react";
+import clsx from "clsx";
 import { AdditionalShiftModal } from "../../components/shifts/AdditionalShiftModal";
 import { TopBar } from "../../components/layout/TopBar";
+import { Card, CardHeader } from "../../components/ui/Card";
+import { Button } from "../../components/ui/Button";
+import { Avatar } from "../../components/ui/Avatar";
 import { Spinner } from "../../components/ui/Spinner";
+import { AttentionList } from "../../components/manager/AttentionList";
+import { TodayTimeline } from "../../components/manager/TodayTimeline";
+import { WeekHoursChart } from "../../components/manager/WeekHoursChart";
+import { buttonClass, compactFieldClass } from "../../components/ui/styles";
 import { useDashboard, useEmployeeSummaries } from "../../hooks/useDashboard";
-import { useCrossStoreRequests, useDecideCrossStoreRequest } from "../../hooks/useShifts";
-import { useHolidayRequests, useApproveHoliday, useRejectHoliday } from "../../hooks/useHolidays";
-import { formatDate, getMonday, toDateString } from "../../lib/dateUtils";
-import {
-  Users, Palmtree, AlertCircle, BarChart3, Check, X, Plus, Search, Trash2, FileText, Pencil, ChevronDown,
-} from "lucide-react";
-import { describeActivity, formatActivityDate, formatActivityTime } from "../../lib/activity";
+import { useCrossStoreRequests } from "../../hooks/useShifts";
+import { useRotas } from "../../hooks/useRotas";
 import { usePermissions } from "../../hooks/usePermissions";
 import { useLocations } from "../../hooks/useLocations";
+import { useAuthStore } from "../../stores/authStore";
+import * as shiftApi from "../../api/shift.api";
+import { addDays, formatRange, formatShortDate, getMonday, toDateString } from "../../lib/dateUtils";
+import { describeActivity, formatActivityDate, formatActivityTime } from "../../lib/activity";
+import { formatHours, greeting, shiftHours, toHours } from "../../lib/time";
 
-function getInitials(first: string, last: string) {
-  return `${first[0] || ""}${last[0] || ""}`.toUpperCase();
-}
-
-function getTodayFormatted() {
-  return new Date().toLocaleDateString("en-GB", {
-    weekday: "long", day: "numeric", month: "long", year: "numeric",
-  });
-}
-
-// Up to 2 decimal places, matching Reports (7h15m shows as 7.25h)
-function formatHours(hours: number) {
-  return `${Math.round(hours * 100) / 100}h`;
-}
-
-function getWeekRange() {
-  const now = new Date();
-  const day = now.getDay();
-  const mon = new Date(now);
-  mon.setDate(now.getDate() - (day === 0 ? 6 : day - 1));
-  const sun = new Date(mon);
-  sun.setDate(mon.getDate() + 6);
-  const fmt = (d: Date) => d.getDate();
-  const monName = mon.toLocaleDateString("en-GB", { month: "short" });
-  const sunName = sun.toLocaleDateString("en-GB", { month: "short" });
-  if (monName === sunName) return `Week of ${fmt(mon)}–${fmt(sun)} ${monName}`;
-  return `Week of ${fmt(mon)} ${monName}–${fmt(sun)} ${sunName}`;
-}
-
-function getActivityStyle(action: string) {
+function activityDot(action: string) {
   const lower = action.toLowerCase();
-  if (lower.includes("delete") || lower.includes("reject"))
-    return { bg: "bg-red-50", color: "text-red-500", Icon: Trash2 };
-  if (lower.includes("approv"))
-    return { bg: "bg-green-50", color: "text-green-600", Icon: Check };
-  if (lower === "add_additional")
-    return { bg: "bg-indigo-50", color: "text-indigo-600", Icon: Plus };
-  if (lower === "edit_shift")
-    return { bg: "bg-indigo-50", color: "text-indigo-600", Icon: Pencil };
-  if (lower === "request_cover")
-    return { bg: "bg-amber-50", color: "text-amber-600", Icon: AlertCircle };
-  return { bg: "bg-green-50", color: "text-green-600", Icon: FileText };
+  if (lower.includes("delete") || lower.includes("reject")) return "bg-[#f04438]";
+  if (lower.includes("approv")) return "bg-ok-bright";
+  if (lower === "request_cover") return "bg-warn-line";
+  return "bg-iris";
+}
+
+function StatTile({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {
+  return (
+    <div className={clsx("rounded-card border border-line bg-white px-4 py-4 shadow-card sm:px-[18px]", className)}>
+      <div className="text-[13px] font-medium text-fg-2">{label}</div>
+      {children}
+    </div>
+  );
 }
 
 export function ManagerDashboardPage() {
-  const navigate = useNavigate();
+  const user = useAuthStore((s) => s.user);
   const { data: dashboard, isLoading } = useDashboard();
-
-  const { data: holidays } = useHolidayRequests("PENDING");
-  const approveHoliday = useApproveHoliday();
-  const { data: shiftRequests } = useCrossStoreRequests(true);
-  const decideShiftRequest = useDecideCrossStoreRequest();
-  const rejectHoliday = useRejectHoliday();
+  const { data: crossStore } = useCrossStoreRequests(true);
+  const { homeStore, canEditStoreId } = usePermissions();
+  const { data: locations } = useLocations();
+  const { data: draftRotas } = useRotas("DRAFT");
   const [showAddShift, setShowAddShift] = useState(false);
-  const [empFilter, setEmpFilter] = useState("");
 
   // Store managers start on their own store; the owner starts on every store
-  const { homeStore } = usePermissions();
-  const { data: locations } = useLocations();
   const [storeFilter, setStoreFilter] = useState<string | null>(null);
   const selectedStore = storeFilter ?? homeStore?.id ?? "";
+  const storeName = locations?.find((l) => l.id === selectedStore)?.name;
+
+  const now = new Date();
+  const monday = getMonday(now);
+  const weekFrom = toDateString(monday);
+  const weekTo = toDateString(addDays(monday, 6));
+  const todayKey = toDateString(now);
+
   // Hours are counted at the store each shift was worked, so the server does the store filtering
-  const { data: employees } = useEmployeeSummaries(toDateString(getMonday(new Date())), selectedStore);
+  const { data: summaries } = useEmployeeSummaries(weekFrom, selectedStore);
+  const { data: weekShifts, isLoading: shiftsLoading } = useQuery({
+    queryKey: ["allShifts", weekFrom, weekTo, storeName ?? ""],
+    queryFn: () => shiftApi.getAllShifts(weekFrom, weekTo, storeName),
+  });
 
-  const storeEmployees = useMemo(() => employees ?? [], [employees]);
+  const todayShifts = (weekShifts ?? []).filter((s) => toDateString(new Date(s.date)) === todayKey);
+  const nowH = now.getHours() + now.getMinutes() / 60;
+  const onNow = todayShifts.filter((s) => {
+    const start = toHours(s.startTime);
+    return s.user && start <= nowH && nowH < start + shiftHours(s.startTime, s.endTime);
+  });
+  const todayPeople = new Set(todayShifts.filter((s) => s.userId).map((s) => s.userId)).size;
+  const todayHours = todayShifts.filter((s) => s.userId).reduce((sum, s) => sum + shiftHours(s.startTime, s.endTime), 0);
 
-  const filteredEmployees = useMemo(() => {
-    const q = empFilter.toLowerCase();
-    return q ? storeEmployees.filter((e) => `${e.firstName} ${e.lastName}`.toLowerCase().includes(q)) : storeEmployees;
-  }, [storeEmployees, empFilter]);
+  // Summed before rounding so the total matches the real hours
+  const rotaHours = (summaries ?? []).reduce((s, e) => s + e.totalHours, 0);
+  const extraHours = (summaries ?? []).reduce((s, e) => s + e.additionalHours, 0);
+  const labourTotal = rotaHours + extraHours;
 
-  const groupedActivity = useMemo(() => {
-    if (!dashboard?.recentActivity) return [];
-    const groups: Record<string, typeof dashboard.recentActivity> = {};
-    for (const log of dashboard.recentActivity.slice(0, 15)) {
-      const key = formatActivityDate(log.createdAt);
-      if (!groups[key]) groups[key] = [];
-      groups[key].push(log);
-    }
-    return Object.entries(groups).map(([date, items]) => ({ date, items }));
-  }, [dashboard?.recentActivity]);
+  const cover = dashboard?.shiftsNeedingCover ?? 0;
+  const holidays = dashboard?.pendingHolidays ?? 0;
+  const otherStores = crossStore?.length ?? 0;
+  const attention = cover + holidays + otherStores;
 
-  // For the selected store, summed before rounding so the total matches the real hours
-  const totalHours = storeEmployees.reduce((s, e) => s + e.totalHours, 0);
-  const totalAdditionalHours = storeEmployees.reduce((s, e) => s + e.additionalHours, 0);
+  const nextRota = (draftRotas ?? [])
+    .filter((r) => canEditStoreId(r.locationId) && (!selectedStore || !r.locationId || r.locationId === selectedStore))
+    .sort((a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime())[0];
 
-  if (isLoading) {
-    return (
-      <>
-        <TopBar title="Manager Dashboard" subtitle={getTodayFormatted()} />
-        <div className="flex justify-center py-12"><Spinner /></div>
-      </>
-    );
-  }
-
-  const kpis = [
-    {
-      label: "Pending Holidays",
-      value: dashboard?.pendingHolidays || 0,
-      Icon: Palmtree,
-      iconBg: "bg-amber-50",
-      iconColor: "text-amber-500",
-    },
-    {
-      label: "Shifts to Cover",
-      value: dashboard?.shiftsNeedingCover || 0,
-      Icon: AlertCircle,
-      iconBg: "bg-red-50",
-      iconColor: "text-red-500",
-      onClick: () => navigate("/manager/shifts-to-cover"),
-    },
-    {
-      label: "Active Employees",
-      value: dashboard?.totalEmployees || 0,
-      Icon: Users,
-      iconBg: "bg-indigo-50",
-      iconColor: "text-indigo-500",
-    },
-    {
-      label: "Labor Hours (wk)",
-      value: formatHours(totalHours + totalAdditionalHours),
-      sub: totalAdditionalHours > 0 ? `+${formatHours(totalAdditionalHours)} extra` : undefined,
-      Icon: BarChart3,
-      iconBg: "bg-green-50",
-      iconColor: "text-green-600",
-    },
-  ];
+  const dateLine = now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+  const activity = (dashboard?.recentActivity ?? []).slice(0, 6);
 
   return (
     <>
       <TopBar
-        title="Manager Dashboard"
-        subtitle={getTodayFormatted()}
+        eyebrow={`${dateLine} · ${storeName ?? "All stores"}`}
+        title={`${greeting(now)}, ${user?.firstName ?? ""}`}
         actions={
-          <button
-            onClick={() => setShowAddShift(true)}
-            className="hidden sm:inline-flex items-center gap-[7px] rounded-lg bg-indigo-600 px-4 py-[9px] text-[13.5px] font-semibold text-white hover:bg-indigo-700 transition-colors"
-          >
-            <Plus className="h-[15px] w-[15px]" /> Additional Shift
-          </button>
+          <>
+            {locations && locations.length > 1 && (
+              <select
+                aria-label="Store"
+                value={selectedStore}
+                onChange={(e) => setStoreFilter(e.target.value)}
+                className={clsx(compactFieldClass, "h-[38px] cursor-pointer pr-8 font-medium")}
+              >
+                <option value="">All stores</option>
+                {locations.map((l) => (
+                  <option key={l.id} value={l.id}>{l.name}</option>
+                ))}
+              </select>
+            )}
+            <Button variant="secondary" onClick={() => setShowAddShift(true)}>
+              <Plus className="h-4 w-4" /> Additional shift
+            </Button>
+            {/* Phones reach the rota from its tab and the Next rota card */}
+            <span className="hidden lg:block">
+              <Link to="/manager/rota-builder" className={buttonClass("primary")}>
+                Open rota builder <ArrowRight className="h-4 w-4" />
+              </Link>
+            </span>
+          </>
         }
       />
-      <div className="p-4 md:px-7 md:py-5 flex flex-col gap-5 max-w-[1400px]">
-        {/* Mobile add shift button */}
-        <button
-          onClick={() => setShowAddShift(true)}
-          className="sm:hidden inline-flex items-center justify-center gap-[7px] rounded-lg bg-indigo-600 px-4 py-[9px] text-[13.5px] font-semibold text-white hover:bg-indigo-700 transition-colors w-full"
-        >
-          <Plus className="h-[15px] w-[15px]" /> Additional Shift
-        </button>
 
-        {/* KPI cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          {kpis.map(({ label, value, sub, Icon, iconBg, iconColor, onClick }) => (
-            <div
-              key={label}
-              onClick={onClick}
-              className={`bg-white border border-gray-200 rounded-xl px-5 py-[18px] ${onClick ? "cursor-pointer hover:border-gray-300 transition-colors" : ""}`}
-            >
-              <div className="flex items-start justify-between">
-                <div>
-                  <div className="text-[12px] font-semibold text-gray-500 uppercase tracking-[0.04em]">{label}</div>
-                  <div className="text-[30px] font-bold text-gray-900 mt-2 tracking-[-0.02em] leading-none">{value}</div>
-                  {sub && <div className="text-[12px] text-amber-600 font-medium mt-1">{sub}</div>}
+      <div className="flex max-w-[1400px] flex-col gap-5 px-4 pb-10 pt-3 md:px-8 md:pt-0">
+        {isLoading ? (
+          <div className="flex justify-center py-16"><Spinner /></div>
+        ) : (
+          <>
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-3.5">
+              <StatTile label="On shift now">
+                <div className="mt-2 flex items-baseline gap-1.5">
+                  <span className="tnum text-[28px] font-semibold leading-[34px] tracking-[-0.03em] sm:text-[30px]">{onNow.length}</span>
+                  <span className="text-[13px] text-fg-3">of {todayPeople} today</span>
                 </div>
-                <div className={`h-9 w-9 rounded-[9px] ${iconBg} flex items-center justify-center flex-shrink-0`}>
-                  <Icon className={`h-[18px] w-[18px] ${iconColor}`} />
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* Shifts at other stores for this manager's staff, waiting for approval */}
-        {shiftRequests && shiftRequests.length > 0 && (
-          <div className="bg-white border border-amber-200 rounded-xl overflow-hidden">
-            <div className="px-5 py-[18px] border-b border-gray-100">
-              <div className="text-[15px] font-bold text-gray-900">Shift Requests from Other Stores</div>
-              <div className="text-[12.5px] text-gray-500 mt-0.5">Your staff have been asked to work at another store</div>
-            </div>
-            <div>
-              {shiftRequests.map((req) => (
-                <div key={req.id} className="flex items-center justify-between gap-3 px-5 py-[13px] border-t first:border-t-0 border-gray-100">
-                  <div className="flex items-center gap-[10px] min-w-0">
-                    <div className="h-[30px] w-[30px] rounded-full bg-amber-50 text-amber-700 flex items-center justify-center text-[12px] font-bold flex-shrink-0">
-                      {getInitials(req.user.firstName, req.user.lastName)}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-[13.5px] font-semibold text-gray-900">
-                        {req.user.firstName} {req.user.lastName}
-                        {req.store && <span className="font-normal text-gray-500"> · {req.store}</span>}
-                      </div>
-                      <div className="text-[12px] text-gray-500">
-                        {formatDate(req.date)}, {req.startTime}–{req.endTime}
-                        {req.requestedBy && ` · asked by ${req.requestedBy}`}
-                        {req.draft && " · draft rota"}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex gap-1 flex-shrink-0">
-                    <button
-                      onClick={() => decideShiftRequest.mutate({ id: req.id, approve: true })}
-                      className="p-1.5 rounded-lg hover:bg-green-50 transition-colors"
-                      title="Approve"
-                    >
-                      <Check className="h-4 w-4 text-green-600" />
-                    </button>
-                    <button
-                      onClick={() => decideShiftRequest.mutate({ id: req.id, approve: false })}
-                      className="p-1.5 rounded-lg hover:bg-red-50 transition-colors"
-                      title="Reject (the shift becomes open for cover)"
-                    >
-                      <X className="h-4 w-4 text-red-500" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Pending Holiday Requests */}
-        {holidays && holidays.length > 0 && (
-          <div className="bg-white border border-gray-200 rounded-xl overflow-hidden">
-            <div className="px-5 py-[18px] border-b border-gray-100">
-              <div className="text-[15px] font-bold text-gray-900">Pending Holiday Requests</div>
-            </div>
-            <div>
-              {holidays.map((req) => (
-                <div key={req.id} className="flex items-center justify-between px-5 py-[13px] border-t first:border-t-0 border-gray-100">
-                  <div className="flex items-center gap-[10px] min-w-0">
-                    <div className="h-[30px] w-[30px] rounded-full bg-indigo-50 text-indigo-600 flex items-center justify-center text-[12px] font-bold flex-shrink-0">
-                      {getInitials(req.user?.firstName || "", req.user?.lastName || "")}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-[13.5px] font-semibold text-gray-900">{req.user?.firstName} {req.user?.lastName}</div>
-                      <div className="text-[12px] text-gray-500">{formatDate(req.date)}</div>
-                    </div>
-                  </div>
-                  <div className="flex gap-1 flex-shrink-0">
-                    <button onClick={() => approveHoliday.mutate(req.id)} className="p-1.5 rounded-lg hover:bg-green-50 transition-colors">
-                      <Check className="h-4 w-4 text-green-600" />
-                    </button>
-                    <button onClick={() => rejectHoliday.mutate({ id: req.id })} className="p-1.5 rounded-lg hover:bg-red-50 transition-colors">
-                      <X className="h-4 w-4 text-red-500" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Employee Summary */}
-        {employees && employees.length > 0 && (
-          <div className="bg-white border border-gray-200 rounded-xl overflow-hidden">
-            <div className="flex items-center justify-between px-5 py-[18px] border-b border-gray-100 gap-3 flex-wrap">
-              <div>
-                <div className="text-[15px] font-bold text-gray-900">Employee Summary</div>
-                <div className="text-[12.5px] text-gray-500 mt-0.5">{getWeekRange()}</div>
-              </div>
-              <div className="flex items-center gap-2 flex-wrap">
-              {locations && locations.length > 1 && (
-                <div className="relative">
-                  <select
-                    value={selectedStore}
-                    onChange={(e) => setStoreFilter(e.target.value)}
-                    className="appearance-none py-2 pl-3 pr-8 border border-gray-200 rounded-lg text-[13px] text-gray-800 bg-white cursor-pointer outline-none"
-                  >
-                    <option value="">All stores</option>
-                    {locations.map((l) => (
-                      <option key={l.id} value={l.id}>{l.name}</option>
-                    ))}
-                  </select>
-                  <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3 w-3 text-gray-400 pointer-events-none" />
-                </div>
-              )}
-              <div className="relative">
-                <Search className="absolute left-[10px] top-1/2 -translate-y-1/2 h-[14px] w-[14px] text-gray-400 pointer-events-none" />
-                <input
-                  value={empFilter}
-                  onChange={(e) => setEmpFilter(e.target.value)}
-                  placeholder="Search employees"
-                  className="pl-8 pr-3 py-2 border border-gray-200 rounded-lg text-[13px] w-[180px] outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-gray-900 placeholder:text-gray-400"
-                />
-              </div>
-              </div>
-            </div>
-
-            {/* Desktop table */}
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-[13.5px]">
-                <thead>
-                  <tr>
-                    <th className="text-left px-5 py-[11px] text-[11.5px] font-bold text-gray-500 uppercase tracking-[0.04em]">Employee</th>
-                    <th className="text-right px-5 py-[11px] text-[11.5px] font-bold text-gray-500 uppercase tracking-[0.04em]">Shifts</th>
-                    <th className="text-right px-5 py-[11px] text-[11.5px] font-bold text-gray-500 uppercase tracking-[0.04em]">Rota Hours</th>
-                    <th className="text-right px-5 py-[11px] text-[11.5px] font-bold text-gray-500 uppercase tracking-[0.04em]">Extra</th>
-                    <th className="text-right px-5 py-[11px] text-[11.5px] font-bold text-gray-500 uppercase tracking-[0.04em]">Holidays</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredEmployees.map((emp) => (
-                    <tr key={emp.id} className="border-t border-gray-100">
-                      <td className="px-5 py-[13px]">
-                        <div className="flex items-center gap-[10px]">
-                          <div className="h-[30px] w-[30px] rounded-full bg-indigo-50 text-indigo-600 flex items-center justify-center text-[12px] font-bold flex-shrink-0">
-                            {getInitials(emp.firstName, emp.lastName)}
-                          </div>
-                          <div>
-                            <div className="font-semibold text-gray-900">{emp.firstName} {emp.lastName}</div>
-                            <div className="text-[12px] text-gray-500">{emp.email}</div>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-5 py-[13px] text-right text-gray-800">{emp.totalShifts}</td>
-                      <td className="px-5 py-[13px] text-right text-gray-800 font-semibold">{formatHours(emp.totalHours)}</td>
-                      <td className="px-5 py-[13px] text-right">
-                        {emp.additionalHours > 0
-                          ? <span className="text-amber-600 font-medium">+{formatHours(emp.additionalHours)}</span>
-                          : <span className="text-gray-400">&mdash;</span>}
-                      </td>
-                      <td className="px-5 py-[13px] text-right text-gray-800">{emp.holidaysUsed}</td>
-                    </tr>
+                <div className="mt-3 flex h-[26px]">
+                  {onNow.slice(0, 5).map((s, i) => (
+                    <Avatar key={s.id} firstName={s.user?.firstName} lastName={s.user?.lastName} size="xs" className={clsx("!h-[26px] !w-[26px] ring-2 ring-white", i > 0 && "-ml-1.5")} />
                   ))}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Mobile cards */}
-            <div className="md:hidden">
-              {filteredEmployees.map((emp) => (
-                <div key={emp.id} className="px-5 py-[14px] border-t border-gray-100">
-                  <div className="flex items-center gap-[10px] min-w-0">
-                    <div className="h-8 w-8 rounded-full bg-indigo-50 text-indigo-600 flex items-center justify-center text-[12px] font-bold flex-shrink-0">
-                      {getInitials(emp.firstName, emp.lastName)}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="font-semibold text-gray-900 text-[14px]">{emp.firstName} {emp.lastName}</div>
-                      <div className="text-[12px] text-gray-500">{emp.email}</div>
-                    </div>
-                  </div>
-                  <div className="flex gap-[18px] mt-[10px] text-[12.5px] text-gray-500">
-                    <div><span className="text-gray-900 font-semibold">{emp.totalShifts}</span> shifts</div>
-                    <div><span className="text-gray-900 font-semibold">{formatHours(emp.totalHours)}</span></div>
-                    {emp.additionalHours > 0 && <div className="text-amber-600">+{formatHours(emp.additionalHours)}</div>}
-                    <div><span className="text-gray-900 font-semibold">{emp.holidaysUsed}</span> hol.</div>
-                  </div>
                 </div>
-              ))}
-            </div>
-          </div>
-        )}
+              </StatTile>
 
-        {/* Recent Activity */}
-        {groupedActivity.length > 0 && (
-          <div className="bg-white border border-gray-200 rounded-xl">
-            <div className="px-5 py-[18px] border-b border-gray-100">
-              <div className="text-[15px] font-bold text-gray-900">Recent Activity</div>
+              <StatTile label="Needs your attention">
+                <div className="mt-2 flex items-baseline gap-1.5">
+                  <span className="tnum text-[28px] font-semibold leading-[34px] tracking-[-0.03em] sm:text-[30px]">{attention}</span>
+                  <span className="text-[13px] text-fg-3">{attention === 1 ? "item" : "items"}</span>
+                </div>
+                <div className="mt-3 flex flex-wrap gap-1.5 text-xs font-medium">
+                  {cover > 0 && <span className="rounded-md bg-warn-soft px-1.5 py-0.5 text-warn">{cover} cover</span>}
+                  {holidays > 0 && <span className="rounded-md bg-iris-soft px-1.5 py-0.5 text-iris-ink">{holidays} {holidays === 1 ? "holiday" : "holidays"}</span>}
+                  {otherStores > 0 && <span className="rounded-md bg-line-soft px-1.5 py-0.5 text-fg-2">{otherStores} other {otherStores === 1 ? "store" : "stores"}</span>}
+                  {attention === 0 && <span className="text-fg-3">All caught up</span>}
+                </div>
+              </StatTile>
+
+              <StatTile label="Labour this week">
+                <div className="mt-2 flex flex-wrap items-baseline gap-x-1.5">
+                  <span className="tnum text-[28px] font-semibold leading-[34px] tracking-[-0.03em] sm:text-[30px]">{formatHours(labourTotal)}</span>
+                  {extraHours > 0 && <span className="tnum text-[13px] font-medium text-ok">+{formatHours(extraHours)} additional</span>}
+                </div>
+                <div className="mt-4 flex h-2 overflow-hidden rounded-full bg-line-soft" aria-hidden="true">
+                  {labourTotal > 0 && (
+                    <>
+                      <span className="bg-iris" style={{ width: `${(rotaHours / labourTotal) * 100}%` }} />
+                      {extraHours > 0 && <span className="ml-0.5 bg-ok-bright" style={{ width: `${(extraHours / labourTotal) * 100}%` }} />}
+                    </>
+                  )}
+                </div>
+              </StatTile>
+
+              <Link to="/manager/rota-builder" className="block rounded-card bg-ink px-4 py-4 text-white transition-colors hover:bg-ink-2 sm:px-[18px]">
+                <div className="flex items-center justify-between text-[13px] font-medium text-[#b4b9c3]">
+                  <span>Next rota</span>
+                  {nextRota && <span className="rounded-full bg-warn-light/15 px-2 text-xs text-warn-light">Draft</span>}
+                </div>
+                {nextRota ? (
+                  <>
+                    <div className="tnum mt-2 text-[20px] font-semibold leading-[34px] tracking-[-0.02em] sm:text-[22px]">
+                      {formatRange(nextRota.startDate, nextRota.endDate)}
+                    </div>
+                    <div className="mt-2.5 flex items-center justify-between gap-2 text-[13px] text-[#b4b9c3]">
+                      <span className="hidden truncate sm:inline">{nextRota.name || nextRota.location?.name || "All stores"}</span>
+                      <span className="flex-shrink-0 font-medium text-white">Continue →</span>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="mt-2 text-[17px] font-semibold leading-[34px]">No draft rota</div>
+                    <div className="mt-2.5 text-[13px] font-medium text-white">Start the next one →</div>
+                  </>
+                )}
+              </Link>
             </div>
-            <div className="px-5 py-[6px]">
-              {groupedActivity.map((group) => (
-                <div key={group.date}>
-                  <div className="text-[11.5px] font-bold text-gray-500 uppercase tracking-[0.04em] pt-3 pb-[6px]">
-                    {group.date}
-                  </div>
-                  {group.items.map((log) => {
-                    const style = getActivityStyle(log.action);
-                    const { summary, detail } = describeActivity(log);
-                    return (
-                      <div key={log.id} className="flex items-start gap-3 py-[10px] border-t border-gray-50">
-                        <div className={`h-7 w-7 rounded-full ${style.bg} ${style.color} flex items-center justify-center flex-shrink-0 mt-[1px]`}>
-                          <style.Icon className="h-[14px] w-[14px]" />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="text-[13.5px] text-gray-700">
-                            <span className="font-semibold text-gray-900">{log.user.firstName} {log.user.lastName}</span>{" "}
-                            {summary}
+
+            {/* Desktop: two independent columns. Phones: one column with approvals first. */}
+            <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(340px,1fr)] lg:items-start">
+              <div className="contents lg:flex lg:flex-col lg:gap-5">
+              <Card padding={false} className="order-2">
+                <CardHeader
+                  title={`Today${storeName ? ` at ${storeName}` : ""}`}
+                  subtitle={`${todayPeople} ${todayPeople === 1 ? "person" : "people"} · ${formatHours(todayHours)}`}
+                  actions={
+                    <div className="hidden gap-3.5 text-xs text-fg-2 sm:flex">
+                      <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[3px] bg-iris" />Assigned</span>
+                      <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[3px] bg-ok" />Additional</span>
+                      <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[3px] bg-line" />Finished</span>
+                    </div>
+                  }
+                />
+                {shiftsLoading ? <div className="flex justify-center py-10"><Spinner /></div> : <TodayTimeline shifts={todayShifts} now={now} />}
+              </Card>
+
+              <Card padding={false} className="order-3">
+                <CardHeader
+                  title="Labour this week"
+                  subtitle={`${formatShortDate(monday)} – ${formatShortDate(addDays(monday, 6))}`}
+                  actions={<Link to="/manager/reports" className="text-[13px] font-medium text-iris hover:text-iris-hover">Hours by employee →</Link>}
+                />
+                {shiftsLoading ? <div className="flex justify-center py-10"><Spinner /></div> : <WeekHoursChart shifts={weekShifts ?? []} weekStart={monday} />}
+              </Card>
+
+              </div>
+              <div className="contents lg:flex lg:flex-col lg:gap-5">
+              <Card padding={false} className="order-1 overflow-hidden">
+                <CardHeader title="Needs your attention" className="pb-2" />
+                <AttentionList limit={5} />
+              </Card>
+
+              <Card padding={false} className="order-4">
+                <CardHeader title="Recent activity" />
+                {activity.length === 0 ? (
+                  <p className="px-5 pb-5 text-[13px] text-fg-3">Nothing has happened yet this week.</p>
+                ) : (
+                  <ul className="px-4 pb-2 sm:px-5">
+                    {activity.map((log) => {
+                      const { summary, detail } = describeActivity(log);
+                      return (
+                        <li key={log.id} className="flex gap-2.5 py-2.5 text-[13px] leading-[18px] text-fg-2">
+                          <span className={clsx("mt-[5px] h-2 w-2 flex-shrink-0 rounded-full", activityDot(log.action))} />
+                          <div className="min-w-0 flex-1">
+                            <span className="font-semibold text-fg">{log.user.firstName} {log.user.lastName}</span> {summary}
+                            {detail && <div className="tnum text-fg-3">{detail}</div>}
                           </div>
-                          {detail && <div className="text-[12.5px] text-gray-600 mt-[2px]">{detail}</div>}
-                          <div className="text-[12px] text-gray-400 mt-[2px]">{formatActivityTime(log.createdAt)}</div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              ))}
+                          <span className="tnum flex-shrink-0 text-fg-3">
+                            {formatActivityDate(log.createdAt) === "Today" ? formatActivityTime(log.createdAt) : formatActivityDate(log.createdAt)}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </Card>
+              </div>
             </div>
-          </div>
+          </>
         )}
       </div>
 

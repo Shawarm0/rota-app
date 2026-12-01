@@ -56,3 +56,11 @@ export function addDays(date: Date, days: number): Date {
   d.setDate(d.getDate() + days);
   return d;
 }
+
+// "14–27 Dec", or "28 Dec – 10 Jan" across months
+export function formatRange(start: string | Date, end: string | Date): string {
+  const a = new Date(start);
+  const b = new Date(end);
+  if (a.getMonth() === b.getMonth() && a.getFullYear() === b.getFullYear()) return `${a.getDate()}–${formatShortDate(b)}`;
+  return `${formatShortDate(a)} – ${formatShortDate(b)}`;
+}
