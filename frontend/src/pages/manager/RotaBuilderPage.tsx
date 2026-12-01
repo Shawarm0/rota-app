@@ -1,11 +1,16 @@
-import { useState, useMemo, useCallback, useEffect } from "react";
-import { useForm } from "react-hook-form";
+import { useState, useMemo, useCallback, useEffect, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { TopBar } from "../../components/layout/TopBar";
 import { Button } from "../../components/ui/Button";
 import { Input } from "../../components/ui/Input";
 import { Modal } from "../../components/ui/Modal";
 import { Select } from "../../components/ui/Select";
-import { Spinner } from "../../components/ui/Spinner";
+import { GridSkeleton } from "../../components/ui/Skeleton";
+import { DateField } from "../../components/ui/DatePicker";
+import { confirmAction } from "../../lib/confirm";
+import { toast } from "../../components/ui/Toast";
+import { ShiftSheet, type ShiftValues } from "../../components/shifts/ShiftSheet";
+import { fitHours } from "../../components/timeline/fitHours";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { Avatar } from "../../components/ui/Avatar";
 import { Badge } from "../../components/ui/Badge";
@@ -13,24 +18,24 @@ import { Segmented } from "../../components/ui/Segmented";
 import { compactFieldClass } from "../../components/ui/styles";
 import { useRotas, useRota, useCreateRota, usePublishRota, useDeleteRota, useSyncShifts } from "../../hooks/useRotas";
 import { useUsers } from "../../hooks/useUsers";
-import { useLocations } from "../../hooks/useLocations";
+import { useLocations, useSetStaffTargets } from "../../hooks/useLocations";
+import { useApprovedHolidays } from "../../hooks/useHolidays";
+import { overlaps } from "../../hooks/useAvailability";
+import * as rotaApi from "../../api/rota.api";
 import { usePermissions } from "../../hooks/usePermissions";
 import { useIsDesktop } from "../../hooks/useMediaQuery";
-import { addDays, toDateString, formatShortDate, formatRange } from "../../lib/dateUtils";
+import { addDays, toDateString, formatShortDate, formatRange, fromDateString, getMonday } from "../../lib/dateUtils";
 import { formatHours, partOfDay, shiftHours, toHours } from "../../lib/time";
 import { SHIFT_CHIP_COLORS, PENDING_CHIP_COLORS } from "../../lib/constants";
-import { CalendarPlus, ChevronLeft, ChevronRight, ChevronsUpDown, Plus, Send, Trash2, Save } from "lucide-react";
+import { AlertTriangle, CalendarPlus, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, Copy, Plus, Send, Target, Trash2, Save, Undo2 } from "lucide-react";
 import type { Shift, ShiftStatus, User } from "../../types";
 import clsx from "clsx";
+import { PersonLink } from "../../components/people/PersonLink";
 import { STAFF_ROLES } from "../../types";
-import { ShiftTemplatePicker } from "../../components/shifts/ShiftTemplatePicker";
-import { applyShiftTemplate } from "../../lib/shiftTemplates";
 
-const ALL_STATUSES: { value: ShiftStatus; label: string }[] = [
-  { value: "ASSIGNED", label: "Assigned" },
-  { value: "ADDITIONAL", label: "Additional" },
-  { value: "AVAILABLE", label: "Available" },
-];
+// More than this in a week gets flagged before publishing
+const LONG_WEEK_HOURS = 48;
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 interface LocalShift {
   localId: string;
@@ -45,20 +50,22 @@ interface LocalShift {
   crossStoreStatus?: Shift["crossStoreStatus"];
 }
 
-interface ShiftForm {
-  startTime: string;
-  endTime: string;
-  userId: string;
-  location: string;
-  notes: string;
-  status: ShiftStatus;
-}
-
 interface NewRotaForm {
   name: string;
   startDate: string;
   locationId: string;
 }
+
+// Something to check before publishing, tied to a shift
+interface RotaWarning {
+  localId: string;
+  userId: string;
+  date: string;
+  text: string;
+}
+
+// Monday = 0
+const weekdayIndex = (d: Date) => (d.getDay() + 6) % 7;
 
 let nextLocalId = 1;
 function genLocalId() {
@@ -94,6 +101,7 @@ function chipDetail(s: LocalShift) {
 }
 
 export function RotaBuilderPage() {
+  const qc = useQueryClient();
   const { data: rotas } = useRotas();
   const { data: allEmployees } = useUsers(STAFF_ROLES);
   const { data: locations } = useLocations();
@@ -105,27 +113,33 @@ export function RotaBuilderPage() {
   const publishRota = usePublishRota();
   const deleteRota = useDeleteRota();
   const syncShifts = useSyncShifts();
+  const setStaffTargets = useSetStaffTargets();
 
   const [showNewRota, setShowNewRota] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [editingShift, setEditingShift] = useState<{ date: string; shift?: LocalShift } | null>(null);
+  const [newRota, setNewRota] = useState<NewRotaForm>({ name: "", startDate: "", locationId: "" });
+  const [newRotaError, setNewRotaError] = useState<string | null>(null);
+  const [editingShift, setEditingShift] = useState<{ date: string; shift?: LocalShift; userId?: string | null } | null>(null);
   const [copyTargetDays, setCopyTargetDays] = useState<string[]>([]);
   const [dragShift, setDragShift] = useState<LocalShift | null>(null);
   const [dragOverCell, setDragOverCell] = useState<string | null>(null);
   const [weekIndex, setWeekIndex] = useState(0);
   const [dayIndex, setDayIndex] = useState(0);
-  const newRotaForm = useForm<NewRotaForm>();
-  const shiftForm = useForm<ShiftForm>();
+  const [showWarnings, setShowWarnings] = useState(false);
+  const [editingTargets, setEditingTargets] = useState<number[] | null>(null);
+  const [copying, setCopying] = useState(false);
 
   const [localShifts, setLocalShifts] = useState<LocalShift[]>([]);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [serverSnapshotKey, setServerSnapshotKey] = useState<string | null>(null);
+  // Earlier versions of the draft, newest last, for Undo
+  const [history, setHistory] = useState<LocalShift[][]>([]);
 
   useEffect(() => {
     if (!selectedRota?.shifts) {
       setLocalShifts([]);
       setHasUnsavedChanges(false);
       setServerSnapshotKey(null);
+      setHistory([]);
       return;
     }
     const key = selectedRota.shifts.map((s) => s.id).sort().join(",");
@@ -133,8 +147,26 @@ export function RotaBuilderPage() {
       setLocalShifts(serverShiftsToLocal(selectedRota.shifts));
       setHasUnsavedChanges(false);
       setServerSnapshotKey(key);
+      setHistory([]);
     }
   }, [selectedRota?.shifts, serverSnapshotKey]);
+
+  // Every change to the draft goes through here, so it can be undone
+  const change = (next: LocalShift[]) => {
+    setHistory((h) => [...h.slice(-49), localShifts]);
+    setLocalShifts(next);
+    setHasUnsavedChanges(true);
+  };
+  const undo = () => {
+    if (!history.length) return;
+    setLocalShifts(history[history.length - 1]);
+    setHistory(history.slice(0, -1));
+    setHasUnsavedChanges(true);
+  };
+  // Toasts call the latest undo, not the one from when they were shown
+  const undoRef = useRef(undo);
+  undoRef.current = undo;
+  const undoToast = (message: string) => toast(message, "info", { action: { label: "Undo", onClick: () => undoRef.current() } });
 
   // Store managers only build rotas for the stores they run
   const draftRotas = rotas?.filter((r) => r.status === "DRAFT" && canEditStoreId(r.locationId)) || [];
@@ -180,68 +212,143 @@ export function RotaBuilderPage() {
   const getShiftsForCell = (employeeId: string, date: string) =>
     localShifts.filter((s) => s.userId === employeeId && s.date === date).sort(byStart);
   const employeeById = useMemo(() => new Map((allEmployees ?? []).map((e) => [e.id, e])), [allEmployees]);
+  const peopleOn = (date: string) => new Set(shiftsOn(date).filter((s) => s.userId).map((s) => s.userId)).size;
 
-  const onCreateRota = (data: NewRotaForm) => {
-    const start = new Date(data.startDate);
+  // How many people the store wants each weekday
+  const store = locations?.find((l) => l.id === selectedRota?.locationId);
+  const targets = store?.staffTargets ?? [];
+  const targetFor = (d: Date) => targets[weekdayIndex(d)] || 0;
+  const canSetTargets = !!store && canEditStoreId(store.id);
+
+  // Holidays during the rota, for clash warnings
+  const rotaFrom = days.length ? toDateString(days[0]) : undefined;
+  const rotaTo = days.length ? toDateString(days[days.length - 1]) : undefined;
+  const { data: rotaHolidays } = useApprovedHolidays(rotaFrom, rotaTo, !!rotaFrom);
+
+  // Things to check before publishing: holidays, double bookings and long weeks
+  const warnings = useMemo(() => {
+    const out: RotaWarning[] = [];
+    const holidayOf = new Map((rotaHolidays ?? []).map((h) => [`${h.userId}|${h.date.slice(0, 10)}`, h.status]));
+    for (const s of localShifts) {
+      if (!s.userId) continue;
+      const hol = holidayOf.get(`${s.userId}|${s.date}`);
+      if (hol === "APPROVED") out.push({ localId: s.localId, userId: s.userId, date: s.date, text: "On holiday" });
+      else if (hol === "PENDING") out.push({ localId: s.localId, userId: s.userId, date: s.date, text: "Holiday requested" });
+      const other = localShifts.find((o) => o.localId !== s.localId && o.userId === s.userId && o.date === s.date && overlaps(o, s));
+      if (other) out.push({ localId: s.localId, userId: s.userId, date: s.date, text: `Overlaps ${other.startTime}–${other.endTime}` });
+    }
+    return out;
+  }, [localShifts, rotaHolidays]);
+  const warningsFor = (localId: string) => warnings.filter((w) => w.localId === localId).map((w) => w.text);
+  const longWeeks = useMemo(() => {
+    const totals = new Map<string, number>();
+    for (const s of localShifts) {
+      if (!s.userId) continue;
+      const key = `${s.userId}|${toDateString(getMonday(fromDateString(s.date)))}`;
+      totals.set(key, (totals.get(key) ?? 0) + shiftHours(s.startTime, s.endTime));
+    }
+    return [...totals].filter(([, h]) => h > LONG_WEEK_HOURS).map(([key, h]) => ({ userId: key.split("|")[0], monday: key.split("|")[1], hours: h }));
+  }, [localShifts]);
+  // One entry per person and day, so a double booking isn't listed twice
+  const warningList = useMemo(() => {
+    const seen = new Set<string>();
+    return warnings.filter((w) => {
+      const k = `${w.userId}|${w.date}|${w.text.startsWith("Overlaps") ? "overlap" : w.text}`;
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+  }, [warnings]);
+  const checkCount = warningList.length + longWeeks.length;
+
+  // The most recent earlier rota for the same store, to copy from
+  const previousRota = useMemo(() => {
+    if (!selectedRota || !rotas) return null;
+    return (
+      rotas
+        .filter((r) => r.id !== selectedRota.id && (r.locationId ?? null) === (selectedRota.locationId ?? null) && r.startDate < selectedRota.startDate)
+        .sort((a, b) => b.startDate.localeCompare(a.startDate))[0] ?? null
+    );
+  }, [rotas, selectedRota]);
+
+  const copyPrevious = async () => {
+    if (!selectedRota || !previousRota) return;
+    const label = formatRange(previousRota.startDate, previousRota.endDate);
+    if (localShifts.length) {
+      const ok = await confirmAction({
+        title: `Copy ${label}?`,
+        body: "Its shifts are added to the ones already on this rota. You can undo it.",
+        confirmLabel: "Copy shifts",
+        tone: "default",
+      });
+      if (!ok) return;
+    }
+    setCopying(true);
+    try {
+      const prev = await qc.fetchQuery({ queryKey: ["rota", previousRota.id], queryFn: () => rotaApi.getRota(previousRota.id) });
+      const prevStart = fromDateString(previousRota.startDate);
+      const thisStart = fromDateString(selectedRota.startDate);
+      const length = days.length;
+      const copied: LocalShift[] = [];
+      for (const s of prev.shifts ?? []) {
+        const offset = Math.round((fromDateString(s.date).getTime() - prevStart.getTime()) / 86400000);
+        if (offset < 0 || offset >= length) continue;
+        // Skip people who've left
+        if (s.userId && employeeById.get(s.userId)?.active === false) continue;
+        copied.push({
+          localId: genLocalId(),
+          userId: s.userId,
+          date: toDateString(addDays(thisStart, offset)),
+          startTime: s.startTime,
+          endTime: s.endTime,
+          location: s.location,
+          notes: s.notes,
+          status: s.status,
+        });
+      }
+      if (!copied.length) {
+        toast(`${label} has no shifts to copy`, "info");
+        return;
+      }
+      change([...localShifts, ...copied]);
+      undoToast(`Copied ${copied.length} shifts from ${label}`);
+    } catch {
+      toast("Couldn't copy that rota", "error");
+    } finally {
+      setCopying(false);
+    }
+  };
+
+  const onCreateRota = () => {
+    if (!newRota.startDate) {
+      setNewRotaError("Pick the Monday it starts");
+      return;
+    }
+    const start = fromDateString(newRota.startDate);
     const end = addDays(start, 13);
     createRota.mutate(
       {
-        name: data.name || undefined,
-        startDate: data.startDate,
+        name: newRota.name || undefined,
+        startDate: newRota.startDate,
         endDate: toDateString(end),
-        locationId: data.locationId || undefined,
+        locationId: newRota.locationId || undefined,
       },
       {
         onSuccess: (rota) => {
           setSelectedRotaId(rota.id);
           setShowNewRota(false);
-          newRotaForm.reset();
         },
       },
     );
   };
 
-  const addLocalShift = (shift: Omit<LocalShift, "localId">) => {
-    setLocalShifts((prev) => [...prev, { ...shift, localId: genLocalId() }]);
-    setHasUnsavedChanges(true);
-  };
-
-  const updateLocalShift = (localId: string, updates: Partial<LocalShift>) => {
-    setLocalShifts((prev) => prev.map((s) => (s.localId === localId ? { ...s, ...updates } : s)));
-    setHasUnsavedChanges(true);
-  };
-
-  const deleteLocalShift = (localId: string) => {
-    setLocalShifts((prev) => prev.filter((s) => s.localId !== localId));
-    setHasUnsavedChanges(true);
-  };
-
   const openEditor = (date: string, shift?: LocalShift, userId?: string | null) => {
-    setEditingShift({ date, shift });
+    setEditingShift({ date, shift, userId });
     setCopyTargetDays([]);
-    shiftForm.reset(
-      shift
-        ? {
-            startTime: shift.startTime,
-            endTime: shift.endTime,
-            userId: shift.userId || "",
-            location: shift.location || "",
-            notes: shift.notes || "",
-            status: shift.status,
-          }
-        : {
-            startTime: "09:00",
-            endTime: "17:00",
-            userId: userId ?? "",
-            location: selectedRota?.location?.name || "",
-            notes: "",
-            status: "ASSIGNED",
-          },
-    );
   };
 
   // Saves the shift, and the same shift on any other days picked under "Also add on"
-  const onSaveShift = (data: ShiftForm) => {
+  const onSaveShift = (data: ShiftValues) => {
     if (!editingShift) return;
     const values = {
       startTime: data.startTime,
@@ -251,36 +358,55 @@ export function RotaBuilderPage() {
       notes: data.notes || null,
       status: data.status,
     };
-    if (editingShift.shift) {
-      updateLocalShift(editingShift.shift.localId, values);
-    } else {
-      addLocalShift({ date: editingShift.date, ...values });
-    }
-    for (const targetDate of copyTargetDays) {
-      addLocalShift({ date: targetDate, ...values });
-    }
+    const base = editingShift.shift
+      ? localShifts.map((s) => (s.localId === editingShift.shift!.localId ? { ...s, ...values } : s))
+      : [...localShifts, { localId: genLocalId(), date: editingShift.date, ...values }];
+    change([...base, ...copyTargetDays.map((date) => ({ localId: genLocalId(), date, ...values }))]);
     setCopyTargetDays([]);
     setEditingShift(null);
+  };
+
+  const removeShift = (s: LocalShift) => {
+    change(localShifts.filter((x) => x.localId !== s.localId));
+    setEditingShift(null);
+    undoToast("Shift removed");
   };
 
   const handleDrop = useCallback(
     (targetEmployeeId: string, targetDate: string) => {
       if (!dragShift) return;
-      addLocalShift({
-        date: targetDate,
-        startTime: dragShift.startTime,
-        endTime: dragShift.endTime,
-        userId: targetEmployeeId,
-        location: dragShift.location,
-        notes: dragShift.notes,
-        status: dragShift.status,
-      });
+      change([
+        ...localShifts,
+        {
+          localId: genLocalId(),
+          date: targetDate,
+          startTime: dragShift.startTime,
+          endTime: dragShift.endTime,
+          userId: targetEmployeeId,
+          location: dragShift.location,
+          notes: dragShift.notes,
+          status: dragShift.status,
+        },
+      ]);
       setDragShift(null);
       setDragOverCell(null);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [dragShift],
+    [dragShift, localShifts],
   );
+
+  // Ctrl/⌘+Z undoes the last change while no field or sheet has focus
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "z" || e.shiftKey) return;
+      const t = e.target as HTMLElement;
+      if (t.closest("input, textarea, select, [role=dialog]")) return;
+      e.preventDefault();
+      undoRef.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   const shiftsPayload = () =>
     localShifts.map((s) => ({
@@ -306,8 +432,41 @@ export function RotaBuilderPage() {
     );
   };
 
-  const handlePublish = () => {
+  // A summary of what staff will get, then publish (saving first if needed)
+  const handlePublish = async () => {
     if (!selectedRotaId) return;
+    const assigned = localShifts.filter((s) => s.userId);
+    const people = new Set(assigned.map((s) => s.userId)).size;
+    const open = localShifts.length - assigned.length;
+    const ok = await confirmAction({
+      title: `Publish ${rotaTitle}?`,
+      tone: "default",
+      confirmLabel: "Publish rota",
+      body: (
+        <div className="space-y-3">
+          <div className="tnum grid grid-cols-3 gap-2">
+            {[
+              [String(localShifts.length), "shifts"],
+              [formatHours(hoursOf(assigned)), "hours"],
+              [String(people), people === 1 ? "person" : "people"],
+            ].map(([n, l]) => (
+              <div key={l} className="rounded-xl bg-canvas px-3 py-2.5">
+                <div className="text-lg font-semibold text-fg">{n}</div>
+                <div className="text-[12px] text-fg-3">{l}</div>
+              </div>
+            ))}
+          </div>
+          {(open > 0 || checkCount > 0) && (
+            <ul className="space-y-1 text-[13px]">
+              {open > 0 && <li className="text-fg-2">{open} open {open === 1 ? "shift" : "shifts"} for anyone to pick up</li>}
+              {checkCount > 0 && <li className="text-bad">{checkCount} {checkCount === 1 ? "thing" : "things"} to check: holidays, overlaps or long weeks</li>}
+            </ul>
+          )}
+          <p className="text-[13px]">Everyone on it gets a notification.</p>
+        </div>
+      ),
+    });
+    if (!ok) return;
     if (hasUnsavedChanges) {
       syncShifts.mutate(
         { rotaId: selectedRotaId, shifts: shiftsPayload() },
@@ -324,13 +483,15 @@ export function RotaBuilderPage() {
     }
   };
 
-  const employeeOptions = [
-    { value: "", label: "Unassigned" },
-    ...(allEmployees?.map((e) => ({
-      value: e.id,
-      label: `${e.firstName} ${e.lastName}${e.location ? ` (${e.location.name})` : ""}`,
-    })) || []),
-  ];
+  const handleDeleteRota = async () => {
+    const ok = await confirmAction({
+      title: "Delete this draft rota?",
+      body: `${rotaTitle}${selectedRota?.location ? ` · ${selectedRota.location.name}` : ""}. Its ${localShifts.length} shifts will be removed. This can't be undone.`,
+      confirmLabel: "Delete rota",
+    });
+    if (!ok) return;
+    deleteRota.mutate(selectedRotaId!, { onSuccess: () => setSelectedRotaId(null) });
+  };
 
   // New rotas can only be for stores this person runs
   const locationOptions = storeOptions(locations, "id").map((o) => (o.value ? o : { ...o, label: "All locations" }));
@@ -339,11 +500,13 @@ export function RotaBuilderPage() {
   const editable = !!selectedRota && isDraft && !rotaLoading;
   const visiting = (emp: User) => !!selectedRota?.locationId && emp.locationId !== selectedRota.locationId;
   const rotaTitle = selectedRota ? formatRange(selectedRota.startDate, selectedRota.endDate) : "Rota builder";
-  const editingEmployee = editingShift ? employeeById.get(shiftForm.watch("userId")) : undefined;
   const busy = syncShifts.isPending || publishRota.isPending;
 
   const saveActions = editable && (
     <>
+      <Button variant="ghost" onClick={undo} disabled={!history.length} title="Undo (Ctrl+Z)" aria-label="Undo">
+        <Undo2 className="h-4 w-4" /> Undo
+      </Button>
       <Button variant="secondary" onClick={handleSaveDraft} disabled={!hasUnsavedChanges} loading={syncShifts.isPending && !publishRota.isPending}>
         <Save className="h-4 w-4" /> Save draft
       </Button>
@@ -369,6 +532,22 @@ export function RotaBuilderPage() {
 
   const weekLabel = (w: Date[], i: number) =>
     w.length ? `Week ${i + 1} · ${w[0].getDate()}–${formatShortDate(w[w.length - 1])}` : `Week ${i + 1}`;
+
+  // Jump to a warning's shift: its week, and open it
+  const openWarning = (w: { localId: string; date: string }) => {
+    const idx = days.findIndex((d) => toDateString(d) === w.date);
+    if (idx >= 0) {
+      setWeekIndex(Math.floor(idx / 7));
+      setDayIndex(idx);
+    }
+    const s = localShifts.find((x) => x.localId === w.localId);
+    if (s) openEditor(s.date, s);
+  };
+  const personName = (id: string) => {
+    const e = employeeById.get(id);
+    return e ? `${e.firstName} ${e.lastName}` : "Someone";
+  };
+  const shortDay = (ds: string) => fromDateString(ds).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
 
   return (
     <>
@@ -402,9 +581,14 @@ export function RotaBuilderPage() {
             )}
             {statusPill}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {editable && previousRota && (
+              <Button variant="secondary" onClick={copyPrevious} loading={copying} title={`Copy the shifts from ${formatRange(previousRota.startDate, previousRota.endDate)}`}>
+                {!copying && <Copy className="h-4 w-4" />} Copy last rota
+              </Button>
+            )}
             {editable && (
-              <Button variant="secondary" onClick={() => setConfirmDelete(true)} aria-label="Delete rota" title="Delete rota" className="w-[38px] px-0 hover:border-bad-line hover:bg-bad-soft hover:text-bad">
+              <Button variant="secondary" onClick={handleDeleteRota} aria-label="Delete rota" title="Delete rota" className="w-[38px] px-0 hover:border-bad-line hover:bg-bad-soft hover:text-bad">
                 <Trash2 className="h-4 w-4" />
               </Button>
             )}
@@ -430,11 +614,62 @@ export function RotaBuilderPage() {
               }))}
             />
             <div className="flex flex-wrap items-center gap-4 text-xs text-fg-2">
+              {canSetTargets && (
+                <button
+                  type="button"
+                  onClick={() => setEditingTargets(Array.from({ length: 7 }, (_, i) => targets[i] || 0))}
+                  className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 font-medium text-iris hover:bg-iris-soft"
+                >
+                  <Target className="h-3.5 w-3.5" /> Staffing targets
+                </button>
+              )}
               <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded bg-iris-tint" />Assigned</span>
               <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded bg-[#ddf3e9]" />Additional</span>
               <span className="inline-flex items-center gap-1.5"><span className="hatch-open h-3 w-3 rounded border border-line" />Available</span>
               <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded border border-dashed border-warn-line bg-warn-soft" />Awaiting approval</span>
             </div>
+          </div>
+        )}
+
+        {editable && checkCount > 0 && (
+          <div className="overflow-hidden rounded-card border border-bad-line bg-white shadow-card">
+            <button
+              type="button"
+              onClick={() => setShowWarnings((v) => !v)}
+              aria-expanded={showWarnings}
+              className="flex w-full items-center gap-3 px-4 py-3 text-left sm:px-5"
+            >
+              <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-bad-soft text-bad">
+                <AlertTriangle className="h-4 w-4" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold">
+                  {checkCount} {checkCount === 1 ? "thing" : "things"} to check before publishing
+                </span>
+                <span className="block truncate text-[13px] text-fg-3">Holidays, overlapping shifts and weeks over {LONG_WEEK_HOURS}h</span>
+              </span>
+              <ChevronDown className={clsx("h-4 w-4 flex-shrink-0 text-fg-3 transition-transform", showWarnings && "rotate-180")} />
+            </button>
+            {showWarnings && (
+              <ul className="tnum divide-y divide-line-soft border-t border-line-soft">
+                {warningList.map((w) => (
+                  <li key={`${w.localId}-${w.text}`}>
+                    <button type="button" onClick={() => openWarning(w)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-[13px] hover:bg-canvas sm:px-5">
+                      <span className="w-28 flex-shrink-0 text-fg-3">{shortDay(w.date)}</span>
+                      <span className="min-w-0 flex-1 truncate font-medium">{personName(w.userId)}</span>
+                      <span className="flex-shrink-0 text-bad">{w.text}</span>
+                    </button>
+                  </li>
+                ))}
+                {longWeeks.map((l) => (
+                  <li key={`${l.userId}-${l.monday}`} className="flex items-center gap-3 px-4 py-2.5 text-[13px] sm:px-5">
+                    <span className="w-28 flex-shrink-0 text-fg-3">Week of {fromDateString(l.monday).getDate()} {fromDateString(l.monday).toLocaleDateString("en-GB", { month: "short" })}</span>
+                    <span className="min-w-0 flex-1 truncate font-medium">{personName(l.userId)}</span>
+                    <span className="flex-shrink-0 text-bad">{formatHours(l.hours)} in the week</span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         )}
 
@@ -452,7 +687,7 @@ export function RotaBuilderPage() {
             />
           </div>
         ) : rotaLoading ? (
-          <div className="flex justify-center py-12"><Spinner /></div>
+          <div className="rounded-card border border-line bg-white shadow-card"><GridSkeleton rows={6} cols={8} /></div>
         ) : selectedRota && selectedRota.status === "PUBLISHED" ? (
           <div className="flex items-center gap-3 rounded-card border border-line bg-white px-5 py-4 shadow-card">
             <Badge variant="green">Published</Badge>
@@ -479,7 +714,11 @@ export function RotaBuilderPage() {
                         </div>
                         <div className="text-base font-semibold tracking-[-0.01em]">{day.getDate()}</div>
                         <div className="mt-0.5 text-xs text-fg-3">
-                          {new Set(onDay.filter((s) => s.userId).map((s) => s.userId)).size} on · {formatHours(hoursOf(onDay.filter((s) => s.userId)))}
+                          <span className={clsx(targetFor(day) > 0 && peopleOn(ds) < targetFor(day) && "font-semibold text-bad")} title={targetFor(day) ? `Target: ${targetFor(day)} people` : undefined}>
+                            {peopleOn(ds)}
+                            {targetFor(day) > 0 && `/${targetFor(day)}`} on
+                          </span>{" "}
+                          · {formatHours(hoursOf(onDay.filter((s) => s.userId)))}
                         </div>
                       </div>
                     );
@@ -494,7 +733,9 @@ export function RotaBuilderPage() {
                       <div className="flex min-w-0 items-center gap-2.5 px-4 py-2">
                         <Avatar firstName={emp.firstName} lastName={emp.lastName} />
                         <div className="min-w-0">
-                          <div className="truncate text-sm font-medium">{emp.firstName} {emp.lastName}</div>
+                          <PersonLink userId={emp.id} className="block truncate text-sm font-medium">
+                            {emp.firstName} {emp.lastName}
+                          </PersonLink>
                           {emp.location && (
                             <div className={clsx("truncate text-xs", visiting(emp) ? "text-iris" : "text-fg-3")}>
                               {visiting(emp) ? `Visiting · ${emp.location.name}` : emp.location.name}
@@ -524,7 +765,9 @@ export function RotaBuilderPage() {
                               handleDrop(emp.id, dateStr);
                             }}
                           >
-                            {shifts.map((s) => (
+                            {shifts.map((s) => {
+                              const issues = warningsFor(s.localId);
+                              return (
                               <button
                                 key={s.localId}
                                 draggable
@@ -538,17 +781,22 @@ export function RotaBuilderPage() {
                                 }}
                                 onClick={() => openEditor(dateStr, s)}
                                 className={clsx(
-                                  "tnum w-full cursor-grab rounded-lg border px-2 py-1.5 text-left transition-[filter] hover:brightness-[0.97] active:cursor-grabbing",
+                                  "tnum relative w-full cursor-grab rounded-lg border px-2 py-1.5 text-left transition-[filter] hover:brightness-[0.97] active:cursor-grabbing",
                                   chipClass(s),
+                                  issues.length > 0 && "outline outline-[1.5px] outline-offset-[-1.5px] outline-bad",
                                   editingShift?.shift?.localId === s.localId && "ring-2 ring-iris ring-offset-2",
                                 )}
-                                title={s.crossStoreStatus === "PENDING" ? "Waiting for their home store manager to approve" : s.notes || undefined}
-                                aria-label={`${emp.firstName} ${emp.lastName}, ${s.startTime} to ${s.endTime}. Edit shift`}
+                                title={issues.length ? issues.join(" · ") : s.crossStoreStatus === "PENDING" ? "Waiting for their home store manager to approve" : s.notes || undefined}
+                                aria-label={`${emp.firstName} ${emp.lastName}, ${s.startTime} to ${s.endTime}${issues.length ? `. ${issues.join(", ")}` : ""}. Edit shift`}
                               >
                                 <span className="block text-[12.5px] font-semibold leading-4">{s.startTime} – {s.endTime}</span>
-                                <span className="block truncate text-[11.5px] leading-[15px]">{chipDetail(s)}</span>
+                                <span className={clsx("flex items-center gap-1 truncate text-[11.5px] leading-[15px]", issues.length && "font-medium text-bad")}>
+                                  {issues.length > 0 && <AlertTriangle className="h-3 w-3 flex-shrink-0" aria-hidden="true" />}
+                                  <span className="truncate">{issues[0] ?? chipDetail(s)}</span>
+                                </span>
                               </button>
-                            ))}
+                              );
+                            })}
                             {/* Empty days show "Add" on hover; days with a shift get a small + in the corner */}
                             <button
                               onClick={() => openEditor(dateStr, undefined, emp.id)}
@@ -566,14 +814,19 @@ export function RotaBuilderPage() {
                           </div>
                         );
                       })}
-                      <div className="tnum flex items-center justify-end pr-4 text-sm font-semibold">{formatHours(hoursOf(weekShifts))}</div>
+                      <div
+                        className={clsx("tnum flex items-center justify-end pr-4 text-sm font-semibold", hoursOf(weekShifts) > LONG_WEEK_HOURS && "text-bad")}
+                        title={hoursOf(weekShifts) > LONG_WEEK_HOURS ? `Over ${LONG_WEEK_HOURS}h this week` : undefined}
+                      >
+                        {formatHours(hoursOf(weekShifts))}
+                      </div>
                     </div>
                   );
                 })}
               </div>
             </div>
             <div className="tnum flex flex-wrap justify-between gap-3 px-4 py-3 text-[13px] text-fg-3">
-              <span>Drag a shift onto another day to copy it · click to edit</span>
+              <span>Drag a shift onto another day to copy it · click to edit · Ctrl+Z to undo</span>
               <span>
                 {weeks.length > 1 ? `Week ${weekIndex + 1}: ` : ""}
                 <strong className="font-semibold text-fg">
@@ -595,6 +848,8 @@ export function RotaBuilderPage() {
             weekLabel={weekLabel}
             onAdd={(date) => openEditor(date)}
             onEdit={(date, s) => openEditor(date, s)}
+            targetFor={targetFor}
+            warningsFor={warningsFor}
           />
         )}
       </div>
@@ -606,6 +861,14 @@ export function RotaBuilderPage() {
             <span className={clsx("h-[7px] w-[7px] rounded-full", hasUnsavedChanges ? "bg-warn-light" : "bg-ok-bright")} />
             {hasUnsavedChanges ? "Unsaved changes" : "All changes saved"}
           </span>
+          <button
+            onClick={undo}
+            disabled={!history.length}
+            aria-label="Undo"
+            className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-ink-2 disabled:opacity-40"
+          >
+            <Undo2 className="h-4 w-4" />
+          </button>
           <button
             onClick={handleSaveDraft}
             disabled={!hasUnsavedChanges || busy}
@@ -619,76 +882,139 @@ export function RotaBuilderPage() {
         </div>
       )}
 
-      <Modal open={showNewRota} onClose={() => setShowNewRota(false)} title="New rota" description="A rota covers two weeks, starting on a Monday">
-        <form onSubmit={newRotaForm.handleSubmit(onCreateRota)} className="flex flex-col gap-4">
-          <Input id="rotaName" label="Name (optional)" placeholder="e.g. Christmas" {...newRotaForm.register("name")} />
-          <Input id="startDate" label="Start date (Monday)" type="date" {...newRotaForm.register("startDate", { required: true })} />
-          <Select id="locationId" label="Store (optional)" options={locationOptions} {...newRotaForm.register("locationId")} />
-          <p className="text-[13px] text-fg-3">If you pick a store, only people who work there are shown.</p>
-          <div className="-mx-[22px] -mb-[22px] flex justify-end gap-2.5 border-t border-line px-[22px] pb-4 pt-4">
+      <Modal
+        open={showNewRota}
+        onClose={() => setShowNewRota(false)}
+        title="New rota"
+        description="A rota covers two weeks, starting on a Monday"
+        footer={
+          <div className="ml-auto flex gap-2">
             <Button variant="secondary" type="button" onClick={() => setShowNewRota(false)}>Cancel</Button>
-            <Button type="submit" loading={createRota.isPending}>Create rota</Button>
+            <Button type="submit" form="new-rota-form" loading={createRota.isPending}>Create rota</Button>
           </div>
+        }
+      >
+        <form
+          id="new-rota-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            onCreateRota();
+          }}
+          className="flex flex-col gap-4"
+        >
+          <DateField
+            label="Starts on"
+            value={newRota.startDate}
+            onChange={(d) => {
+              setNewRota((r) => ({ ...r, startDate: d }));
+              setNewRotaError(null);
+            }}
+            isDisabled={(d) => d.getDay() !== 1}
+            error={newRotaError ?? undefined}
+            hint={newRota.startDate ? `Runs to ${formatShortDate(addDays(fromDateString(newRota.startDate), 13))}` : "Mondays only"}
+          />
+          <Select
+            id="locationId"
+            label="Store"
+            options={locationOptions}
+            value={newRota.locationId}
+            onChange={(e) => setNewRota((r) => ({ ...r, locationId: e.target.value }))}
+          />
+          <Input
+            id="rotaName"
+            label="Name (optional)"
+            placeholder="e.g. Christmas"
+            value={newRota.name}
+            onChange={(e) => setNewRota((r) => ({ ...r, name: e.target.value }))}
+          />
+          <p className="-mt-1 text-[13px] text-fg-3">With a store picked, only people who work there are shown.</p>
         </form>
       </Modal>
 
-      <Modal open={confirmDelete} onClose={() => setConfirmDelete(false)} title="Delete this draft rota?" description={`${rotaTitle}${selectedRota?.location ? ` · ${selectedRota.location.name}` : ""}`}>
-        <p className="text-sm text-fg-2">Its {localShifts.length} shifts will be removed. This can't be undone.</p>
-        <div className="-mx-[22px] -mb-[22px] mt-5 flex justify-end gap-2.5 border-t border-line px-[22px] pb-4 pt-4">
-          <Button variant="secondary" onClick={() => setConfirmDelete(false)}>Cancel</Button>
-          <Button
-            variant="danger"
-            loading={deleteRota.isPending}
-            onClick={() =>
-              deleteRota.mutate(selectedRotaId!, {
-                onSuccess: () => {
-                  setConfirmDelete(false);
-                  setSelectedRotaId(null);
-                },
-              })
-            }
-          >
-            Delete rota
-          </Button>
-        </div>
-      </Modal>
-
+      {/* How many people the store wants each day */}
       <Modal
-        open={!!editingShift}
-        onClose={() => setEditingShift(null)}
-        variant="panel"
-        title={editingShift?.shift ? "Edit shift" : "Add shift"}
-        description={
-          editingShift
-            ? `${editingEmployee ? `${editingEmployee.firstName} ${editingEmployee.lastName} · ` : ""}${new Date(editingShift.date).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}`
-            : undefined
+        open={!!editingTargets}
+        onClose={() => setEditingTargets(null)}
+        title="Staffing targets"
+        description={store ? `People wanted on each day at ${store.name}` : undefined}
+        footer={
+          <div className="ml-auto flex gap-2">
+            <Button variant="secondary" type="button" onClick={() => setEditingTargets(null)}>Cancel</Button>
+            <Button
+              type="button"
+              loading={setStaffTargets.isPending}
+              onClick={() =>
+                store && editingTargets && setStaffTargets.mutate({ id: store.id, staffTargets: editingTargets }, { onSuccess: () => setEditingTargets(null) })
+              }
+            >
+              Save targets
+            </Button>
+          </div>
         }
       >
-        <form onSubmit={shiftForm.handleSubmit(onSaveShift)} className="flex flex-col gap-4">
-          <Select id="userId" label="Employee" options={employeeOptions} {...shiftForm.register("userId")} />
-          <ShiftTemplatePicker
-            store={shiftForm.watch("location")}
-            selected={{ startTime: shiftForm.watch("startTime"), endTime: shiftForm.watch("endTime") }}
-            onPick={(t) => applyShiftTemplate(t, (field, value) => shiftForm.setValue(field, value))}
-          />
-          <div className="grid grid-cols-2 gap-3">
-            <Input id="startTime" label="Start" type="time" {...shiftForm.register("startTime", { required: true })} />
-            <Input id="endTime" label="End" type="time" {...shiftForm.register("endTime", { required: true })} />
-          </div>
-          <div>
-            <div className="mb-1.5 text-[13px] font-medium text-fg-2">Status</div>
-            <Segmented
-              label="Status"
-              className="flex w-full"
-              value={shiftForm.watch("status") ?? "ASSIGNED"}
-              onChange={(v) => shiftForm.setValue("status", v)}
-              options={ALL_STATUSES}
-            />
-          </div>
-          <Select id="location" label="Location" options={storeOptions(locations)} {...shiftForm.register("location")} />
-          <Input id="notes" label="Note" placeholder="Anything they should know" {...shiftForm.register("notes")} />
+        <div className="grid grid-cols-7 gap-1.5">
+          {WEEKDAYS.map((d, i) => (
+            <label key={d} className="flex flex-col items-center gap-1.5">
+              <span className="text-[12px] font-medium text-fg-3">{d}</span>
+              <input
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={99}
+                value={editingTargets?.[i] ?? 0}
+                onChange={(e) =>
+                  setEditingTargets((t) => t && t.map((n, j) => (j === i ? Math.max(0, Math.min(99, Number(e.target.value) || 0)) : n)))
+                }
+                className="tnum h-11 w-full rounded-control border border-line-strong text-center text-[15px] font-semibold outline-none focus:border-iris focus:ring-[3px] focus:ring-iris-tint"
+              />
+            </label>
+          ))}
+        </div>
+        <p className="mt-3 text-[13px] text-fg-3">Days below their target show in red on the rota. Leave a day at 0 for no target.</p>
+      </Modal>
 
-          {days.length > 1 && editingShift && (
+      <ShiftSheet
+        open={!!editingShift}
+        onClose={() => setEditingShift(null)}
+        title={editingShift?.shift ? "Edit shift" : "Add shift"}
+        statusChoice
+        noneLabel="Open shift"
+        people={employees}
+        stores={storeOptions(locations)}
+        localRotaId={selectedRotaId}
+        localShifts={
+          editingShift
+            ? localShifts.filter((s) => s.date === editingShift.date).map((s) => ({ key: s.localId, userId: s.userId, startTime: s.startTime, endTime: s.endTime }))
+            : undefined
+        }
+        selfKey={editingShift?.shift?.localId}
+        initial={
+          editingShift?.shift
+            ? {
+                date: editingShift.date,
+                startTime: editingShift.shift.startTime,
+                endTime: editingShift.shift.endTime,
+                userId: editingShift.shift.userId || "",
+                location: editingShift.shift.location || "",
+                notes: editingShift.shift.notes || "",
+                status: editingShift.shift.status,
+              }
+            : {
+                date: editingShift?.date ?? "",
+                startTime: "09:00",
+                endTime: "17:00",
+                userId: editingShift?.userId ?? "",
+                location: selectedRota?.location?.name || "",
+                notes: "",
+                status: editingShift?.userId ? "ASSIGNED" : "AVAILABLE",
+              }
+        }
+        onSubmit={onSaveShift}
+        submitLabel={() => (copyTargetDays.length ? `Save · ${copyTargetDays.length + 1} days` : "Save")}
+        onDelete={editingShift?.shift ? () => removeShift(editingShift.shift!) : undefined}
+        extra={
+          days.length > 1 &&
+          editingShift && (
             <div>
               <div className="mb-2 text-[13px] font-medium text-fg-2">Also add on</div>
               <div className="space-y-2">
@@ -725,29 +1051,9 @@ export function RotaBuilderPage() {
                 ))}
               </div>
             </div>
-          )}
-
-          <div className="-mx-[22px] -mb-[22px] mt-1 flex items-center gap-2 border-t border-line px-[22px] pb-4 pt-4">
-            {editingShift?.shift && (
-              <Button
-                variant="danger-ghost"
-                type="button"
-                className="-ml-2 px-2"
-                onClick={() => {
-                  deleteLocalShift(editingShift.shift!.localId);
-                  setEditingShift(null);
-                }}
-              >
-                Delete
-              </Button>
-            )}
-            <div className="ml-auto flex gap-2">
-              <Button variant="secondary" type="button" onClick={() => setEditingShift(null)}>Cancel</Button>
-              <Button type="submit">{copyTargetDays.length ? `Save · ${copyTargetDays.length + 1} days` : "Save"}</Button>
-            </div>
-          </div>
-        </form>
-      </Modal>
+          )
+        }
+      />
     </>
   );
 }
@@ -762,10 +1068,12 @@ interface MobileDayViewProps {
   weekLabel: (w: Date[], i: number) => string;
   onAdd: (date: string) => void;
   onEdit: (date: string, s: LocalShift) => void;
+  targetFor: (d: Date) => number;
+  warningsFor: (localId: string) => string[];
 }
 
 // Phone layout for the rota: pick a day, see who's on grouped by part of the day, tap to edit
-function MobileDayView({ days, weeks, dayIndex, setDayIndex, shiftsOn, employeeById, weekLabel, onAdd, onEdit }: MobileDayViewProps) {
+function MobileDayView({ days, weeks, dayIndex, setDayIndex, shiftsOn, employeeById, weekLabel, onAdd, onEdit, targetFor, warningsFor }: MobileDayViewProps) {
   const day = days[dayIndex];
   if (!day) return null;
   const weekIdx = Math.floor(dayIndex / 7);
@@ -773,6 +1081,9 @@ function MobileDayView({ days, weeks, dayIndex, setDayIndex, shiftsOn, employeeB
   const dateStr = toDateString(day);
   const shifts = [...shiftsOn(dateStr)].sort(byStart);
   const people = new Set(shifts.filter((s) => s.userId).map((s) => s.userId)).size;
+  // The mini bars cover the day's own hours, not a fixed 6–23
+  const { lo, hi } = fitHours(shifts.map((s) => ({ start: toHours(s.startTime), end: toHours(s.startTime) + shiftHours(s.startTime, s.endTime) })));
+  const target = targetFor(day);
   const groups = (["Morning", "Afternoon", "Evening"] as const)
     .map((label) => ({ label, shifts: shifts.filter((s) => partOfDay(s.startTime) === label) }))
     .filter((g) => g.shifts.length > 0);
@@ -804,6 +1115,7 @@ function MobileDayView({ days, weeks, dayIndex, setDayIndex, shiftsOn, employeeB
             const idx = weekIdx * 7 + i;
             const selected = idx === dayIndex;
             const count = new Set(shiftsOn(toDateString(d)).filter((s) => s.userId).map((s) => s.userId)).size;
+            const short = targetFor(d) > 0 && count < targetFor(d);
             return (
               <button
                 key={d.toISOString()}
@@ -817,7 +1129,10 @@ function MobileDayView({ days, weeks, dayIndex, setDayIndex, shiftsOn, employeeB
               >
                 <span className="text-[11px] font-medium opacity-70">{d.toLocaleDateString("en-GB", { weekday: "narrow" })}</span>
                 <span className="text-base font-semibold leading-5">{d.getDate()}</span>
-                <span className="text-[11px] opacity-70">{count} on</span>
+                <span className={clsx("text-[11px]", short ? (selected ? "font-semibold text-[#ffb4a8]" : "font-semibold text-bad") : "opacity-70")}>
+                  {count}
+                  {targetFor(d) > 0 ? `/${targetFor(d)}` : ""} on
+                </span>
               </button>
             );
           })}
@@ -828,7 +1143,11 @@ function MobileDayView({ days, weeks, dayIndex, setDayIndex, shiftsOn, employeeB
         <div>
           <h2 className="text-xl font-semibold tracking-[-0.02em]">{day.toLocaleDateString("en-GB", { weekday: "long", day: "numeric" })}</h2>
           <p className="tnum text-[13px] text-fg-3">
-            {people} {people === 1 ? "person" : "people"} · {formatHours(hoursOf(shifts.filter((s) => s.userId)))}
+            <span className={clsx(target > 0 && people < target && "font-semibold text-bad")}>
+              {people}
+              {target > 0 ? ` of ${target}` : ""} {people === 1 && !target ? "person" : "people"}
+            </span>{" "}
+            · {formatHours(hoursOf(shifts.filter((s) => s.userId)))}
           </p>
         </div>
         <button onClick={() => onAdd(dateStr)} className="inline-flex h-[38px] items-center gap-1.5 rounded-[11px] bg-iris-soft px-3.5 text-sm font-semibold text-iris-ink">
@@ -851,6 +1170,7 @@ function MobileDayView({ days, weeks, dayIndex, setDayIndex, shiftsOn, employeeB
                 const emp = s.userId ? employeeById.get(s.userId) : undefined;
                 const start = toHours(s.startTime);
                 const len = shiftHours(s.startTime, s.endTime);
+                const issues = warningsFor(s.localId);
                 return (
                   <button
                     key={s.localId}
@@ -860,8 +1180,8 @@ function MobileDayView({ days, weeks, dayIndex, setDayIndex, shiftsOn, employeeB
                     <Avatar firstName={emp?.firstName ?? "Open"} lastName={emp?.lastName ?? ""} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium">{emp ? `${emp.firstName} ${emp.lastName}` : "Open shift"}</span>
-                      <span className="tnum block text-[13px] text-fg-3">
-                        {s.startTime} – {s.endTime} · {chipDetail(s)}
+                      <span className={clsx("tnum block text-[13px]", issues.length ? "font-medium text-bad" : "text-fg-3")}>
+                        {s.startTime} – {s.endTime} · {issues[0] ?? chipDetail(s)}
                       </span>
                     </span>
                     <span className="relative h-2 w-24 flex-shrink-0 rounded-full bg-line-soft">
@@ -870,7 +1190,7 @@ function MobileDayView({ days, weeks, dayIndex, setDayIndex, shiftsOn, employeeB
                           "absolute inset-y-0 rounded-full",
                           s.crossStoreStatus === "PENDING" ? "bg-warn-line" : s.status === "ADDITIONAL" ? "bg-ok" : s.status === "AVAILABLE" ? "bg-line-strong" : "bg-iris",
                         )}
-                        style={{ left: `${(Math.max(start - 6, 0) / 17) * 100}%`, width: `${(Math.min(len, 23 - start) / 17) * 100}%` }}
+                        style={{ left: `${((start - lo) / (hi - lo)) * 100}%`, width: `${(Math.min(len, hi - start) / (hi - lo)) * 100}%` }}
                       />
                     </span>
                   </button>

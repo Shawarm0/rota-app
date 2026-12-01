@@ -9,10 +9,11 @@ export function useHolidayRequests(status?: string) {
   });
 }
 
-export function useApprovedHolidays(from?: string, to?: string) {
+export function useApprovedHolidays(from?: string, to?: string, enabled = true) {
   return useQuery({
     queryKey: ["approvedHolidays", from, to],
     queryFn: () => holidayApi.getApprovedHolidays(from, to),
+    enabled,
   });
 }
 
@@ -134,6 +135,40 @@ export function useCancelHoliday() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["holidays"] });
       toast("Holiday cancelled", "success");
+    },
+  });
+}
+
+// Approve, reject, cancel or delete every day of a booking at once, with one message at the end
+export function useHolidayBookingAction() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ ids, action }: { ids: string[]; action: "approve" | "reject" | "decide-approve" | "decide-reject" | "cancel" | "delete" }) => {
+      // Managers set the status directly (it can change after a decision); assistant managers use approve/reject
+      const run = (id: string) =>
+        action === "approve"
+          ? holidayApi.updateHoliday(id, { status: "APPROVED" })
+          : action === "reject"
+            ? holidayApi.updateHoliday(id, { status: "REJECTED" })
+            : action === "decide-approve"
+              ? holidayApi.approveHoliday(id)
+              : action === "decide-reject"
+                ? holidayApi.rejectHoliday(id)
+                : action === "cancel"
+                  ? holidayApi.cancelHoliday(id)
+                  : holidayApi.deleteHoliday(id);
+      for (const id of ids) await run(id);
+      return { count: ids.length, action };
+    },
+    onSuccess: ({ count, action }) => {
+      const verb = { approve: "approved", "decide-approve": "approved", reject: "declined", "decide-reject": "declined", cancel: "cancelled", delete: "deleted" }[action];
+      toast(`${count > 1 ? `${count} days` : "Holiday"} ${verb}`, "success");
+    },
+    onError: (err: any) => toast(err.response?.data?.error?.message || "Couldn't update the holiday", "error"),
+    onSettled: () => {
+      for (const key of ["holidays", "approvedHolidays", "availableShifts", "shiftsToCover", "allShifts", "dashboard", "myShifts"]) {
+        qc.invalidateQueries({ queryKey: [key] });
+      }
     },
   });
 }

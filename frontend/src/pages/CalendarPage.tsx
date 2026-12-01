@@ -1,15 +1,13 @@
-import { useState } from "react";
-import { useForm } from "react-hook-form";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, ChevronsUpDown, Plus, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, ChevronsUpDown, Plus } from "lucide-react";
 import clsx from "clsx";
 import { compactFieldClass } from "../components/ui/styles";
 import { TopBar } from "../components/layout/TopBar";
 import { Modal } from "../components/ui/Modal";
-import { Input } from "../components/ui/Input";
-import { Select } from "../components/ui/Select";
 import { Button } from "../components/ui/Button";
-import { Spinner } from "../components/ui/Spinner";
+import { GridSkeleton } from "../components/ui/Skeleton";
 import { Segmented } from "../components/ui/Segmented";
 import { MonthView } from "../components/calendar/MonthView";
 import { WeekView } from "../components/calendar/WeekView";
@@ -36,18 +34,12 @@ import { useIsDesktop } from "../hooks/useMediaQuery";
 import { AdditionalShiftModal } from "../components/shifts/AdditionalShiftModal";
 import * as shiftApi from "../api/shift.api";
 import * as userApi from "../api/user.api";
-import { addDays, formatRange, getMonday, isSameDay, toDateString } from "../lib/dateUtils";
-import type { HolidayRequest, Shift, ShiftStatus } from "../types";
+import { addDays, formatRange, fromDateString, getMonday, isSameDay, toDateString } from "../lib/dateUtils";
+import type { HolidayRequest, Shift } from "../types";
 import { useAuthStore } from "../stores/authStore";
 import { STAFF_ROLES } from "../types";
-import { ShiftTemplatePicker } from "../components/shifts/ShiftTemplatePicker";
-import { applyShiftTemplate } from "../lib/shiftTemplates";
-
-const ALL_STATUSES: { value: ShiftStatus; label: string }[] = [
-  { value: "ASSIGNED", label: "Assigned" },
-  { value: "ADDITIONAL", label: "Additional" },
-  { value: "AVAILABLE", label: "Available" },
-];
+import { ShiftSheet } from "../components/shifts/ShiftSheet";
+import { confirmAction } from "../lib/confirm";
 
 const VIEWS: { value: CalendarView; label: string }[] = [
   { value: "month", label: "Month" },
@@ -66,15 +58,6 @@ function savedView(): CalendarView {
     // Storage can be unavailable (private mode); fall back to the week
   }
   return "week";
-}
-
-interface ShiftEditForm {
-  startTime: string;
-  endTime: string;
-  userId: string;
-  location: string;
-  notes: string;
-  status: ShiftStatus;
 }
 
 export function CalendarPage() {
@@ -103,6 +86,18 @@ export function CalendarPage() {
     }
   };
 
+  // Links from search and the home screen: /calendar?view=day&date=2026-12-14
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    const d = params.get("date");
+    const v = params.get("view");
+    if (!d && !v) return;
+    if (d && /^\d{4}-\d{2}-\d{2}$/.test(d)) setCursor(fromDateString(d));
+    if (v === "day" || v === "week" || v === "month") setView(v);
+    setParams({}, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params]);
+
   const range = visibleRange(view, cursor);
   const from = toDateString(range.start);
   const to = toDateString(range.end);
@@ -129,7 +124,6 @@ export function CalendarPage() {
   const multiStore = (locations?.length ?? 0) > 1;
   const updateShift = useUpdateShift();
   const deleteShift = useDeleteShift();
-  const shiftForm = useForm<ShiftEditForm>();
 
   const shifts: Shift[] = (isManager ? allShifts : myShifts) ?? [];
   const isLoading = isManager ? allLoading : myLoading;
@@ -147,9 +141,11 @@ export function CalendarPage() {
       const target = new Date(cursor.getFullYear(), cursor.getMonth() + step, 1);
       setCursor(target.getMonth() === today.getMonth() && target.getFullYear() === today.getFullYear() ? today : target);
     } else {
-      setCursor(addDays(cursor, step * (view === "week" ? 7 : 1)));
+      // The day view's strip already picks the day, so its arrows step a week like the week view
+      setCursor(addDays(cursor, step * 7));
     }
   };
+  const stepLabel = view === "month" ? "month" : "week";
 
   // Today is disabled once it's already on screen, so the button never appears to do nothing
   const sameMonth = cursor.getMonth() === today.getMonth() && cursor.getFullYear() === today.getFullYear();
@@ -176,32 +172,7 @@ export function CalendarPage() {
     if (!canEdit(shift)) return;
     setPickShifts(null);
     setEditingShift(shift);
-    shiftForm.reset({
-      startTime: shift.startTime,
-      endTime: shift.endTime,
-      userId: shift.userId || "",
-      location: shift.location || "",
-      notes: shift.notes || "",
-      status: shift.status,
-    });
   };
-
-  const onSaveShift = (data: ShiftEditForm) => {
-    if (!editingShift) return;
-    updateShift.mutate(
-      { id: editingShift.id, data: { ...data, userId: data.userId || null, status: data.status } },
-      { onSuccess: () => setEditingShift(null) },
-    );
-  };
-
-  const employeeOptions = [
-    { value: "", label: "Unassigned" },
-    ...(employees?.map((e) => ({ value: e.id, label: `${e.firstName} ${e.lastName}` })) || []),
-    // Keep the current person selectable even if they're outside the visible staff list
-    ...(editingShift?.user && !employees?.some((e) => e.id === editingShift.userId)
-      ? [{ value: editingShift.user.id, label: `${editingShift.user.firstName} ${editingShift.user.lastName}` }]
-      : []),
-  ];
 
   const locationOptions = oneStoreAtATime
     ? calendarStores.map((l) => ({ value: l.name === homeStore?.name ? "" : l.name, label: l.name }))
@@ -229,10 +200,10 @@ export function CalendarPage() {
           {/* Toolbar */}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5 border-b border-line px-4 py-3 sm:px-5">
             <div className="flex min-w-0 flex-1 items-center gap-1.5">
-              <button onClick={() => move(-1)} aria-label={`Previous ${view}`} className={navButton}>
+              <button onClick={() => move(-1)} aria-label={`Previous ${stepLabel}`} title={`Previous ${stepLabel}`} className={navButton}>
                 <ChevronLeft className="h-4 w-4" />
               </button>
-              <button onClick={() => move(1)} aria-label={`Next ${view}`} className={navButton}>
+              <button onClick={() => move(1)} aria-label={`Next ${stepLabel}`} title={`Next ${stepLabel}`} className={navButton}>
                 <ChevronRight className="h-4 w-4" />
               </button>
               <h2 className="tnum ml-2 truncate text-[17px] font-semibold tracking-[-0.01em]" aria-live="polite">
@@ -301,9 +272,7 @@ export function CalendarPage() {
           )}
 
           {isLoading ? (
-            <div className="flex justify-center py-16">
-              <Spinner />
-            </div>
+            <GridSkeleton rows={view === "month" ? 5 : 3} cols={7} />
           ) : view === "month" ? (
             <MonthView
               {...viewProps}
@@ -406,59 +375,54 @@ export function CalendarPage() {
 
       {/* Edit shift */}
       {isManager && (
-        <Modal
+        <ShiftSheet
           open={!!editingShift}
           onClose={() => setEditingShift(null)}
-          variant="panel"
           title="Edit shift"
-          description={
+          statusChoice
+          // Keep the current person choosable even if they're outside the visible staff list
+          people={[
+            ...(employees ?? []),
+            ...(editingShift?.user && !employees?.some((e) => e.id === editingShift.userId) ? [editingShift.user] : []),
+          ]}
+          stores={storeOptions(locations)}
+          selfKey={editingShift?.id}
+          initial={
             editingShift
-              ? `${editingShift.user ? `${editingShift.user.firstName} ${editingShift.user.lastName} · ` : ""}${new Date(editingShift.date).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}`
-              : undefined
+              ? {
+                  date: editingShift.date.slice(0, 10),
+                  startTime: editingShift.startTime,
+                  endTime: editingShift.endTime,
+                  userId: editingShift.userId || "",
+                  location: editingShift.location || "",
+                  notes: editingShift.notes || "",
+                  status: editingShift.status,
+                }
+              : {}
           }
-        >
-          <form onSubmit={shiftForm.handleSubmit(onSaveShift)} className="flex flex-col gap-4">
-            <Select id="userId" label="Employee" options={employeeOptions} {...shiftForm.register("userId")} />
-            <ShiftTemplatePicker
-              store={shiftForm.watch("location")}
-              selected={{ startTime: shiftForm.watch("startTime"), endTime: shiftForm.watch("endTime") }}
-              onPick={(t) => applyShiftTemplate(t, (field, value) => shiftForm.setValue(field, value))}
-            />
-            <div className="grid grid-cols-2 gap-3">
-              <Input id="startTime" label="Start" type="time" {...shiftForm.register("startTime", { required: true })} />
-              <Input id="endTime" label="End" type="time" {...shiftForm.register("endTime", { required: true })} />
-            </div>
-            <div>
-              <div className="mb-1.5 text-[13px] font-medium text-fg-2">Status</div>
-              <Segmented
-                label="Status"
-                className="flex w-full"
-                value={shiftForm.watch("status") ?? "ASSIGNED"}
-                onChange={(v) => shiftForm.setValue("status", v)}
-                options={ALL_STATUSES}
-              />
-            </div>
-            <Select id="location" label="Location" options={storeOptions(locations)} {...shiftForm.register("location")} />
-            <Input id="notes" label="Note" placeholder="Anything they should know" {...shiftForm.register("notes")} />
-            <div className="-mx-[22px] -mb-[22px] mt-1 flex items-center gap-2 border-t border-line px-[22px] pb-4 pt-4">
-              <Button
-                variant="danger-ghost"
-                className="-ml-2 px-2"
-                type="button"
-                onClick={() => {
-                  deleteShift.mutate(editingShift!.id);
-                  setEditingShift(null);
-                }}
-              >
-                <Trash2 className="h-4 w-4" /> Delete
-              </Button>
-              <div className="ml-auto flex gap-2">
-                <Button variant="secondary" type="button" onClick={() => setEditingShift(null)}>Cancel</Button>
-                <Button type="submit" loading={updateShift.isPending}>Save</Button>
-              </div>
-            </div>
-          </form>
-        </Modal>
+          submitting={updateShift.isPending}
+          onSubmit={(v) =>
+            updateShift.mutate(
+              {
+                id: editingShift!.id,
+                data: { startTime: v.startTime, endTime: v.endTime, userId: v.userId || null, location: v.location, notes: v.notes, status: v.status },
+              },
+              { onSuccess: () => setEditingShift(null) },
+            )
+          }
+          onDelete={async () => {
+            const s = editingShift!;
+            const who = s.user ? `${s.user.firstName}'s` : "This open";
+            const ok = await confirmAction({
+              title: "Delete this shift?",
+              body: `${who} ${s.startTime}–${s.endTime} shift on ${new Date(s.date).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })} will be removed from the rota.`,
+              confirmLabel: "Delete shift",
+            });
+            if (!ok) return;
+            deleteShift.mutate(s.id);
+            setEditingShift(null);
+          }}
+        />
       )}
       {isManager && <AdditionalShiftModal open={showAddShift} onClose={() => setShowAddShift(false)} />}
     </>

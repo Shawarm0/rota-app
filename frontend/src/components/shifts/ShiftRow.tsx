@@ -1,4 +1,4 @@
-import { MapPin } from "lucide-react";
+import { AlertTriangle, MapPin } from "lucide-react";
 import clsx from "clsx";
 import type { Shift } from "../../types";
 import { ShiftBadge } from "../ui/Badge";
@@ -6,7 +6,7 @@ import { formatHours, shiftHours } from "../../lib/time";
 import { isSameDay } from "../../lib/dateUtils";
 
 // One shift in a list: a date block, the times and where, and its status
-export function ShiftRow({ shift, action, className }: { shift: Shift; action?: React.ReactNode; className?: string }) {
+export function ShiftRow({ shift, action, className, warning }: { shift: Shift; action?: React.ReactNode; className?: string; warning?: string | null }) {
   const date = new Date(shift.date);
   const today = isSameDay(date, new Date());
   const store = shift.location ?? shift.rota?.location?.name ?? null;
@@ -38,6 +38,11 @@ export function ShiftRow({ shift, action, className }: { shift: Shift; action?: 
           )}
         </div>
         {shift.notes && <p className="mt-1 text-[13px] text-fg-2">{shift.notes}</p>}
+        {warning && (
+          <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-md bg-bad-soft px-2 py-0.5 text-[12.5px] font-medium text-bad">
+            <AlertTriangle className="h-3.5 w-3.5" /> {warning}
+          </p>
+        )}
       </div>
       <div className="flex flex-shrink-0 flex-col items-end gap-2">
         <ShiftBadge status={shift.status} />

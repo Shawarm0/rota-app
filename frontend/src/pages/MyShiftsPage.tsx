@@ -1,8 +1,11 @@
 import { useState } from "react";
-import { Clock } from "lucide-react";
+import { CalendarPlus, Clock } from "lucide-react";
+import { Link } from "react-router-dom";
 import { TopBar } from "../components/layout/TopBar";
 import { Card, CardHeader } from "../components/ui/Card";
-import { Spinner } from "../components/ui/Spinner";
+import { CardSkeleton } from "../components/ui/Skeleton";
+import { buttonClass } from "../components/ui/styles";
+import { useAuthStore } from "../stores/authStore";
 import { EmptyState } from "../components/ui/EmptyState";
 import { Button } from "../components/ui/Button";
 import { ShiftRow } from "../components/shifts/ShiftRow";
@@ -39,6 +42,7 @@ const byTime = (a: Shift, b: Shift) => new Date(a.date).getTime() - new Date(b.d
 
 export function MyShiftsPage() {
   const { data: shifts, isLoading } = useMyShifts();
+  const feedOn = useAuthStore((s) => !!s.user?.calendarToken);
   const [showPast, setShowPast] = useState(false);
   const todayKey = toDateString(new Date());
   const thisMonday = getMonday(new Date());
@@ -54,10 +58,15 @@ export function MyShiftsPage() {
       <TopBar
         title="My shifts"
         subtitle={isLoading ? undefined : `${upcoming.length} upcoming · ${formatHours(upcoming.reduce((h, s) => h + shiftHours(s.startTime, s.endTime), 0))}`}
+        actions={
+          <Link to="/settings#calendar" className={buttonClass("secondary")}>
+            <CalendarPlus className="h-4 w-4" /> {feedOn ? "Calendar link" : "Add to my calendar"}
+          </Link>
+        }
       />
       <div className="flex max-w-[880px] flex-col gap-4 px-4 pb-10 pt-3 md:gap-5 md:px-8 md:pt-0">
         {isLoading ? (
-          <div className="flex justify-center py-12"><Spinner /></div>
+          <CardSkeleton rows={4} />
         ) : all.length === 0 ? (
           <Card>
             <EmptyState icon={Clock} title="No shifts" description="You don't have any published shifts yet." />

@@ -1,28 +1,37 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { AlertCircle, ArrowLeftRight, Check, Inbox, Sun, X } from "lucide-react";
 import clsx from "clsx";
 import { useShiftsToCover } from "../../hooks/useDashboard";
 import { useCrossStoreRequests, useDecideCrossStoreRequest } from "../../hooks/useShifts";
-import { useApproveHoliday, useHolidayRequests, useRejectHoliday } from "../../hooks/useHolidays";
+import { useApprovedHolidays, useHolidayBookingAction, useHolidayRequests } from "../../hooks/useHolidays";
+import * as shiftApi from "../../api/shift.api";
+import { groupHolidays, bookingDates } from "../../lib/holidayGroups";
+import { formatDayRange, fromDateString } from "../../lib/dateUtils";
 import { Button } from "../ui/Button";
-import { Spinner } from "../ui/Spinner";
 import { EmptyState } from "../ui/EmptyState";
+import { ListSkeleton } from "../ui/Skeleton";
+import type { Shift } from "../../types";
 
 type Kind = "cover" | "holiday" | "store";
 
-interface Item {
+export interface AttentionItem {
   id: string;
   kind: Kind;
   date: string;
   title: string;
   meta: string;
+  // What deciding it changes, e.g. "Their 09:00–17:00 shift becomes open"
+  impact?: string;
+  impactTone?: "warn" | "muted";
+  details?: string[];
   onApprove?: () => void;
   onDecline?: () => void;
 }
 
 function shortDate(date: string) {
-  const d = new Date(date);
+  const d = fromDateString(date.slice(0, 10));
   const today = new Date();
   const tomorrow = new Date();
   tomorrow.setDate(today.getDate() + 1);
@@ -47,22 +56,38 @@ const tabs: { id: "all" | Kind; label: string }[] = [
 interface AttentionListProps {
   // Show only the first few, with a link to the full list
   limit?: number;
+  // Tick several and approve or decline them together
+  selectable?: boolean;
+  // Wide screens show the chosen item's details beside the list
+  selectedId?: string | null;
+  onSelect?: (item: AttentionItem) => void;
 }
 
 // Everything waiting on a manager in one list: shifts needing cover, holiday requests and staff asked to
-// work at another store. Approve and decline happen in place.
-export function AttentionList({ limit }: AttentionListProps) {
+// work at another store. Approve and decline happen in place, one at a time or together.
+export function AttentionList({ limit, selectable, selectedId, onSelect }: AttentionListProps) {
   const navigate = useNavigate();
   const [tab, setTab] = useState<"all" | Kind>("all");
+  const [picked, setPicked] = useState<Set<string>>(new Set());
   const { data: toCover, isLoading: coverLoading } = useShiftsToCover();
   const { data: crossStore } = useCrossStoreRequests(true);
   const { data: holidays, isLoading: holidaysLoading } = useHolidayRequests("PENDING");
   const decide = useDecideCrossStoreRequest();
-  const approveHoliday = useApproveHoliday();
-  const rejectHoliday = useRejectHoliday();
+  const bookingAction = useHolidayBookingAction();
 
-  const items = ((): Item[] => {
-    const list: Item[] = [];
+  const bookings = useMemo(() => groupHolidays((holidays ?? []).filter((h) => h.canDecide !== false)), [holidays]);
+  // The span of pending holidays, to see whose shifts they'd open up and who else is off
+  const from = bookings.length ? bookings.map((b) => b.start).sort()[0] : undefined;
+  const to = bookings.length ? bookings.map((b) => b.end).sort().slice(-1)[0] : undefined;
+  const { data: rangeShifts } = useQuery({
+    queryKey: ["allShifts", from, to, ""],
+    queryFn: () => shiftApi.getAllShifts(from!, to!),
+    enabled: !!from,
+  });
+  const { data: approvedOff } = useApprovedHolidays(from, to, !!from);
+
+  const items = useMemo((): AttentionItem[] => {
+    const list: AttentionItem[] = [];
     for (const s of toCover ?? []) {
       const store = s.location ?? s.rota.location?.name;
       list.push({
@@ -79,25 +104,42 @@ export function AttentionList({ limit }: AttentionListProps) {
         kind: "store",
         date: r.date,
         title: `${r.user.firstName} ${r.user.lastName}${r.store ? ` to ${r.store}` : ""}`,
-        meta: `${shortDate(r.date)} · ${r.startTime}–${r.endTime}${r.requestedBy ? ` · ${r.requestedBy}` : ""}${r.draft ? " · draft" : ""}`,
+        meta: `${shortDate(r.date)} · ${r.startTime}–${r.endTime}${r.requestedBy ? ` · asked by ${r.requestedBy}` : ""}${r.draft ? " · draft rota" : ""}`,
+        impact: `Approving adds ${r.startTime}–${r.endTime} at ${r.store ?? "the other store"} to their week`,
+        impactTone: "muted",
         onApprove: () => decide.mutate({ id: r.id, approve: true }),
         onDecline: () => decide.mutate({ id: r.id, approve: false }),
       });
     }
-    for (const h of holidays ?? []) {
-      if (h.canDecide === false) continue;
+    for (const b of bookings) {
+      const dates = bookingDates(b);
+      const theirs: Shift[] = (rangeShifts ?? []).filter((s) => s.userId === b.userId && dates.includes(s.date.slice(0, 10)));
+      const othersOff = new Set((approvedOff ?? []).filter((h) => h.userId !== b.userId && h.status === "APPROVED" && dates.includes(h.date.slice(0, 10))).map((h) => h.userId));
+      const first = b.user?.firstName ?? "Their";
+      const shiftLabel = (s: Shift) => `${fromDateString(s.date.slice(0, 10)).toLocaleDateString("en-GB", { weekday: "short", day: "numeric" })} ${s.startTime}–${s.endTime}`;
+      const impact = !rangeShifts
+        ? undefined
+        : theirs.length === 0
+          ? "No shifts affected"
+          : theirs.length === 1
+            ? `${first}'s ${theirs[0].startTime}–${theirs[0].endTime} becomes an open shift`
+            : `${theirs.length} of ${first}'s shifts become open`;
       list.push({
-        id: `holiday-${h.id}`,
+        id: `holiday-${b.key}`,
         kind: "holiday",
-        date: h.date,
-        title: `${h.user?.firstName ?? ""} ${h.user?.lastName ?? ""}`.trim() || "Holiday request",
-        meta: `${shortDate(h.date)}${h.reason ? ` · ${h.reason}` : ""}`,
-        onApprove: () => approveHoliday.mutate(h.id),
-        onDecline: () => rejectHoliday.mutate({ id: h.id }),
+        date: b.start,
+        title: `${b.user?.firstName ?? ""} ${b.user?.lastName ?? ""}`.trim() || "Holiday request",
+        meta: `${b.days > 1 ? `${formatDayRange(b.start, b.end)} · ${b.days} days` : shortDate(b.start)}${b.reason ? ` · ${b.reason}` : ""}`,
+        impact: impact && (othersOff.size ? `${impact} · ${othersOff.size} other${othersOff.size > 1 ? "s" : ""} off` : impact),
+        impactTone: theirs.length || othersOff.size ? "warn" : "muted",
+        details: theirs.map(shiftLabel),
+        onApprove: () => bookingAction.mutate({ ids: b.ids, action: "decide-approve" }),
+        onDecline: () => bookingAction.mutate({ ids: b.ids, action: "decide-reject" }),
       });
     }
-    return list.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-  })();
+    return list.sort((a, b) => a.date.slice(0, 10).localeCompare(b.date.slice(0, 10)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [toCover, crossStore, bookings, rangeShifts, approvedOff]);
 
   const counts = {
     all: items.length,
@@ -108,6 +150,19 @@ export function AttentionList({ limit }: AttentionListProps) {
   const filtered = tab === "all" ? items : items.filter((i) => i.kind === tab);
   const shown = limit ? filtered.slice(0, limit) : filtered;
   const loading = coverLoading || holidaysLoading;
+  const decidable = shown.filter((i) => i.onApprove);
+  const chosen = decidable.filter((i) => picked.has(i.id));
+  const toggle = (id: string) =>
+    setPicked((p) => {
+      const n = new Set(p);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  const runAll = (approve: boolean) => {
+    for (const i of chosen) (approve ? i.onApprove : i.onDecline)?.();
+    setPicked(new Set());
+  };
 
   return (
     <div>
@@ -128,8 +183,35 @@ export function AttentionList({ limit }: AttentionListProps) {
         ))}
       </div>
 
+      {selectable && decidable.length > 1 && (
+        <div className="flex min-h-[48px] flex-wrap items-center gap-3 border-b border-line-soft bg-canvas/60 px-4 py-2 sm:px-5">
+          <label className="inline-flex cursor-pointer items-center gap-2 text-[13px] font-medium text-fg-2">
+            <input
+              type="checkbox"
+              className="h-4 w-4 accent-iris"
+              checked={chosen.length === decidable.length}
+              ref={(el) => {
+                if (el) el.indeterminate = chosen.length > 0 && chosen.length < decidable.length;
+              }}
+              onChange={(e) => setPicked(e.target.checked ? new Set(decidable.map((i) => i.id)) : new Set())}
+            />
+            {chosen.length ? `${chosen.length} selected` : "Select all"}
+          </label>
+          {chosen.length > 0 && (
+            <div className="ml-auto flex gap-2">
+              <Button variant="secondary" size="sm" onClick={() => runAll(false)}>
+                Decline {chosen.length}
+              </Button>
+              <Button variant="dark" size="sm" onClick={() => runAll(true)}>
+                <Check className="h-4 w-4" strokeWidth={2.4} /> Approve {chosen.length}
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+
       {loading ? (
-        <div className="flex justify-center py-10"><Spinner /></div>
+        <ListSkeleton rows={limit ?? 4} />
       ) : shown.length === 0 ? (
         <EmptyState icon={Inbox} title="All caught up" description="Nothing is waiting for you right now." />
       ) : (
@@ -137,32 +219,62 @@ export function AttentionList({ limit }: AttentionListProps) {
           {shown.map((item) => {
             const style = kindStyle[item.kind];
             const Icon = style.icon;
+            const isSelected = selectedId === item.id;
             return (
-              <li key={item.id} className="flex flex-col gap-3 border-b border-line-soft px-4 py-3.5 last:border-b-0 sm:flex-row sm:items-center sm:px-5">
+              <li
+                key={item.id}
+                className={clsx(
+                  "flex flex-col gap-3 border-b border-line-soft px-4 py-3.5 last:border-b-0 sm:flex-row sm:items-center sm:px-5",
+                  isSelected && "bg-iris-soft/50",
+                  onSelect && "cursor-pointer hover:bg-canvas/60",
+                )}
+                onClick={onSelect ? () => onSelect(item) : undefined}
+              >
                 <div className="flex min-w-0 flex-1 items-start gap-3">
+                  {selectable && item.onApprove && decidable.length > 1 && (
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${item.title}`}
+                      className="mt-2 h-4 w-4 flex-shrink-0 accent-iris"
+                      checked={picked.has(item.id)}
+                      onClick={(e) => e.stopPropagation()}
+                      onChange={() => toggle(item.id)}
+                    />
+                  )}
                   <span className={clsx("flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-[9px]", style.tile)}>
                     <Icon className="h-4 w-4" />
                   </span>
                   <div className="min-w-0">
                     <p className="text-sm font-medium text-fg">
                       {item.title}
-                      <span className={clsx("ml-2 rounded-md px-1.5 py-px text-[11px] font-semibold align-middle sm:hidden", style.tag)}>{style.label}</span>
+                      <span className={clsx("ml-2 rounded-md px-1.5 py-px align-middle text-[11px] font-semibold sm:hidden", style.tag)}>{style.label}</span>
                     </p>
                     <p className="tnum truncate text-[13px] text-fg-3">{item.meta}</p>
+                    {item.impact && (
+                      <p className={clsx("tnum mt-0.5 text-[12.5px]", item.impactTone === "warn" ? "text-warn-ink" : "text-fg-3")}>{item.impact}</p>
+                    )}
                   </div>
                 </div>
                 {item.kind === "cover" ? (
-                  <Button variant="secondary" size="sm" className="w-full sm:w-auto" onClick={() => navigate("/manager/shifts-to-cover")}>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className="w-full sm:w-auto"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      navigate("/manager/shifts-to-cover");
+                    }}
+                  >
                     Find cover
                   </Button>
                 ) : (
-                  <div className="grid grid-cols-2 gap-2 sm:flex sm:gap-1.5">
-                    <Button variant="secondary" size="sm" onClick={item.onDecline} aria-label="Decline" className="sm:w-8 sm:px-0">
-                      <X className="h-4 w-4 hidden sm:block" />
+                  <div className="grid grid-cols-2 gap-2 sm:flex sm:gap-1.5" onClick={(e) => e.stopPropagation()}>
+                    <Button variant="secondary" size="sm" onClick={item.onDecline} aria-label={`Decline ${item.title}`} className="sm:w-8 sm:px-0">
+                      <X className="hidden h-4 w-4 sm:block" />
                       <span className="sm:hidden">Decline</span>
                     </Button>
-                    <Button variant="dark" size="sm" onClick={item.onApprove} aria-label="Approve" className="sm:w-8 sm:px-0">
-                      <Check className="h-4 w-4 hidden sm:block" strokeWidth={2.4} />
+                    <Button variant="dark" size="sm" onClick={item.onApprove} aria-label={`Approve ${item.title}`} className="sm:w-8 sm:px-0">
+                      <Check className="hidden h-4 w-4 sm:block" strokeWidth={2.4} />
                       <span className="sm:hidden">Approve</span>
                     </Button>
                   </div>

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { TopBar } from "../../components/layout/TopBar";
 import { Card } from "../../components/ui/Card";
 import { formatHours, shiftHours } from "../../lib/time";
@@ -7,7 +7,9 @@ import { Button } from "../../components/ui/Button";
 import { Input } from "../../components/ui/Input";
 import { Select } from "../../components/ui/Select";
 import { Modal } from "../../components/ui/Modal";
-import { Spinner } from "../../components/ui/Spinner";
+import { Skeleton } from "../../components/ui/Skeleton";
+import { TimeField } from "../../components/ui/TimeField";
+import { confirmAction } from "../../lib/confirm";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { useShiftTemplates, useCreateShiftTemplate, useUpdateShiftTemplate, useDeleteShiftTemplate } from "../../hooks/useShiftTemplates";
 import { useLocations } from "../../hooks/useLocations";
@@ -73,7 +75,11 @@ export function ShiftTemplatesPage() {
       />
       <div className="max-w-[1000px] px-4 pb-10 pt-3 md:px-8 md:pt-0">
         {isLoading ? (
-          <div className="flex justify-center py-12"><Spinner /></div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {[0, 1, 2].map((i) => (
+              <Skeleton key={i} className="h-[124px] rounded-card" />
+            ))}
+          </div>
         ) : !templates?.length ? (
           <Card>
             <EmptyState
@@ -106,8 +112,13 @@ export function ShiftTemplatesPage() {
                         className="h-8 w-8 px-0 hover:bg-bad-soft hover:text-bad"
                         aria-label={`Delete ${t.name}`}
                         title="Delete template"
-                        onClick={() => {
-                          if (confirm(`Delete the "${t.name}" template?`)) deleteTemplate.mutate(t.id);
+                        onClick={async () => {
+                          const ok = await confirmAction({
+                            title: `Delete “${t.name}”?`,
+                            body: "Shifts already made from it stay as they are.",
+                            confirmLabel: "Delete template",
+                          });
+                          if (ok) deleteTemplate.mutate(t.id);
                         }}
                       >
                         <Trash2 className="h-4 w-4" />
@@ -126,19 +137,37 @@ export function ShiftTemplatesPage() {
         )}
       </div>
 
-      <Modal open={editing !== null} onClose={() => setEditing(null)} title={editing === "new" ? "New template" : "Edit template"}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
+      <Modal
+        open={editing !== null}
+        onClose={() => setEditing(null)}
+        title={editing === "new" ? "New template" : "Edit template"}
+        footer={
+          <div className="ml-auto flex gap-2">
+            <Button variant="secondary" type="button" onClick={() => setEditing(null)}>Cancel</Button>
+            <Button type="submit" form="template-form" loading={createTemplate.isPending || updateTemplate.isPending}>
+              {editing === "new" ? "Create template" : "Save changes"}
+            </Button>
+          </div>
+        }
+      >
+        <form id="template-form" onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
           <Input id="templateName" label="Name" placeholder="e.g. Morning" {...form.register("name", { required: true })} />
           <div className="grid grid-cols-2 gap-3">
-            <Input id="templateStart" label="Start" type="time" {...form.register("startTime", { required: true })} />
-            <Input id="templateEnd" label="End" type="time" {...form.register("endTime", { required: true })} />
+            <Controller
+              control={form.control}
+              name="startTime"
+              rules={{ required: "Required" }}
+              render={({ field, fieldState }) => <TimeField id="templateStart" label="Start" value={field.value} onChange={field.onChange} error={fieldState.error?.message} />}
+            />
+            <Controller
+              control={form.control}
+              name="endTime"
+              rules={{ required: "Required" }}
+              render={({ field, fieldState }) => <TimeField id="templateEnd" label="End" value={field.value} onChange={field.onChange} error={fieldState.error?.message} />}
+            />
           </div>
           <Select id="templateStore" label="Store" options={storeSelectOptions} {...form.register("locationId")} />
           <Input id="templateNotes" label="Notes (optional)" {...form.register("notes")} />
-          <div className="flex justify-end gap-2.5 border-t border-gray-200 pt-4 -mx-[22px] px-[22px] -mb-[22px] pb-4">
-            <Button variant="secondary" type="button" onClick={() => setEditing(null)}>Cancel</Button>
-            <Button type="submit" loading={createTemplate.isPending || updateTemplate.isPending}>Save</Button>
-          </div>
         </form>
       </Modal>
     </>

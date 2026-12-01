@@ -8,7 +8,9 @@ import { Button } from "../../components/ui/Button";
 import { Input } from "../../components/ui/Input";
 import { Modal } from "../../components/ui/Modal";
 import { Badge } from "../../components/ui/Badge";
-import { Spinner } from "../../components/ui/Spinner";
+import { ListSkeleton } from "../../components/ui/Skeleton";
+import { PasswordField } from "../../components/ui/PasswordField";
+import { confirmAction } from "../../lib/confirm";
 import { useUsers, useCreateUser, useDeleteUser } from "../../hooks/useUsers";
 import { useBusinesses, useCreateBusiness, useDeleteBusiness, useBusinessActivity, useDeleteBusinessActivity } from "../../hooks/useBusinesses";
 import type { BusinessSummary } from "../../api/business.api";
@@ -39,7 +41,7 @@ function OwnerFields({ register }: { register: UseFormRegister<OwnerForm> }) {
         <Input id="ownerLastName" label="Last name" {...register("lastName", { required: true })} />
       </div>
       <Input id="ownerEmail" label="Email" type="email" {...register("email", { required: true })} />
-      <Input id="ownerPassword" label="Password" type="password" {...register("password", { required: true, minLength: 8 })} />
+      <PasswordField id="ownerPassword" label="Password" autoComplete="new-password" hint="At least 8 characters" {...register("password", { required: true, minLength: 8 })} />
     </>
   );
 }
@@ -68,15 +70,17 @@ function ActivityModal({ businessId, businessName, onClose }: { businessId: stri
 
   const deleteAll = () => {
     if (!businessId) return;
-    if (confirm(`Delete all ${total} activity ${total === 1 ? "entry" : "entries"} for ${businessName}? This cannot be undone.`)) {
-      deleteActivity.mutate({ businessId }, { onSuccess: () => setSelected([]) });
-    }
+    confirmAction({
+      title: `Delete all activity for ${businessName}?`,
+      body: `All ${total} ${total === 1 ? "entry" : "entries"} will be removed. This can't be undone.`,
+      confirmLabel: "Delete all",
+    }).then((ok) => ok && deleteActivity.mutate({ businessId }, { onSuccess: () => setSelected([]) }));
   };
 
   return (
     <Modal open={!!businessId} onClose={close} title={`Activity · ${businessName}`} className="max-w-[640px]">
       {isLoading ? (
-        <div className="flex justify-center py-8"><Spinner /></div>
+        <ListSkeleton rows={3} />
       ) : !items.length ? (
         <p className="text-sm text-gray-500">No activity recorded for this business.</p>
       ) : (
@@ -231,9 +235,11 @@ export function AdminPage() {
   };
 
   const onDelete = (user: User) => {
-    if (confirm(`Permanently delete ${user.firstName} ${user.lastName}? Their holidays and notifications are removed and their shifts become open. This cannot be undone.`)) {
-      deleteUser.mutate(user.id);
-    }
+    confirmAction({
+      title: `Delete ${user.firstName} ${user.lastName} for good?`,
+      body: "Their holidays and notifications are removed and their shifts become open. This can't be undone.",
+      confirmLabel: "Delete",
+    }).then((ok) => ok && deleteUser.mutate(user.id));
   };
 
   return (
@@ -251,7 +257,7 @@ export function AdminPage() {
         <Card padding={false} className="overflow-hidden">
           <CardHeader title={<span className="flex items-center gap-2"><Building2 className="h-4 w-4 text-fg-3" /> Businesses</span>} divided />
           {businessesLoading ? (
-            <div className="flex justify-center py-8"><Spinner /></div>
+            <ListSkeleton rows={3} />
           ) : !businesses?.length ? (
             <p className="px-5 py-5 text-sm text-fg-3">No businesses yet.</p>
           ) : (
@@ -335,7 +341,7 @@ export function AdminPage() {
             }
           />
           {usersLoading ? (
-            <div className="flex justify-center py-8"><Spinner /></div>
+            <ListSkeleton rows={3} />
           ) : !people.length ? (
             <p className="px-5 py-5 text-sm text-fg-3">No people found.</p>
           ) : (

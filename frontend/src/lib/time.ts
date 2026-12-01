@@ -45,3 +45,21 @@ export function greeting(date = new Date()) {
   if (h < 18) return "Good afternoon";
   return "Good evening";
 }
+
+// Reads what people type: "9" → 09:00, "930" → 09:30, "17.15" → 17:15, "5pm" → 17:00, "12am" → 00:00
+export function parseTime(raw: string): string | null {
+  const s = raw.trim().toLowerCase().replace(/\s+/g, "");
+  if (!s) return null;
+  const m = s.match(/^(\d{1,2})(?:[:.h]?(\d{2}))?(am|pm|a|p)?$/) || s.match(/^(\d)(\d{2})(am|pm|a|p)?$/);
+  if (!m) return null;
+  let h = Number(m[1]);
+  const min = m[2] ? Number(m[2]) : 0;
+  const mer = m[3];
+  if (mer) {
+    if (h < 1 || h > 12) return null;
+    if (mer.startsWith("p") && h !== 12) h += 12;
+    if (mer.startsWith("a") && h === 12) h = 0;
+  }
+  if (h > 23 || min > 59) return null;
+  return `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
+}

@@ -7,6 +7,10 @@ import { useAuthStore } from "../../stores/authStore";
 import { syncPushSubscription } from "../../lib/push";
 import { getMe } from "../../api/auth.api";
 import { useIsDesktop } from "../../hooks/useMediaQuery";
+import { usePermissions } from "../../hooks/usePermissions";
+import { PersonPanel } from "../people/PersonPanel";
+import { CommandPalette } from "../search/CommandPalette";
+import { useTheme } from "../../lib/theme";
 
 export function AppLayout() {
   const userId = useAuthStore((s) => s.user?.id);
@@ -14,6 +18,9 @@ export function AppLayout() {
   const role = useAuthStore((s) => s.user?.role);
   const { pathname } = useLocation();
   const isDesktop = useIsDesktop();
+  const { canManageStaff } = usePermissions();
+  // Screens with colours worked out in code redraw when the theme changes
+  const themeVersion = useTheme((s) => s.version);
 
   useEffect(() => {
     if (!userId) return;
@@ -39,9 +46,11 @@ export function AppLayout() {
       {/* On phones the page scrolls behind the tab bar, so leave room for it at the bottom */}
       <main className="min-w-0 flex-1 pb-[calc(env(safe-area-inset-bottom)+92px)] md:pb-0">
         {!isSystemAdmin && <PushPrompt />}
-        <Outlet />
+        <Outlet key={themeVersion} />
       </main>
       {!isDesktop && <BottomNav />}
+      {!isSystemAdmin && <CommandPalette />}
+      {canManageStaff && <PersonPanel />}
     </div>
   );
 }

@@ -19,3 +19,9 @@ export async function getMe(): Promise<User> {
   const { data } = await client.get<User>("/auth/me");
   return data;
 }
+
+// Asks their manager to set a new password; the answer is the same whether or not the account exists
+export async function forgotPassword(email: string): Promise<{ message: string }> {
+  const { data } = await client.post<{ message: string }>("/auth/forgot-password", { email });
+  return data;
+}

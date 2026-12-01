@@ -4,7 +4,7 @@ import clsx from "clsx";
 import { useAuthStore } from "../stores/authStore";
 import { TopBar } from "../components/layout/TopBar";
 import { Card, CardHeader } from "../components/ui/Card";
-import { Spinner } from "../components/ui/Spinner";
+import { ListSkeleton } from "../components/ui/Skeleton";
 import { EmptyState } from "../components/ui/EmptyState";
 import { ShiftRow } from "../components/shifts/ShiftRow";
 import { SHIFT_STATUS_LABELS } from "../lib/constants";
@@ -64,7 +64,7 @@ export function DashboardPage() {
       <div className="grid max-w-[1200px] items-start gap-4 px-4 pb-10 pt-3 md:gap-5 md:px-8 md:pt-0 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
         <div className="flex flex-col gap-4 md:gap-5">
           {isLoading ? (
-            <div className="flex justify-center rounded-sheet bg-ink py-16"><Spinner className="text-white" /></div>
+            <div className="space-y-3 rounded-sheet bg-ink p-6" aria-label="Loading"><span className="block h-4 w-32 animate-pulse rounded bg-white/10" /><span className="block h-8 w-48 animate-pulse rounded bg-white/10" /><span className="block h-4 w-40 animate-pulse rounded bg-white/10" /></div>
           ) : next ? (
             <section aria-label="Next shift" className="rounded-sheet bg-ink px-[18px] pb-[18px] pt-4 text-white shadow-float sm:px-6 sm:pb-6 sm:pt-5">
               <div className="flex items-center justify-between">
@@ -139,7 +139,7 @@ export function DashboardPage() {
               className="pb-1"
             />
             {isLoading ? (
-              <div className="flex justify-center py-8"><Spinner size="sm" /></div>
+              <ListSkeleton rows={3} avatar={false} />
             ) : later.length === 0 ? (
               <p className="px-5 pb-5 pt-1 text-[13px] text-fg-3">Nothing else scheduled yet.</p>
             ) : (

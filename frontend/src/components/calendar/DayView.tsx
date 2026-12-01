@@ -1,4 +1,5 @@
 import clsx from "clsx";
+import { PersonLink } from "../people/PersonLink";
 import { CalendarClock, ChevronRight } from "lucide-react";
 import type { HolidayRequest, Shift } from "../../types";
 import { formatDuration, shiftHours, toHours } from "../../lib/time";
@@ -117,7 +118,9 @@ export function DayView({ day, shifts, holidays, colorOf, canEdit, onEdit, onPic
                   <>
                     <PersonDot group={group} color={color} />
                     <div className="min-w-0">
-                      <p className="truncate text-[13px] font-medium text-fg">{personName(group[0])}</p>
+                      <PersonLink userId={group[0].userId} className="block truncate text-[13px] font-medium text-fg">
+                        {personName(group[0])}
+                      </PersonLink>
                       <p className="tnum truncate text-xs text-fg-3">
                         {formatDuration(hours)}
                         {group.length > 1 && ` · ${group.length} shifts`}

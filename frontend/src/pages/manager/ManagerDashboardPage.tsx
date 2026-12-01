@@ -8,7 +8,7 @@ import { TopBar } from "../../components/layout/TopBar";
 import { Card, CardHeader } from "../../components/ui/Card";
 import { Button } from "../../components/ui/Button";
 import { Avatar } from "../../components/ui/Avatar";
-import { Spinner } from "../../components/ui/Spinner";
+import { CardSkeleton, ListSkeleton, Skeleton, StatSkeleton } from "../../components/ui/Skeleton";
 import { AttentionList } from "../../components/manager/AttentionList";
 import { TodayTimeline } from "../../components/manager/TodayTimeline";
 import { WeekHoursChart } from "../../components/manager/WeekHoursChart";
@@ -32,12 +32,22 @@ function activityDot(action: string) {
   return "bg-iris";
 }
 
-function StatTile({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {
+// A number at a glance that opens the screen behind it
+function StatTile({ label, children, className, to }: { label: string; children: React.ReactNode; className?: string; to: string }) {
   return (
-    <div className={clsx("rounded-card border border-line bg-white px-4 py-4 shadow-card sm:px-[18px]", className)}>
-      <div className="text-[13px] font-medium text-fg-2">{label}</div>
+    <Link
+      to={to}
+      className={clsx(
+        "group block rounded-card border border-line bg-white px-4 py-4 shadow-card transition-[border-color,box-shadow] hover:border-line-strong hover:shadow-[0_4px_14px_-6px_rgb(15_17_21/0.18)] sm:px-[18px]",
+        className,
+      )}
+    >
+      <div className="flex items-center justify-between text-[13px] font-medium text-fg-2">
+        {label}
+        <ArrowRight className="h-3.5 w-3.5 text-fg-3 opacity-0 transition-opacity group-hover:opacity-100" aria-hidden="true" />
+      </div>
       {children}
-    </div>
+    </Link>
   );
 }
 
@@ -129,11 +139,14 @@ export function ManagerDashboardPage() {
 
       <div className="flex max-w-[1400px] flex-col gap-5 px-4 pb-10 pt-3 md:px-8 md:pt-0">
         {isLoading ? (
-          <div className="flex justify-center py-16"><Spinner /></div>
+          <>
+            <StatSkeleton />
+            <CardSkeleton rows={5} />
+          </>
         ) : (
           <>
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-3.5">
-              <StatTile label="On shift now">
+              <StatTile label="On shift now" to={`/calendar?view=day&date=${todayKey}`}>
                 <div className="mt-2 flex items-baseline gap-1.5">
                   <span className="tnum text-[28px] font-semibold leading-[34px] tracking-[-0.03em] sm:text-[30px]">{onNow.length}</span>
                   <span className="text-[13px] text-fg-3">of {todayPeople} today</span>
@@ -145,7 +158,7 @@ export function ManagerDashboardPage() {
                 </div>
               </StatTile>
 
-              <StatTile label="Needs your attention">
+              <StatTile label="Needs your attention" to="/requests">
                 <div className="mt-2 flex items-baseline gap-1.5">
                   <span className="tnum text-[28px] font-semibold leading-[34px] tracking-[-0.03em] sm:text-[30px]">{attention}</span>
                   <span className="text-[13px] text-fg-3">{attention === 1 ? "item" : "items"}</span>
@@ -158,7 +171,7 @@ export function ManagerDashboardPage() {
                 </div>
               </StatTile>
 
-              <StatTile label="Labour this week">
+              <StatTile label="Labour this week" to="/manager/reports">
                 <div className="mt-2 flex flex-wrap items-baseline gap-x-1.5">
                   <span className="tnum text-[28px] font-semibold leading-[34px] tracking-[-0.03em] sm:text-[30px]">{formatHours(labourTotal)}</span>
                   {extraHours > 0 && <span className="tnum text-[13px] font-medium text-ok">+{formatHours(extraHours)} additional</span>}
@@ -212,7 +225,7 @@ export function ManagerDashboardPage() {
                     </div>
                   }
                 />
-                {shiftsLoading ? <div className="flex justify-center py-10"><Spinner /></div> : <TodayTimeline shifts={todayShifts} now={now} />}
+                {shiftsLoading ? <ListSkeleton rows={4} /> : <TodayTimeline shifts={todayShifts} now={now} />}
               </Card>
 
               <Card padding={false} className="order-3">
@@ -221,7 +234,7 @@ export function ManagerDashboardPage() {
                   subtitle={`${formatShortDate(monday)} – ${formatShortDate(addDays(monday, 6))}`}
                   actions={<Link to="/manager/reports" className="text-[13px] font-medium text-iris hover:text-iris-hover">Hours by employee →</Link>}
                 />
-                {shiftsLoading ? <div className="flex justify-center py-10"><Spinner /></div> : <WeekHoursChart shifts={weekShifts ?? []} weekStart={monday} />}
+                {shiftsLoading ? <div className="p-5"><Skeleton className="h-40 w-full" /></div> : <WeekHoursChart shifts={weekShifts ?? []} weekStart={monday} />}
               </Card>
 
               </div>

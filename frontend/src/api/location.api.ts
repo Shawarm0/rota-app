@@ -19,3 +19,8 @@ export async function updateLocation(id: string, name: string): Promise<Location
 export async function deleteLocation(id: string) {
   await client.delete(`/locations/${id}`);
 }
+
+export async function setStaffTargets(id: string, staffTargets: number[]) {
+  const { data } = await client.put<Location>(`/locations/${id}/targets`, { staffTargets });
+  return data;
+}

@@ -18,25 +18,29 @@ A full-stack Progressive Web App for managing employee work rotas (schedules). B
 ## Features
 
 ### Manager
-- **Rota Builder**: Create and publish weekly rotas with a drag-and-drop grid interface
-- **Employee Management**: Add, edit, activate/deactivate employees and manage store locations
+- **Rota Builder**: Create and publish weekly rotas with a drag-and-drop grid, undo, copy the last rota, staffing targets per day, and warnings for holidays, overlapping shifts and long weeks before publishing
+- **Employee Management**: Add, edit, activate/deactivate employees, generate passwords, and rename or recolour stores and categories
 - **Dashboard**: View labour hours, staffing overview, and pending requests at a glance
-- **Shifts to Cover**: Review and reassign uncovered shifts
-- **Holiday Approvals**: Approve or reject employee holiday requests
-- **Reports**: View hours worked per employee with date range filtering
+- **Shifts to Cover**: See who's free for each open shift and assign them in one tap
+- **Requests**: Approve holidays and cross-store requests one at a time or together, seeing which shifts each one opens up
+- **Reports**: Hours per employee for quick or custom periods, compared with the period before, with a chart and CSV/PDF export
+- **Person panel and search**: Open anyone's week, holidays and contact details from anywhere; ⌘K/Ctrl+K jumps to any screen, person or date
 
 ### Employee
 - **Dashboard**: See upcoming shifts and quick links to key actions
 - **Calendar**: Monthly view of all assigned shifts, colour-coded by status
 - **My Shifts**: List of upcoming and past shifts with details
-- **Shift Pot**: Claim available shifts or pick up swapped shifts
-- **Holidays**: Request time off and track approval status
-- **Notifications**: Stay updated on schedule changes and request outcomes
+- **Shift Pot**: Claim available shifts or pick up swapped shifts, with a warning if one overlaps your own
+- **Holidays**: Pick a date range on a calendar, see which shifts it covers, and track approval status
+- **Notifications**: Grouped by day, with links to what they're about and per-type phone alert switches
+- **Calendar feed**: Subscribe to your shifts in Google, Apple or Outlook calendar
+- **Forgot password**: Asks your manager to set a new one
 
 ### General
 - **PWA**: Installable on mobile devices with home screen icon support
 - **Responsive Design**: Sliding sidebar on mobile, fixed sidebar on desktop
 - **Real-time Polling**: Automatic notification updates every 30 seconds
+- **Dark mode**: Light, dark or match the device, in Settings
 
 ## Tech Stack
 
