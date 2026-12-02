@@ -5,6 +5,8 @@ import { ArrowRight, Plus } from "lucide-react";
 import clsx from "clsx";
 import { AdditionalShiftModal } from "../../components/shifts/AdditionalShiftModal";
 import { TopBar } from "../../components/layout/TopBar";
+import { StorePicker } from "../../components/layout/StorePicker";
+import { useStoreView } from "../../hooks/useStoreView";
 import { Card, CardHeader } from "../../components/ui/Card";
 import { Button } from "../../components/ui/Button";
 import { Avatar } from "../../components/ui/Avatar";
@@ -12,12 +14,11 @@ import { CardSkeleton, ListSkeleton, Skeleton, StatSkeleton } from "../../compon
 import { AttentionList } from "../../components/manager/AttentionList";
 import { TodayTimeline } from "../../components/manager/TodayTimeline";
 import { WeekHoursChart } from "../../components/manager/WeekHoursChart";
-import { buttonClass, compactFieldClass } from "../../components/ui/styles";
+import { buttonClass } from "../../components/ui/styles";
 import { useDashboard, useEmployeeSummaries } from "../../hooks/useDashboard";
 import { useCrossStoreRequests } from "../../hooks/useShifts";
 import { useRotas } from "../../hooks/useRotas";
 import { usePermissions } from "../../hooks/usePermissions";
-import { useLocations } from "../../hooks/useLocations";
 import { useAuthStore } from "../../stores/authStore";
 import * as shiftApi from "../../api/shift.api";
 import { addDays, formatRange, formatShortDate, getMonday, toDateString } from "../../lib/dateUtils";
@@ -56,14 +57,14 @@ export function ManagerDashboardPage() {
   const { data: dashboard, isLoading } = useDashboard();
   const { data: crossStore } = useCrossStoreRequests(true);
   const { homeStore, canEditStoreId } = usePermissions();
-  const { data: locations } = useLocations();
   const { data: draftRotas } = useRotas("DRAFT");
   const [showAddShift, setShowAddShift] = useState(false);
 
-  // Store managers start on their own store; the owner starts on every store
-  const [storeFilter, setStoreFilter] = useState<string | null>(null);
-  const selectedStore = storeFilter ?? homeStore?.id ?? "";
-  const storeName = locations?.find((l) => l.id === selectedStore)?.name;
+  // The store chosen in the sidebar (home store to start with)
+  const { storeId, store, multi, label: storeLabel } = useStoreView();
+  // One store's managers keep seeing only their store, as before
+  const selectedStore = storeId ?? (multi ? "" : (homeStore?.id ?? ""));
+  const storeName = store?.name ?? (multi ? undefined : homeStore?.name);
 
   const now = new Date();
   const monday = getMonday(now);
@@ -107,23 +108,11 @@ export function ManagerDashboardPage() {
   return (
     <>
       <TopBar
-        eyebrow={`${dateLine} · ${storeName ?? "All stores"}`}
+        eyebrow={`${dateLine} · ${storeLabel}`}
         title={`${greeting(now)}, ${user?.firstName ?? ""}`}
         actions={
           <>
-            {locations && locations.length > 1 && (
-              <select
-                aria-label="Store"
-                value={selectedStore}
-                onChange={(e) => setStoreFilter(e.target.value)}
-                className={clsx(compactFieldClass, "h-[38px] cursor-pointer pr-8 font-medium")}
-              >
-                <option value="">All stores</option>
-                {locations.map((l) => (
-                  <option key={l.id} value={l.id}>{l.name}</option>
-                ))}
-              </select>
-            )}
+            <StorePicker />
             <Button variant="secondary" onClick={() => setShowAddShift(true)}>
               <Plus className="h-4 w-4" /> Additional shift
             </Button>

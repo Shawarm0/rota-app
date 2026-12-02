@@ -56,7 +56,7 @@ export function AppLayout() {
       {!isSystemAdmin && <CommandPalette />}
       {canManageStaff && <PersonPanel />}
       {canManageStaff && (
-        <AdditionalShiftModal open={!!addShift} onClose={closeAddShift} defaultDate={addShift?.date} defaultUserId={addShift?.userId} />
+        <AdditionalShiftModal open={!!addShift} onClose={closeAddShift} defaultDate={addShift?.date} defaultUserId={addShift?.userId} preset={addShift ?? undefined} />
       )}
     </div>
   );

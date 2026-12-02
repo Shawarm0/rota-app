@@ -8,6 +8,8 @@ import { Avatar } from "../../components/ui/Avatar";
 import { CardSkeleton } from "../../components/ui/Skeleton";
 import { toast } from "../../components/ui/Toast";
 import { ShiftSheet } from "../../components/shifts/ShiftSheet";
+import { StorePicker } from "../../components/layout/StorePicker";
+import { useStoreView } from "../../hooks/useStoreView";
 import { confirmAction } from "../../lib/confirm";
 import { useShiftsToCover } from "../../hooks/useDashboard";
 import { useUpdateShift, useDeleteShift } from "../../hooks/useRotas";
@@ -33,7 +35,10 @@ function staffFor(people: User[], locations: Location[] | undefined, store: stri
 }
 
 export function ShiftsToCoverPage() {
-  const { data: shifts, isLoading } = useShiftsToCover();
+  const { data: allShifts, isLoading } = useShiftsToCover();
+  // Only the sidebar's store (shifts with no store show everywhere)
+  const { store: sharedStore } = useStoreView();
+  const shifts = allShifts?.filter((s) => !sharedStore || !storeOf(s) || storeOf(s) === sharedStore.name);
   const { data: employees } = useUsers(STAFF_ROLES);
   const { data: locations } = useLocations();
   const updateShift = useUpdateShift();
@@ -66,6 +71,7 @@ export function ShiftsToCoverPage() {
       <TopBar
         title="Shifts to cover"
         subtitle={isLoading ? undefined : count ? `${count} open shift${count !== 1 ? "s" : ""} need someone` : "Every shift has someone"}
+        actions={<StorePicker />}
       />
       <div className="max-w-[880px] px-4 pb-10 pt-3 md:px-8 md:pt-0">
         {isLoading ? (

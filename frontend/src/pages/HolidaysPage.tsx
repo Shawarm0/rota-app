@@ -13,6 +13,10 @@ import { ListSkeleton } from "../components/ui/Skeleton";
 import { DateField, DateRangeCalendar } from "../components/ui/DatePicker";
 import { fieldClass } from "../components/ui/styles";
 import { RoleGate } from "../components/auth/RoleGate";
+import { StorePicker } from "../components/layout/StorePicker";
+import { useStoreView } from "../hooks/useStoreView";
+import { useUsers } from "../hooks/useUsers";
+import { STAFF_ROLES } from "../types";
 import { confirmAction } from "../lib/confirm";
 import { useHolidayRequests, useRequestHoliday, useUpdateHoliday, useHolidayBookingAction } from "../hooks/useHolidays";
 import { usePermissions } from "../hooks/usePermissions";
@@ -57,7 +61,14 @@ export function HolidaysPage() {
   }, [params, setParams]);
 
   const today = toDateString(new Date());
-  const bookings = useMemo(() => groupHolidays(requests ?? []), [requests]);
+  // Managers see the sidebar's store: people based there, plus their own requests
+  const { storeId: sharedStore } = useStoreView();
+  const { data: staff } = useUsers(STAFF_ROLES, isManager || isAssistantManager);
+  const bookings = useMemo(() => {
+    const homeOf = new Map((staff ?? []).map((u) => [u.id, u.locationId]));
+    const inStore = (requests ?? []).filter((r) => !sharedStore || r.userId === myId || !homeOf.has(r.userId) || homeOf.get(r.userId) === sharedStore);
+    return groupHolidays(inStore);
+  }, [requests, sharedStore, staff, myId]);
   const lists = useMemo(() => {
     const byStart = (a: HolidayBooking, b: HolidayBooking) => a.start.localeCompare(b.start);
     return {
@@ -102,11 +113,14 @@ export function HolidaysPage() {
         title="Holidays"
         subtitle={isLoading ? undefined : lists.pending.length ? `${lists.pending.length} waiting for a decision` : `${lists.upcoming.length} coming up`}
         actions={
-          <RoleGate allowedRoles={["EMPLOYEE", "MANAGER"]}>
-            <Button onClick={() => setShowForm(true)}>
-              <Plus className="h-4 w-4" /> Request holiday
-            </Button>
-          </RoleGate>
+          <>
+            <StorePicker />
+            <RoleGate allowedRoles={["EMPLOYEE", "MANAGER"]}>
+              <Button onClick={() => setShowForm(true)}>
+                <Plus className="h-4 w-4" /> Request holiday
+              </Button>
+            </RoleGate>
+          </>
         }
       />
       <div className="grid max-w-[1280px] gap-4 px-4 pb-10 pt-3 md:px-8 md:pt-0 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start lg:gap-5">

@@ -32,6 +32,8 @@ import { AlertTriangle, CalendarPlus, ChevronDown, ChevronLeft, ChevronRight, Ch
 import type { Shift, ShiftStatus, User } from "../../types";
 import clsx from "clsx";
 import { PersonLink } from "../../components/people/PersonLink";
+import { useStoreView } from "../../hooks/useStoreView";
+import { StorePicker } from "../../components/layout/StorePicker";
 import { STAFF_ROLES } from "../../types";
 
 // More than this in a week gets flagged before publishing
@@ -170,34 +172,45 @@ export function RotaBuilderPage() {
   const undoToast = (message: string) => toast(message, "info", { action: { label: "Undo", onClick: () => undoRef.current() } });
 
   // Store managers only build rotas for the stores they run
-  const draftRotas = rotas?.filter((r) => r.status === "DRAFT" && canEditStoreId(r.locationId)) || [];
+  // Drafts at the store chosen in the sidebar (all of theirs when it's All stores)
+  const { storeId: sharedStore } = useStoreView();
+  const draftRotas = rotas?.filter((r) => r.status === "DRAFT" && canEditStoreId(r.locationId) && (!sharedStore || r.locationId === sharedStore)) || [];
 
   const autoPicked = useRef(false);
   // Links from search: ?rota=<id> opens that rota, ?new=1 starts a new one
   const [params, setParams] = useSearchParams();
+  const { setStore } = useStoreView();
   useEffect(() => {
     const id = params.get("rota");
     if (id) {
+      if (!rotas) return;
+      // A rota at another store switches the sidebar's store to it
+      const target = rotas.find((r) => r.id === id);
+      if (target && sharedStore && target.locationId !== sharedStore) setStore(target.locationId);
       autoPicked.current = true;
       setSelectedRotaId(id);
     }
     if (params.get("new") && locations) openNewRota();
     if (id || (params.get("new") && locations)) setParams({}, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [params, locations]);
+  }, [params, locations, rotas]);
 
   // Open on the draft they're most likely working on: the current or next one, at their home store if they have one
   useEffect(() => {
-    if (autoPicked.current || selectedRotaId || !rotas) return;
+    // A link to a rota is handled above
+    if (!rotas || params.get("rota")) return;
+    // Switching store in the sidebar moves to that store's draft
+    const keep = selectedRotaId && draftRotas.some((r) => r.id === selectedRotaId);
+    if (keep || (autoPicked.current && !sharedStore && selectedRotaId)) return;
     autoPicked.current = true;
     const today = toDateString(new Date());
     const current = draftRotas
       .filter((r) => r.endDate.slice(0, 10) >= today)
       .sort((a, b) => a.startDate.localeCompare(b.startDate));
-    const pick = current.find((r) => homeStore && r.locationId === homeStore.id) ?? (homeStore ? undefined : current[0]);
-    if (pick) setSelectedRotaId(pick.id);
+    const pick = sharedStore ? current[0] : (current.find((r) => homeStore && r.locationId === homeStore.id) ?? (homeStore ? undefined : current[0]));
+    setSelectedRotaId(pick?.id ?? null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rotas]);
+  }, [rotas, sharedStore]);
 
   // The store's staff, people who also work there, and anyone already on this rota (so no shift is hidden)
   const employees = useMemo(() => {
@@ -528,7 +541,10 @@ export function RotaBuilderPage() {
   // so a manager never sends a rota without a store, which the server refuses
   const openNewRota = () => {
     const firstStore =
-      locationOptions.find((o) => o.value && o.value === homeStore?.id)?.value ?? locationOptions.find((o) => o.value)?.value ?? locationOptions[0]?.value ?? "";
+      locationOptions.find((o) => o.value && o.value === (sharedStore ?? homeStore?.id))?.value ??
+      locationOptions.find((o) => o.value)?.value ??
+      locationOptions[0]?.value ??
+      "";
     const today = new Date();
     const nextMonday = addDays(getMonday(today), 7);
     setNewRota({ name: "", startDate: toDateString(nextMonday), locationId: firstStore });
@@ -597,6 +613,7 @@ export function RotaBuilderPage() {
         {/* Toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <StorePicker />
             <div className="relative min-w-0 flex-1 sm:flex-none">
               <select
                 aria-label="Rota"
