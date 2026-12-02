@@ -87,7 +87,7 @@ const anyone = () => true;
 export const COMMANDS: CommandDef[] = [
   { id: "add", verbs: ["add", "+"], key: "as", label: "Add a shift", syntax: "add ‹person› ‹day› ‹time› [at ‹store›] [\"note\"]", examples: ["add tom fri 9-5", "add megan sat early", "add @ben 14 dec 12-8 at ormskirk"], group: "Shifts", can: staff, parts: ["‹person›", "‹day›", "‹time›"] },
   { id: "open", verbs: ["open", "post"], key: "os", label: "Post an open shift", syntax: "open ‹day› ‹time› [at ‹store›] [\"note\"]", examples: ["open sat 12-8", "open fri late at euxton"], group: "Shifts", can: staff, parts: ["‹day›", "‹time›"] },
-  { id: "move", verbs: ["move", "change"], key: "ms", label: "Change someone's shift", syntax: "move ‹person› ‹day› ‹new time› | to ‹new day›", examples: ["move tom fri 10-6", "move megan sat to sun"], group: "Shifts", can: staff, parts: ["‹person›", "‹day›", "‹new time›"] },
+  { id: "move", verbs: ["move", "change"], key: "ms", label: "Change a shift's time or day", syntax: "move ‹person or open› ‹day› [‹time›] to ‹new time or day›", examples: ["move tom fri to 10-6", "move megan sat to sun", "move open tomorrow 11-14 to 12-3", "edit open sat 12-8 to fri"], group: "Shifts", can: staff, parts: ["‹person or open›", "‹day›", "to ‹new time or day›"] },
   { id: "remove", verbs: ["remove", "delete", "rm"], key: "rs", label: "Remove a shift", syntax: "remove ‹person or open› ‹day› [‹time›]", examples: ["remove tom fri", "remove open sat 12-8"], group: "Shifts", can: staff, parts: ["‹person›", "‹day›"] },
   { id: "assign", verbs: ["assign", "give"], key: "gs", label: "Give an open shift to someone", syntax: "assign ‹day› [‹time›] to ‹person›", examples: ["assign sat to tom", "give fri 12-8 to megan"], group: "Shifts", can: staff, parts: ["‹day›", "to ‹person›"] },
   { id: "approve", verbs: ["approve", "accept"], key: "ap", label: "Approve requests", syntax: "approve ‹person› | all", examples: ["approve tom", "approve all"], group: "Requests", can: staff, parts: ["‹person› or all"] },
@@ -138,6 +138,11 @@ export function matchCommand(query: string, access: Access): CommandMatch | null
       }
     }
   }
+  // "edit" with a day or "open" is about a shift: "edit open sat 12-8 to 1-9"
+  if (best?.def.id === "edit" && /\b(open|today|tomorrow|tmrw|yesterday|mon|tue|wed|thu|fri|sat|sun)[a-z]*\b|\d{1,2}\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|\d{1,2}\/\d{1,2}/i.test(best.rest)) {
+    const move = COMMANDS.find((d) => d.id === "move")!;
+    if (move.can(access)) return { ...best, def: move };
+  }
   if (best && guard(best)) return best;
   const first = lower.split(/\s+/)[0];
   const byKey = COMMANDS.find((d) => d.key === first && d.can(access));
@@ -182,6 +187,8 @@ export interface Args {
   span?: DateSpan | null;
   period?: (DateSpan & { label: string }) | null;
   time?: TimeRange | null;
+  // A move's new times (typed after "to")
+  newTime?: TimeRange | null;
   store?: StoreLike | null;
   allStores?: boolean;
   note?: string | null;
@@ -231,13 +238,17 @@ export function readArgs(id: CommandId, rest: string, data: ReadData): Args {
       break;
     }
     case "move": {
+      // Before "to": whose shift, the day and (to pick one) its time. After: the new time and/or day.
       const after = splitAtTo(t);
-      if (after) a.toDate = takeDate(after, now);
+      if (after) {
+        a.newTime = takeTimeRange(after, data.templates);
+        a.toDate = takeDate(after, now);
+      }
       a.time = takeTimeRange(t, data.templates);
-      if (!a.time && after) a.time = takeTimeRange(after, data.templates);
       a.date = takeDate(t, now);
+      a.openShift = !!takeWord(t, ["open", "unassigned"] as const);
       meWord();
-      if (!a.me) a.person = takePerson(t, data.people);
+      if (!a.openShift && !a.me) a.person = takePerson(t, data.people);
       if (after) a.leftover.push(...unused(after));
       break;
     }

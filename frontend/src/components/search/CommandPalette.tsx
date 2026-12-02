@@ -571,8 +571,9 @@ export function CommandPalette() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query, plainQuery, scope, match, plan, ds, rest, people, rotas, stores, templates, sharedStore, tabLocked, lockedElsewhere, allowsId, notHereNote, dayShifts, dayHolidays, recent, isManager, isAssistantManager, canManageStaff, role, theme, access, sample]);
 
-  // A command that still needs something starts on its first choice, so ↵ picks it
-  const firstChoice = results.findIndex((r) => r.kind === "choice");
+  // A command that still needs something starts on its first choice, so ↵ picks it; not on
+  // alternatives ("Or another shift that day") while it waits for the rest to be typed
+  const firstChoice = results.findIndex((r) => r.kind === "choice" && !r.group?.startsWith("Or "));
   const active = Math.min(picked ?? (plan && !plan.ready && firstChoice > 0 ? firstChoice : 0), Math.max(0, results.length - 1));
   useEffect(() => {
     list.current?.querySelector(`[data-i="${active}"]`)?.scrollIntoView({ block: "nearest" });
