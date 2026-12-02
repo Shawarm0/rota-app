@@ -124,7 +124,7 @@ export function tokenize(text: string): Tokens {
     }
   }
   rest = rest
-    .replace(/(?<![\d/.:])(\d{1,2}(?::?\d{2})?(?:am|pm|a|p)?)\s*(?:-|to|till|until)\s*(?=\d)/gi, "$1-")
+    .replace(/(?<![\d/.:-])(\d{1,2}(?::?\d{2})?(?:am|pm|a|p)?)\s*(?:-|to|till|until)\s*(?=\d)/gi, "$1-")
     .replace(/\s+/g, " ")
     .trim();
   const words = rest ? rest.split(" ") : [];

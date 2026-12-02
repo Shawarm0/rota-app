@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { AlertCircle, MapPin, Megaphone, UserPlus } from "lucide-react";
+import { AlertCircle, MapPin, Megaphone, Pencil } from "lucide-react";
 import { TopBar } from "../../components/layout/TopBar";
 import { Button } from "../../components/ui/Button";
 import { EmptyState } from "../../components/ui/EmptyState";
@@ -101,7 +101,8 @@ export function ShiftsToCoverPage() {
       <ShiftSheet
         open={!!editingShift}
         onClose={() => setEditingShift(null)}
-        title="Fill this shift"
+        title="Fill or edit this shift"
+        pickDate
         statusChoice
         people={editingPeople}
         stores={storeOptions(locations)}
@@ -124,7 +125,7 @@ export function ShiftsToCoverPage() {
           updateShift.mutate(
             {
               id: editingShift!.id,
-              data: { startTime: v.startTime, endTime: v.endTime, userId: v.userId || null, location: v.location, notes: v.notes || undefined, status: v.status },
+              data: { date: v.date || undefined, startTime: v.startTime, endTime: v.endTime, userId: v.userId || null, location: v.location, notes: v.notes || undefined, status: v.status },
             },
             { onSuccess: () => setEditingShift(null) },
           )
@@ -192,7 +193,7 @@ function CoverRow({ shift, people, editable, onAssign, onOpen, onRequestCover, r
         {editable && (
           <div className="grid grid-cols-2 gap-2 sm:flex">
             <Button variant="secondary" size="sm" onClick={onOpen}>
-              <UserPlus className="h-4 w-4" /> Choose…
+              <Pencil className="h-4 w-4" /> Fill or edit
             </Button>
             <Button size="sm" variant="dark" onClick={onRequestCover} disabled={requesting}>
               <Megaphone className="h-4 w-4" /> Ask the team

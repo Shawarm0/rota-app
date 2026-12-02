@@ -195,7 +195,9 @@ export function useCommandPlan(
   const leftoverNote: Note[] = args.leftover.length ? [{ tone: "warn", text: `Not sure what “${args.leftover.join(" ")}” means, so it's left out` }] : [];
   const nextMissing = (fields: PlanField[], parts: string[]) => {
     const i = fields.findIndex((f) => f.state === "missing");
-    return i >= 0 ? (parts[i] ?? `‹${fields[i].label.toLowerCase()}›`) : undefined;
+    if (i < 0) return undefined;
+    // The field's own placeholder ("‹time›", "to ‹new time or day›"), else the command's
+    return fields[i].hint?.match(/(to )?‹[^›]+›/)?.[0] ?? parts[i] ?? `‹${fields[i].label.toLowerCase()}›`;
   };
   // The store a new shift goes to: typed, this tab's, the person's home store, or the first they can change
   const storeFor = (p?: PersonLike | null): { store: StoreLike | null; field: PlanField } => {
@@ -260,40 +262,74 @@ export function useCommandPlan(
       };
     }
     case "move": {
-      const pf = personField();
+      const isOpen = !!args.openShift;
+      // A time before "to" picks the shift, and the one after is the new time. Someone's only shift
+      // that day needs no picking, so "move tom fri 10-6" means the new time.
+      const hasTo = !!args.newTime || !!args.toDate;
+      const pickTime = hasTo || isOpen ? args.time : null;
+      const newTime = hasTo || isOpen ? args.newTime : args.time;
+      const newDate = args.toDate ?? null;
+      const pf: PlanField = isOpen ? { label: "Shift", value: "Open shift", state: "ok" } : personField();
       const fields: PlanField[] = [pf, dayField()];
       const notes = [...leftoverNote];
-      const shifts = who && date ? theirShifts(who.id) : [];
-      const target = shifts.length === 1 ? shifts[0] : null;
-      if (who && date && dayShifts) {
-        if (!shifts.length) notes.push({ tone: "warn", text: `${who.firstName} isn't on ${day(args.date!)}` });
-        else if (shifts.length > 1) notes.push({ tone: "info", text: `${who.firstName} has ${shifts.length} shifts that day; change them in the calendar` });
-      }
-      if (target) fields.push({ label: "Now", value: span(target.startTime, target.endTime), state: "ok" });
+      const all = date
+        ? (isOpen
+            ? (dayShifts ?? []).filter((s) => !s.userId && s.status === "AVAILABLE" && s.date.slice(0, 10) === date)
+            : who
+              ? theirShifts(who.id)
+              : []
+          ).filter((s) => canEditStore(storeOfShift(s)))
+        : [];
+      const { target, ranked, matched } = pickByTime(all, pickTime);
+      if ((who || isOpen) && date && dayShifts && !all.length) notes.push({ tone: "warn", text: `No ${isOpen ? "open shift" : `shift for ${who?.firstName}`} on ${day(args.date!)} that you can change here` });
+      if (pickTime && all.length && !matched) notes.push({ tone: "warn", text: `Nothing at ${pickTime.start}–${pickTime.end}; pick one below` });
+      if (target) fields.push({ label: "Now", value: `${span(target.startTime, target.endTime)}${storeOfShift(target) ? ` at ${storeOfShift(target)}` : ""}`, state: "ok" });
+      else if (all.length > 1) fields.push({ label: "Shift", value: null, state: "missing", hint: "‹time›, or pick below" });
+      const unchanged = !!target && (!newTime || (newTime.start === target.startTime && newTime.end === target.endTime)) && (!newDate || isoDate(newDate) === target.date.slice(0, 10));
       fields.push(
-        args.time || args.toDate
-          ? { label: "Becomes", value: [args.toDate ? day(args.toDate) : null, args.time ? span(args.time.start, args.time.end) : null].filter(Boolean).join(", "), state: "ok" }
-          : { label: "Becomes", value: null, state: "missing", hint: "a new time like 10-6, or “to ‹day›”" },
+        newTime || newDate
+          ? { label: "Becomes", value: [newDate ? day(newDate) : null, newTime ? span(newTime.start, newTime.end) : null].filter(Boolean).join(", "), state: unchanged ? "bad" : "ok", hint: unchanged ? "That's what it is now" : undefined }
+          : { label: "Becomes", value: null, state: "missing", hint: "to ‹new time or day›" },
       );
-      const editable = target ? canEditStore(storeOfShift(target)) : true;
-      if (target && !editable) notes.push({ tone: "warn", text: "You can't change this store's shifts here" });
-      const ready = !!target && editable && !!(args.time || args.toDate);
+      // A new day outside its rota wouldn't show in the rota builder
+      const rota = target ? data.rotas.find((r) => r.id === target.rotaId) : null;
+      if (target && newDate && rota && (isoDate(newDate) < rota.startDate.slice(0, 10) || isoDate(newDate) > rota.endDate.slice(0, 10)))
+        notes.push({ tone: "warn", text: `${day(newDate)} is outside its rota (${day(fromDateString(rota.startDate.slice(0, 10)))} – ${day(fromDateString(rota.endDate.slice(0, 10)))})` });
+      if (target && who && newTime && !newDate) {
+        const clash = theirShifts(who.id).find((s) => s.id !== target.id && overlaps(s, newTime));
+        if (clash) notes.push({ tone: "warn", text: `${who.firstName} is also on ${clash.startTime}–${clash.endTime}` });
+      }
+      const whoText = isOpen ? "open" : who ? fullName(who).toLowerCase() : "";
+      const toText = match.rest.match(/\bto\b.*$/i)?.[0] ?? (args.time && !hasTo ? `to ${args.time.start}-${args.time.end}` : "to ");
       return {
-        title: who ? `Change ${who.firstName}'s shift` : "Change a shift",
+        title: isOpen ? "Change an open shift" : who ? `Change ${who.firstName}'s shift` : "Change a shift",
         fields,
         notes,
-        ready,
+        ready: !!target && !!(newTime || newDate) && !unchanged,
         runLabel: "Change shift",
         run: done(() => {
           const before = { date: target!.date.slice(0, 10), startTime: target!.startTime, endTime: target!.endTime };
           updateShift.mutate(
-            { id: target!.id, data: { ...(args.time ? { startTime: args.time.start, endTime: args.time.end } : {}), ...(args.toDate ? { date: isoDate(args.toDate) } : {}) } },
-            { onSuccess: () => toast(`${who!.firstName}'s shift changed`, "success", { action: { label: "Undo", onClick: () => updateShift.mutate({ id: target!.id, data: before }) } }) },
+            { id: target!.id, data: { ...(newTime ? { startTime: newTime.start, endTime: newTime.end } : {}), ...(newDate ? { date: isoDate(newDate) } : {}) } },
+            {
+              onSuccess: () =>
+                toast(`${isOpen ? "Open shift" : `${who!.firstName}'s shift`} changed`, "success", { action: { label: "Undo", onClick: () => updateShift.mutate({ id: target!.id, data: before }) } }),
+            },
           );
         }),
-        alt: date ? { label: "Open the day", run: go(`/calendar?view=day&date=${date}`) } : undefined,
-        choices: personChoices(),
-        next: nextMissing(fields, def.parts),
+        alt: isOpen ? { label: "Open shifts to cover", run: go("/manager/shifts-to-cover") } : date ? { label: "Open the day", run: go(`/calendar?view=day&date=${date}`) } : undefined,
+        choices:
+          personChoices() ??
+          ranked
+            .filter((s) => s !== target)
+            .map((s) => ({
+              id: `mv-${s.id}`,
+              label: `${s.startTime}–${s.endTime}`,
+              sub: storeOfShift(s) ?? undefined,
+              group: target ? "Or another shift that day" : "Which shift",
+              fill: `${match.verb} ${whoText} ${dayText(args.date!)} ${s.startTime}-${s.endTime} ${toText}`.replace(/\s+/g, " ").replace(/to $/, "to "),
+            })),
+        next: nextMissing(fields, ["‹person or open›", "‹day›", "to ‹new time or day›"]),
       };
     }
     case "remove": {
