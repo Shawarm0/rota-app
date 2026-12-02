@@ -1,22 +1,26 @@
 import prisma from "../lib/db.js";
 import { summariseShifts, weekBounds } from "../lib/shiftHours.js";
 import { shiftsAtStores, STAFF_ROLES, type Store } from "../lib/storeScope.js";
+import { notFinished, ukNow } from "../lib/ukTime.js";
 
 // stores: the stores this person can see, or null for every store
 export async function getDashboardData(businessId: string, stores: Store[] | null) {
   const staffAt = stores ? { locationId: { in: stores.map((s) => s.id) } } : {};
-  const [pendingHolidays, shiftsNeedingCover, totalEmployees, recentActivity] =
+  const now = ukNow();
+  const [pendingHolidays, openShifts, totalEmployees, recentActivity] =
     await Promise.all([
       prisma.holidayRequest.count({
         where: { user: { businessId, ...staffAt }, status: "PENDING" },
       }),
-      prisma.shift.count({
+      // From the start of today (UK), then drop today's that have already finished
+      prisma.shift.findMany({
         where: {
           rota: { businessId, status: "PUBLISHED" },
           status: "AVAILABLE",
-          date: { gte: new Date() },
+          date: { gte: now.start },
           ...(stores ? { AND: [shiftsAtStores(stores)] } : {}),
         },
+        select: { date: true, startTime: true, endTime: true },
       }),
       prisma.user.count({
         where: { businessId, role: { in: STAFF_ROLES }, active: true, ...staffAt },
@@ -32,25 +36,29 @@ export async function getDashboardData(businessId: string, stores: Store[] | nul
 
   return {
     pendingHolidays,
-    shiftsNeedingCover,
+    shiftsNeedingCover: openShifts.filter((s) => notFinished(s, now)).length,
     totalEmployees,
     recentActivity,
   };
 }
 
+// Open shifts on published rotas from today on. Today's count until they finish: comparing with the
+// current time instead would drop today's shifts, which are stored at midnight.
 export async function getShiftsToCover(businessId: string, stores?: Store[] | null) {
-  return prisma.shift.findMany({
+  const now = ukNow();
+  const shifts = await prisma.shift.findMany({
     where: {
       rota: { businessId, status: "PUBLISHED" },
       status: "AVAILABLE",
       ...(stores ? { AND: [shiftsAtStores(stores)] } : {}),
-      date: { gte: new Date() },
+      date: { gte: now.start },
     },
     include: {
       rota: { select: { id: true, name: true, location: { select: { name: true } } } },
     },
     orderBy: [{ date: "asc" }, { startTime: "asc" }],
   });
+  return shifts.filter((s) => notFinished(s, now));
 }
 
 export async function getStaffingOverview(businessId: string, weekStart: string, stores: Store[] | null) {
