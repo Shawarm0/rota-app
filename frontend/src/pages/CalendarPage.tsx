@@ -78,7 +78,7 @@ export function CalendarPage() {
   const userId = useAuthStore((s) => s.user?.id);
   // Assistant managers who also work at another store switch between stores, never both at once
   const oneStoreAtATime = !!calendarStores && calendarStores.length > 1;
-  const { store: sharedStore, multi: sharedPicker, setStoreByName } = useStoreView();
+  const { store: sharedStore, multi: sharedPicker } = useStoreView();
   // By store name; "" is every store (or, for those assistant managers, their home store)
   const locationFilter = sharedPicker
     ? oneStoreAtATime
@@ -103,12 +103,7 @@ export function CalendarPage() {
   useEffect(() => {
     const d = params.get("date");
     const v = params.get("view");
-    const store = params.get("store");
-    if (!d && !v && store === null) return;
-    if (store !== null) {
-      setStoreByName(store || null);
-      setLocationFilter(store);
-    }
+    if (!d && !v) return;
     if (d && /^\d{4}-\d{2}-\d{2}$/.test(d)) setCursor(fromDateString(d));
     if (v === "day" || v === "week" || v === "month") setView(v);
     setParams({}, { replace: true });

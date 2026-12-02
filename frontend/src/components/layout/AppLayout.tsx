@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Navigate, Outlet, useLocation } from "react-router-dom";
+import { Navigate, Outlet, useLocation, useSearchParams } from "react-router-dom";
 import { Sidebar } from "./Sidebar";
 import { BottomNav } from "./BottomNav";
 import { PushPrompt } from "./PushPrompt";
@@ -13,6 +13,8 @@ import { CommandPalette } from "../search/CommandPalette";
 import { useTheme } from "../../lib/theme";
 import { useOverlays } from "../../lib/overlays";
 import { AdditionalShiftModal } from "../shifts/AdditionalShiftModal";
+import { useStoreView } from "../../hooks/useStoreView";
+import { useNewVersion } from "../../hooks/useNewVersion";
 
 export function AppLayout() {
   const userId = useAuthStore((s) => s.user?.id);
@@ -25,6 +27,32 @@ export function AppLayout() {
   const themeVersion = useTheme((s) => s.version);
   const addShift = useOverlays((s) => s.addShift);
   const closeAddShift = useOverlays((s) => s.closeAddShift);
+  useNewVersion();
+
+  // ?store=<id, name or "all"> (e.g. a store opened in a new tab) sets this tab's store
+  const { stores, setStore, store, pin } = useStoreView();
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    const wanted = params.get("store");
+    if (!stores.length) return;
+    if (wanted === null) {
+      pin();
+      return;
+    }
+    if (wanted === "all") setStore(null);
+    else {
+      const match = stores.find((s) => s.id === wanted || s.name === wanted);
+      if (match) setStore(match.id);
+    }
+    const next = new URLSearchParams(params);
+    next.delete("store");
+    setParams(next, { replace: true });
+  }, [params, stores, setStore, setParams, pin]);
+
+  // Tabs say which store they show, so side-by-side tabs are easy to tell apart
+  useEffect(() => {
+    document.title = store ? `${store.name} · Rota` : "Rota";
+  }, [store]);
 
   useEffect(() => {
     if (!userId) return;
