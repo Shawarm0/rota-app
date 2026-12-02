@@ -24,6 +24,7 @@ import {
   AlertCircle,
   LayoutTemplate,
   Layers,
+  ExternalLink,
 } from "lucide-react";
 import clsx from "clsx";
 import { useOverlays } from "../../lib/overlays";
@@ -102,7 +103,7 @@ export function CommandPalette() {
   const { data: rotas } = useRotas();
   const { data: stores } = useLocations();
   const { data: templates } = useShiftTemplates();
-  const { setStore, storeId: sharedStore } = useStoreView();
+  const { setGlobalStore, setLocalStore, globalId: sharedStore, locked: tabLocked, lockedElsewhere, popOut } = useStoreView();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const [recent, setRecent] = useState<Recall[]>(readRecent);
@@ -321,9 +322,9 @@ export function CommandPalette() {
         const draft = r.status === "DRAFT" && canEditStoreId(r.locationId);
         const label = r.name ? `${r.name} · ${formatRange(r.startDate, r.endDate)}` : formatRange(r.startDate, r.endDate);
         const to = draft ? `/manager/rota-builder?rota=${r.id}` : `/calendar?view=week&date=${r.startDate.slice(0, 10)}`;
-        // A rota at another store switches the sidebar's store to it
+        // A rota at another store shows that store on the screen it opens (not the sidebar's)
         const open = () => {
-          if (sharedStore && r.locationId && r.locationId !== sharedStore) setStore(r.locationId);
+          if (r.locationId) setLocalStore(draft ? "rota" : "calendar", r.locationId);
           go(to)();
         };
         out.push({
@@ -340,27 +341,35 @@ export function CommandPalette() {
 
     // Stores: their calendar, team and hours
     if (canManageStaff && q && !ds && (stores?.length ?? 0) > 1) {
-      const switchTo = (id: string | null, to?: string) => () => {
-        setStore(id);
-        if (to) go(to)();
-        else setOpen(false);
+      // The sidebar's store (not in a locked tab, and not a store another tab is locked to)
+      const switchGlobal = (id: string | null) => () => {
+        setGlobalStore(id);
+        setOpen(false);
       };
-      if (matchesWords("all stores everywhere", q)) {
-        out.push({ id: "store-all", kind: "store", label: "Show all stores", sub: "On every screen", icon: icon(Layers), run: switchTo(null) });
+      // One screen showing a store, leaving the sidebar's alone
+      const showOn = (screenKey: string, id: string, to: string) => () => {
+        setLocalStore(screenKey, id);
+        go(to)();
+      };
+      if (!tabLocked && matchesWords("all stores everywhere", q)) {
+        out.push({ id: "store-all", kind: "store", label: "Show all stores", sub: "On every screen in this tab", icon: icon(Layers), run: switchGlobal(null) });
       }
       for (const st of (stores ?? []).filter((s) => matchesWords(s.name, q)).slice(0, 2)) {
-        out.push({
-          id: `store-switch-${st.id}`,
-          kind: "store",
-          label: `Switch to ${st.name}`,
-          sub: sharedStore === st.id ? "Showing now" : "Every screen shows this store",
-          icon: icon(MapPin, "text-iris"),
-          run: switchTo(st.id),
-        });
-        out.push({ id: `store-cal-${st.id}`, kind: "store", label: `${st.name} calendar`, icon: icon(CalendarDays), run: switchTo(st.id, "/calendar") });
-        out.push({ id: `store-team-${st.id}`, kind: "store", label: `${st.name} team`, icon: icon(Users), run: switchTo(st.id, "/manager/employees") });
+        if (!tabLocked && !lockedElsewhere.has(st.id)) {
+          out.push({
+            id: `store-switch-${st.id}`,
+            kind: "store",
+            label: `Switch to ${st.name}`,
+            sub: sharedStore === st.id ? "Showing now" : "Every screen in this tab",
+            icon: icon(MapPin, "text-iris"),
+            run: switchGlobal(st.id),
+          });
+          out.push({ id: `store-tab-${st.id}`, kind: "store", label: `Open ${st.name} in a new tab`, sub: "Locked to it, beside this one", icon: icon(ExternalLink), run: () => { setOpen(false); popOut(st.id); } });
+        }
+        out.push({ id: `store-cal-${st.id}`, kind: "store", label: `${st.name} calendar`, icon: icon(CalendarDays), run: showOn("calendar", st.id, "/calendar") });
+        out.push({ id: `store-team-${st.id}`, kind: "store", label: `${st.name} team`, icon: icon(Users), run: showOn("employees", st.id, "/manager/employees") });
         if (isManager || isAssistantManager) {
-          out.push({ id: `store-hours-${st.id}`, kind: "store", label: `${st.name} hours`, icon: icon(BarChart3), run: switchTo(st.id, "/manager/reports") });
+          out.push({ id: `store-hours-${st.id}`, kind: "store", label: `${st.name} hours`, icon: icon(BarChart3), run: showOn("reports", st.id, "/manager/reports") });
         }
       }
     }
@@ -374,7 +383,7 @@ export function CommandPalette() {
     return SECTIONS.flatMap((sec) => out.filter((r) => r.kind === sec.kind));
     // `actions` is rebuilt with the same inputs below
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, ds, rest, people, rotas, stores, templates, sharedStore, dayShifts, dayHolidays, recent, isManager, isAssistantManager, canManageStaff, role, theme]);
+  }, [query, ds, rest, people, rotas, stores, templates, sharedStore, tabLocked, lockedElsewhere, dayShifts, dayHolidays, recent, isManager, isAssistantManager, canManageStaff, role, theme]);
 
   useEffect(() => {
     if (active >= results.length) setActive(Math.max(0, results.length - 1));

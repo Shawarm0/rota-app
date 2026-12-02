@@ -110,7 +110,7 @@ export function EmployeesPage() {
   const [newCategoryStore, setNewCategoryStore] = useState("");
   const [filter, setFilter] = useState("");
   // The store chosen in the sidebar; "" shows everyone
-  const { storeId: sharedStore } = useStoreView();
+  const { storeId: sharedStore } = useStoreView("employees");
   const [categoryFilter, setCategoryFilter] = useState("");
   // Stores a store manager may also edit (owner only)
   const [storeAccess, setStoreAccess] = useState<Record<string, "view" | "edit">>({});
@@ -312,7 +312,7 @@ export function EmployeesPage() {
               className={clsx(compactFieldClass, "h-[38px] w-full pl-8 text-sm sm:w-[240px]")}
             />
           </div>
-          <StorePicker />
+          <StorePicker screen="employees" />
           {canSeeCategoryNames && categories && categories.length > 0 && (
             <FilterSelect
               label="Category"

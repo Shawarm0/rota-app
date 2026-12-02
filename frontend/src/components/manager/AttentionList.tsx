@@ -67,11 +67,13 @@ interface AttentionListProps {
   // Wide screens show the chosen item's details beside the list
   selectedId?: string | null;
   onSelect?: (item: AttentionItem) => void;
+  // Which screen's store button it follows
+  screen?: string;
 }
 
 // Everything waiting on a manager in one list: shifts needing cover, holiday requests and staff asked to
 // work at another store. Approve and decline happen in place, one at a time or together.
-export function AttentionList({ limit, selectable, selectedId, onSelect }: AttentionListProps) {
+export function AttentionList({ limit, selectable, selectedId, onSelect, screen = "requests" }: AttentionListProps) {
   const navigate = useNavigate();
   const [tab, setTab] = useState<"all" | Kind>("all");
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -79,7 +81,7 @@ export function AttentionList({ limit, selectable, selectedId, onSelect }: Atten
   const { data: crossStore } = useCrossStoreRequests(true);
   const { data: holidays, isLoading: holidaysLoading } = useHolidayRequests("PENDING");
   const decide = useDecideCrossStoreRequest();
-  const { storeId: sharedStore } = useStoreView();
+  const { storeId: sharedStore } = useStoreView(screen);
   const { data: staff } = useUsers(STAFF_ROLES);
   const { data: locations } = useLocations();
   const homeOf = (userId: string) => staff?.find((u) => u.id === userId)?.locationId ?? null;

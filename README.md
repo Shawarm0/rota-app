@@ -24,7 +24,7 @@ A full-stack Progressive Web App for managing employee work rotas (schedules). B
 - **Shifts to Cover**: See who's free for each open shift and assign them in one tap
 - **Requests**: Approve holidays and cross-store requests one at a time or together, seeing which shifts each one opens up
 - **Reports**: Hours per employee for quick or custom periods, compared with the period before, with a chart and CSV/PDF export
-- **Store switcher**: Managers who see more than one store pick the store in the sidebar (or the store button on any screen); every screen follows it, starting on their home store. Each browser tab keeps its own store, and any store can be opened in a new tab to work on two side by side
+- **Store switcher**: Managers who see more than one store pick a store in the sidebar and every screen starts on it (their home store at first). Each screen's own store button changes just that screen. Any store can be opened in a new tab, locked to it, to work on stores side by side; it leaves the other tabs' sidebar menus until that tab is closed
 - **Person panel and search**: Open anyone's week, holidays and contact details from anywhere. ⌘K/Ctrl+K finds screens, people, days ("14 dec", "next mon"), someone's shifts on a day ("tom friday"), rotas by name or date, shift templates ("early" starts a shift with its times), stores and actions ("new rota", "reset megan", "dark mode"), with recent picks
 
 ### Employee

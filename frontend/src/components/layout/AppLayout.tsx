@@ -14,6 +14,7 @@ import { useTheme } from "../../lib/theme";
 import { useOverlays } from "../../lib/overlays";
 import { AdditionalShiftModal } from "../shifts/AdditionalShiftModal";
 import { useStoreView } from "../../hooks/useStoreView";
+import { LOCKS_KEY, useStoreViewState } from "../../lib/storeView";
 import { useNewVersion } from "../../hooks/useNewVersion";
 
 export function AppLayout() {
@@ -29,30 +30,58 @@ export function AppLayout() {
   const closeAddShift = useOverlays((s) => s.closeAddShift);
   useNewVersion();
 
-  // ?store=<id, name or "all"> (e.g. a store opened in a new tab) sets this tab's store
-  const { stores, setStore, store, pin } = useStoreView();
+  // ?popout=<store id> (a store opened in a new tab) locks this tab to it;
+  // ?store=<id, name or "all"> sets this tab's sidebar store
+  const { stores, setGlobalStore, globalStore, locked, pin } = useStoreView();
+  const { lockTab, heartbeat, release, refreshLocks } = useStoreViewState.getState();
   const [params, setParams] = useSearchParams();
   useEffect(() => {
+    if (!stores.length || !userId) return;
+    const popout = params.get("popout");
     const wanted = params.get("store");
-    if (!stores.length) return;
-    if (wanted === null) {
+    if (popout === null && wanted === null) {
       pin();
       return;
     }
-    if (wanted === "all") setStore(null);
-    else {
+    if (popout && stores.some((s) => s.id === popout)) lockTab(userId, popout);
+    else if (wanted === "all") setGlobalStore(null);
+    else if (wanted) {
       const match = stores.find((s) => s.id === wanted || s.name === wanted);
-      if (match) setStore(match.id);
+      if (match) setGlobalStore(match.id);
     }
     const next = new URLSearchParams(params);
+    next.delete("popout");
     next.delete("store");
     setParams(next, { replace: true });
-  }, [params, stores, setStore, setParams, pin]);
+  }, [params, stores, userId, setGlobalStore, setParams, pin, lockTab]);
+
+  // A locked tab keeps telling the others it's open, and frees its store when it closes
+  useEffect(() => {
+    if (!locked) return;
+    heartbeat();
+    const timer = window.setInterval(heartbeat, 8000);
+    window.addEventListener("pagehide", release);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("pagehide", release);
+    };
+  }, [locked, heartbeat, release]);
+
+  // Hear about other tabs locking or freeing a store, and drop locks from tabs that closed without saying
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => e.key === LOCKS_KEY && refreshLocks();
+    window.addEventListener("storage", onStorage);
+    const timer = window.setInterval(refreshLocks, 10_000);
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      window.clearInterval(timer);
+    };
+  }, [refreshLocks]);
 
   // Tabs say which store they show, so side-by-side tabs are easy to tell apart
   useEffect(() => {
-    document.title = store ? `${store.name} · Rota` : "Rota";
-  }, [store]);
+    document.title = globalStore ? `${globalStore.name} · Rota` : "Rota";
+  }, [globalStore, locked]);
 
   useEffect(() => {
     if (!userId) return;

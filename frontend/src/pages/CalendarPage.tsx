@@ -78,7 +78,7 @@ export function CalendarPage() {
   const userId = useAuthStore((s) => s.user?.id);
   // Assistant managers who also work at another store switch between stores, never both at once
   const oneStoreAtATime = !!calendarStores && calendarStores.length > 1;
-  const { store: sharedStore, multi: sharedPicker } = useStoreView();
+  const { store: sharedStore, multi: sharedPicker } = useStoreView("calendar");
   // By store name; "" is every store (or, for those assistant managers, their home store)
   const locationFilter = sharedPicker
     ? oneStoreAtATime
@@ -234,7 +234,7 @@ export function CalendarPage() {
                 Today
               </Button>
               <Segmented label="Calendar view" value={view} onChange={setView} options={VIEWS} className="flex-1 sm:flex-none" />
-              {isManager && sharedPicker && <StorePicker className="w-full sm:w-auto" />}
+              {isManager && sharedPicker && <StorePicker screen="calendar" className="w-full sm:w-auto" />}
               {isManager && !sharedPicker && oneStoreAtATime && (
                 <div className="relative w-full sm:w-auto">
                   <select
