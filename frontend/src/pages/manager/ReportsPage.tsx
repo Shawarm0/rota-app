@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, BarChart3, Download, FileText } from "lucide-react";
 import clsx from "clsx";
@@ -56,6 +57,25 @@ const round = (n: number) => Math.round(n * 100) / 100;
 export function ReportsPage() {
   const [range, setRange] = useState<Range>("this-month");
   const [custom, setCustom] = useState(() => rangeFor("this-month")!);
+  // From search ("hours nov"): ?from=&to= opens on those dates
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    const f = params.get("from");
+    const t = params.get("to");
+    if (!f || !t) return;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(f) && /^\d{4}-\d{2}-\d{2}$/.test(t) && f <= t) {
+      const named = (["this-week", "last-week", "this-month", "last-month"] as const).find((r) => {
+        const x = rangeFor(r);
+        return x?.from === f && x.to === t;
+      });
+      if (named) setRange(named);
+      else {
+        setCustom({ from: f, to: t });
+        setRange("custom");
+      }
+    }
+    setParams({}, { replace: true });
+  }, [params, setParams]);
   const { from, to } = range === "custom" ? custom : rangeFor(range)!;
   const [exportingPdf, setExportingPdf] = useState(false);
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "totalHours", dir: -1 });

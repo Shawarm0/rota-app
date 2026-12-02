@@ -144,6 +144,13 @@ export function EmployeesPage() {
     const resetId = params.get("reset");
     const personId = params.get("person");
     if (params.get("add")) {
+      // From search's "new person": the name and email typed there
+      const first = params.get("first");
+      const last = params.get("last");
+      const email = params.get("email");
+      if (first) setValue("firstName", first);
+      if (last) setValue("lastName", last);
+      if (email) setValue("email", email);
       setShowCreate(true);
       setParams({}, { replace: true });
       return;

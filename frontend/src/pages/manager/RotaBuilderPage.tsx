@@ -186,6 +186,7 @@ export function RotaBuilderPage() {
     ) || [];
 
   const autoPicked = useRef(false);
+  const [publishAfterLoad, setPublishAfterLoad] = useState<string | null>(null);
   // Links from search: ?rota=<id> opens that rota, ?new=1 starts a new one
   const [params, setParams] = useSearchParams();
   const { setStore } = useStoreView("rota");
@@ -205,6 +206,8 @@ export function RotaBuilderPage() {
         if (target && sharedStore && target.locationId !== sharedStore) setStore(target.locationId);
         autoPicked.current = true;
         setSelectedRotaId(id);
+        // From search's "publish": the usual summary and checks once it has loaded
+        if (params.get("publish")) setPublishAfterLoad(id);
       }
     }
     if (params.get("new") && locations) openNewRota();
@@ -545,6 +548,14 @@ export function RotaBuilderPage() {
       publishRota.mutate(selectedRotaId);
     }
   };
+
+  useEffect(() => {
+    if (!publishAfterLoad || rotaLoading || selectedRota?.id !== publishAfterLoad || !selectedRota.shifts) return;
+    if (selectedRota.shifts.map((s) => s.id).sort().join(",") !== serverSnapshotKey) return;
+    setPublishAfterLoad(null);
+    if (selectedRota.status === "DRAFT") handlePublish();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [publishAfterLoad, rotaLoading, selectedRota, serverSnapshotKey]);
 
   const handleDeleteRota = async () => {
     const ok = await confirmAction({
