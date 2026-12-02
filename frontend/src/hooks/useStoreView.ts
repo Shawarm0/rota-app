@@ -10,8 +10,9 @@ export function useStoreView() {
   const userId = useAuthStore((s) => s.user?.id ?? "");
   const { canManageStaff, homeStore } = usePermissions();
   const { data: locations } = useLocations();
-  const chosen = useStoreViewState((s) => s.byUser[userId]);
+  const chosen = useStoreViewState((s) => (userId in s.tab ? s.tab[userId] : s.last[userId]));
   const choose = useStoreViewState((s) => s.choose);
+  const pinState = useStoreViewState((s) => s.pin);
 
   const stores = useMemo(() => locations ?? [], [locations]);
   const multi = canManageStaff && stores.length > 1;
@@ -29,5 +30,17 @@ export function useStoreView() {
   // What to call the current view: the store, "All stores", or their one store
   const label = store?.name ?? (multi ? "All stores" : (homeStore?.name ?? "All stores"));
 
-  return { storeId, store, stores, multi, setStore, setStoreByName, isAll: multi && !storeId, label };
+  // The same screen in a new tab, showing another store (or "all"), so two can be worked on side by side
+  const openInNewTab = useCallback((id: string | null) => {
+    const url = new URL(window.location.href);
+    url.searchParams.set("store", id ?? "all");
+    window.open(url.toString(), "_blank", "noopener");
+  }, []);
+
+  // Called once the stores have loaded: this tab keeps what it's showing now
+  const pin = useCallback(() => {
+    if (userId && multi) pinState(userId, storeId);
+  }, [userId, multi, storeId, pinState]);
+
+  return { storeId, store, stores, multi, setStore, setStoreByName, isAll: multi && !storeId, label, openInNewTab, pin };
 }

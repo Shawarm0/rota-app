@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Check, ChevronDown, ChevronsUpDown, Layers, MapPin } from "lucide-react";
+import { Check, ChevronDown, ChevronsUpDown, ExternalLink, Layers, MapPin } from "lucide-react";
 import clsx from "clsx";
 import { Popover } from "../ui/Popover";
 import { useStoreView } from "../../hooks/useStoreView";
@@ -7,7 +7,7 @@ import { BrandMark } from "./BrandMark";
 
 // Picks the store every screen shows. "pill" sits in a screen's header; "sidebar" is the switcher under the logo.
 export function StorePicker({ variant = "pill", className }: { variant?: "pill" | "sidebar"; className?: string }) {
-  const { store, stores, multi, setStore, storeId } = useStoreView();
+  const { store, stores, multi, setStore, storeId, openInNewTab } = useStoreView();
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLButtonElement>(null);
   if (!multi) return null;
@@ -20,13 +20,13 @@ export function StorePicker({ variant = "pill", className }: { variant?: "pill" 
   const option = (id: string | null, name: string, sub?: string) => {
     const selected = storeId === id;
     return (
+      <div key={id ?? "all"} className={clsx("group flex items-center rounded-lg transition-colors", selected ? "bg-iris-soft" : "hover:bg-line-soft")}>
       <button
-        key={id ?? "all"}
         type="button"
         role="menuitemradio"
         aria-checked={selected}
         onClick={() => pick(id)}
-        className={clsx("flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left transition-colors", selected ? "bg-iris-soft" : "hover:bg-line-soft")}
+        className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2.5 py-2 text-left"
       >
         <span
           className={clsx(
@@ -42,6 +42,21 @@ export function StorePicker({ variant = "pill", className }: { variant?: "pill" 
         </span>
         {selected && <Check className="h-4 w-4 flex-shrink-0 text-iris" />}
       </button>
+      {/* Work on another store beside this one */}
+      <button
+        type="button"
+        role="menuitem"
+        onClick={() => {
+          setOpen(false);
+          openInNewTab(id);
+        }}
+        aria-label={`Open ${name} in a new tab`}
+        title={`Open ${name} in a new tab`}
+        className="mr-1 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md text-fg-3 transition-colors hover:bg-white hover:text-fg focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+      >
+        <ExternalLink className="h-4 w-4" />
+      </button>
+      </div>
     );
   };
 
@@ -89,11 +104,14 @@ export function StorePicker({ variant = "pill", className }: { variant?: "pill" 
           <ChevronDown className="h-4 w-4 flex-shrink-0 text-fg-3" />
         </button>
       )}
-      <Popover open={open} onClose={() => setOpen(false)} anchorRef={anchor} align={variant === "pill" ? "end" : "start"} role="menu" label="Store" className="w-[280px] p-1.5">
+      <Popover open={open} onClose={() => setOpen(false)} anchorRef={anchor} align={variant === "pill" ? "end" : "start"} role="menu" label="Store" className="w-[300px] p-1.5">
         {option(null, "All stores", `${stores.length} stores together`)}
         <div className="my-1 h-px bg-line-soft" />
         {stores.map((s) => option(s.id, s.name, s._count?.users ? `${s._count.users} people` : undefined))}
-        <p className="px-2.5 pb-1 pt-2 text-[12px] text-fg-3">Every screen shows the store you pick.</p>
+        <p className="px-2.5 pb-1 pt-2 text-[12px] leading-snug text-fg-3">
+          Every screen in this tab shows the store you pick. To work on two stores at once, open one in a new tab with{" "}
+          <ExternalLink className="inline h-3 w-3 align-[-1px]" />.
+        </p>
       </Popover>
     </>
   );

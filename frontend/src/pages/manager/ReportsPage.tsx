@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, BarChart3, Download, FileText } from "lucide-react";
 import clsx from "clsx";
@@ -63,15 +62,8 @@ export function ReportsPage() {
   // Store managers start on their own store; the owner starts on every store
   const { homeStore } = usePermissions();
   const { data: locations } = useLocations();
-  const { storeId: sharedStore, multi, setStore: setStoreFilter } = useStoreView();
-  // From search: /manager/reports?store=<id>
-  const [params, setParams] = useSearchParams();
-  useEffect(() => {
-    const store = params.get("store");
-    if (store === null) return;
-    setStoreFilter(store || null);
-    setParams({}, { replace: true });
-  }, [params, setParams, setStoreFilter]);
+  const { storeId: sharedStore, multi } = useStoreView();
+
   // The sidebar's store; one store's managers report on their own store
   const storeId = sharedStore ?? (multi ? "" : (homeStore?.id ?? ""));
   const store = locations?.find((l) => l.id === storeId);

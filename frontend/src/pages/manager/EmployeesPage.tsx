@@ -110,7 +110,7 @@ export function EmployeesPage() {
   const [newCategoryStore, setNewCategoryStore] = useState("");
   const [filter, setFilter] = useState("");
   // The store chosen in the sidebar; "" shows everyone
-  const { storeId: sharedStore, setStore: setStoreFilter } = useStoreView();
+  const { storeId: sharedStore } = useStoreView();
   const [categoryFilter, setCategoryFilter] = useState("");
   // Stores a store manager may also edit (owner only)
   const [storeAccess, setStoreAccess] = useState<Record<string, "view" | "edit">>({});
@@ -139,14 +139,8 @@ export function EmployeesPage() {
   useEffect(() => {
     const resetId = params.get("reset");
     const personId = params.get("person");
-    const store = params.get("store");
     if (params.get("add")) {
       setShowCreate(true);
-      setParams({}, { replace: true });
-      return;
-    }
-    if (store) {
-      setStoreFilter(store);
       setParams({}, { replace: true });
       return;
     }
