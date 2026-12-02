@@ -22,6 +22,8 @@ import {
   Users,
   BarChart3,
   AlertCircle,
+  LayoutTemplate,
+  Layers,
 } from "lucide-react";
 import clsx from "clsx";
 import { useOverlays } from "../../lib/overlays";
@@ -32,6 +34,8 @@ import { usePermissions } from "../../hooks/usePermissions";
 import { useUsers } from "../../hooks/useUsers";
 import { useRotas } from "../../hooks/useRotas";
 import { useLocations } from "../../hooks/useLocations";
+import { useShiftTemplates } from "../../hooks/useShiftTemplates";
+import { useStoreView } from "../../hooks/useStoreView";
 import { useApprovedHolidays } from "../../hooks/useHolidays";
 import { useMarkAllRead } from "../../hooks/useNotifications";
 import { useLogout } from "../../hooks/useAuth";
@@ -42,7 +46,7 @@ import { formatRange, toDateString } from "../../lib/dateUtils";
 import { formatDuration, shiftHours } from "../../lib/time";
 import { STAFF_ROLES } from "../../types";
 
-type Kind = "date" | "shift" | "person" | "action" | "rota" | "store" | "page" | "recent";
+type Kind = "date" | "shift" | "person" | "action" | "template" | "rota" | "store" | "page" | "recent";
 interface Result {
   id: string;
   kind: Kind;
@@ -61,6 +65,7 @@ const SECTIONS: { kind: Kind; label: string }[] = [
   { kind: "shift", label: "Shifts" },
   { kind: "person", label: "People" },
   { kind: "action", label: "Actions" },
+  { kind: "template", label: "Shift templates" },
   { kind: "rota", label: "Rotas" },
   { kind: "store", label: "Stores" },
   { kind: "page", label: "Go to" },
@@ -96,6 +101,8 @@ export function CommandPalette() {
   const { data: people } = useUsers(STAFF_ROLES, canManageStaff && open);
   const { data: rotas } = useRotas();
   const { data: stores } = useLocations();
+  const { data: templates } = useShiftTemplates();
+  const { setStore, storeId: sharedStore } = useStoreView();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const [recent, setRecent] = useState<Recall[]>(readRecent);
@@ -281,6 +288,26 @@ export function CommandPalette() {
     // Actions by name
     if (q) for (const a of actions) if (matchesWords(`${a.label} ${a.keywords}`, q)) out.push(a);
 
+    // Shift templates by name or times: start a shift from one, or edit it
+    if (canManageStaff && q && !ds) {
+      const matched = (templates ?? []).filter((t) => matchesWords(`${t.name} ${t.startTime} ${t.endTime} template`, q)).slice(0, 4);
+      for (const t of matched) {
+        out.push({
+          id: `tpl-${t.id}`,
+          kind: "template",
+          label: t.name,
+          sub: `${t.startTime}–${t.endTime} · ${formatDuration(shiftHours(t.startTime, t.endTime))} · ${t.location?.name ?? "All stores"} · starts a new shift`,
+          icon: icon(LayoutTemplate, "text-iris"),
+          run: () => openAddShift({ startTime: t.startTime, endTime: t.endTime, location: t.location?.name, notes: t.notes ?? undefined }),
+          recall: undefined,
+        });
+      }
+      if (matched.length === 1 && isManager) {
+        const t = matched[0];
+        out.push({ id: `tpl-edit-${t.id}`, kind: "template", label: `Edit the ${t.name} template`, icon: icon(Pencil), run: go(`/manager/shift-templates?edit=${t.id}`) });
+      }
+    }
+
     // Rotas by name, store, status or a day they cover
     if (isManager && q) {
       const matched = (rotas ?? [])
@@ -292,15 +319,20 @@ export function CommandPalette() {
         .slice(0, 4);
       for (const r of matched) {
         const draft = r.status === "DRAFT" && canEditStoreId(r.locationId);
-        const label = `${formatRange(r.startDate, r.endDate)}${r.name ? ` · ${r.name}` : ""}`;
+        const label = r.name ? `${r.name} · ${formatRange(r.startDate, r.endDate)}` : formatRange(r.startDate, r.endDate);
         const to = draft ? `/manager/rota-builder?rota=${r.id}` : `/calendar?view=week&date=${r.startDate.slice(0, 10)}`;
+        // A rota at another store switches the sidebar's store to it
+        const open = () => {
+          if (sharedStore && r.locationId && r.locationId !== sharedStore) setStore(r.locationId);
+          go(to)();
+        };
         out.push({
           id: `rota-${r.id}`,
           kind: "rota",
           label,
           sub: `${r.location?.name ?? "All stores"} · ${r.status === "DRAFT" ? "Draft, opens in the rota builder" : "Published, opens in the calendar"}`,
           icon: icon(CalendarRange),
-          run: go(to),
+          run: open,
           recall: { label, sub: "Rota", to },
         });
       }
@@ -308,11 +340,27 @@ export function CommandPalette() {
 
     // Stores: their calendar, team and hours
     if (canManageStaff && q && !ds && (stores?.length ?? 0) > 1) {
+      const switchTo = (id: string | null, to?: string) => () => {
+        setStore(id);
+        if (to) go(to)();
+        else setOpen(false);
+      };
+      if (matchesWords("all stores everywhere", q)) {
+        out.push({ id: "store-all", kind: "store", label: "Show all stores", sub: "On every screen", icon: icon(Layers), run: switchTo(null) });
+      }
       for (const st of (stores ?? []).filter((s) => matchesWords(s.name, q)).slice(0, 2)) {
-        out.push({ id: `store-cal-${st.id}`, kind: "store", label: `${st.name} calendar`, icon: icon(MapPin), run: go(`/calendar?store=${encodeURIComponent(st.name)}`) });
-        out.push({ id: `store-team-${st.id}`, kind: "store", label: `${st.name} team`, icon: icon(Users), run: go(`/manager/employees?store=${st.id}`) });
+        out.push({
+          id: `store-switch-${st.id}`,
+          kind: "store",
+          label: `Switch to ${st.name}`,
+          sub: sharedStore === st.id ? "Showing now" : "Every screen shows this store",
+          icon: icon(MapPin, "text-iris"),
+          run: switchTo(st.id),
+        });
+        out.push({ id: `store-cal-${st.id}`, kind: "store", label: `${st.name} calendar`, icon: icon(CalendarDays), run: switchTo(st.id, "/calendar") });
+        out.push({ id: `store-team-${st.id}`, kind: "store", label: `${st.name} team`, icon: icon(Users), run: switchTo(st.id, "/manager/employees") });
         if (isManager || isAssistantManager) {
-          out.push({ id: `store-hours-${st.id}`, kind: "store", label: `${st.name} hours`, icon: icon(BarChart3), run: go(`/manager/reports?store=${st.id}`) });
+          out.push({ id: `store-hours-${st.id}`, kind: "store", label: `${st.name} hours`, icon: icon(BarChart3), run: switchTo(st.id, "/manager/reports") });
         }
       }
     }
@@ -326,7 +374,7 @@ export function CommandPalette() {
     return SECTIONS.flatMap((sec) => out.filter((r) => r.kind === sec.kind));
     // `actions` is rebuilt with the same inputs below
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, ds, rest, people, rotas, stores, dayShifts, dayHolidays, recent, isManager, isAssistantManager, canManageStaff, role, theme]);
+  }, [query, ds, rest, people, rotas, stores, templates, sharedStore, dayShifts, dayHolidays, recent, isManager, isAssistantManager, canManageStaff, role, theme]);
 
   useEffect(() => {
     if (active >= results.length) setActive(Math.max(0, results.length - 1));
@@ -370,7 +418,7 @@ export function CommandPalette() {
             aria-expanded="true"
             aria-controls="search-results"
             aria-activedescendant={results[active] ? `search-${results[active].id}` : undefined}
-            placeholder={canManageStaff ? "Search people, days, rotas or actions" : "Search screens, days or actions"}
+            placeholder={canManageStaff ? "Search people, days, rotas, templates or actions" : "Search screens, days or actions"}
             className="h-14 min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-fg-3"
           />
           <kbd className="hidden rounded-md border border-line px-1.5 py-0.5 text-[11px] font-medium text-fg-3 sm:block">Esc</kbd>
@@ -411,7 +459,7 @@ export function CommandPalette() {
         </div>
         <div className="flex flex-wrap gap-x-3 gap-y-1 border-t border-line-soft px-4 py-2.5 text-[12px] text-fg-3">
           <span>Try</span>
-          {(canManageStaff ? ["tom friday", "14 dec", "new rota", "reset megan", "dark mode"] : ["tomorrow", "next mon", "request holiday", "dark mode"]).map((t) => (
+          {(canManageStaff ? ["tom friday", "14 dec", "early", "new rota", "reset megan"] : ["tomorrow", "next mon", "request holiday", "dark mode"]).map((t) => (
             <button key={t} type="button" onClick={() => setQuery(t)} className="rounded-md bg-canvas px-1.5 font-medium text-fg-2 hover:text-fg">
               {t}
             </button>

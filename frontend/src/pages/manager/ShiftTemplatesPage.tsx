@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
+import { useSearchParams } from "react-router-dom";
 import { TopBar } from "../../components/layout/TopBar";
 import { Card } from "../../components/ui/Card";
 import { formatHours, shiftHours } from "../../lib/time";
@@ -10,6 +11,8 @@ import { Modal } from "../../components/ui/Modal";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { TimeField } from "../../components/ui/TimeField";
 import { confirmAction } from "../../lib/confirm";
+import { StorePicker } from "../../components/layout/StorePicker";
+import { useStoreView } from "../../hooks/useStoreView";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { useShiftTemplates, useCreateShiftTemplate, useUpdateShiftTemplate, useDeleteShiftTemplate } from "../../hooks/useShiftTemplates";
 import { useLocations } from "../../hooks/useLocations";
@@ -26,7 +29,10 @@ interface TemplateForm {
 }
 
 export function ShiftTemplatesPage() {
-  const { data: templates, isLoading } = useShiftTemplates();
+  const { data: allTemplates, isLoading } = useShiftTemplates();
+  // The sidebar's store, plus templates for every store
+  const { storeId: sharedStore } = useStoreView();
+  const templates = allTemplates?.filter((t) => !sharedStore || !t.locationId || t.locationId === sharedStore);
   const { data: locations } = useLocations();
   const { isOwner, canEditStoreId, storeOptions } = usePermissions();
   const createTemplate = useCreateShiftTemplate();
@@ -39,6 +45,17 @@ export function ShiftTemplatesPage() {
   // All-store templates are the owner's; store managers manage templates for stores they can edit
   const canManage = (t: ShiftTemplate) => (t.locationId ? canEditStoreId(t.locationId) : isOwner);
   const storeSelectOptions = storeOptions(locations, "id").map((o) => (o.value ? o : { ...o, label: "All stores" }));
+
+  // From search: /manager/shift-templates?edit=<id>
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    const id = params.get("edit");
+    if (!id || !allTemplates) return;
+    const t = allTemplates.find((x) => x.id === id);
+    if (t) open(t);
+    setParams({}, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params, allTemplates]);
 
   const open = (template: ShiftTemplate | "new") => {
     setEditing(template);
@@ -68,9 +85,12 @@ export function ShiftTemplatesPage() {
         title="Shift templates"
         subtitle="Presets that fill in a shift's times in one tap"
         actions={
-          <Button onClick={() => open("new")}>
-            <Plus className="h-4 w-4" /> New template
-          </Button>
+          <>
+            <StorePicker />
+            <Button onClick={() => open("new")}>
+              <Plus className="h-4 w-4" /> New template
+            </Button>
+          </>
         }
       />
       <div className="max-w-[1000px] px-4 pb-10 pt-3 md:px-8 md:pt-0">

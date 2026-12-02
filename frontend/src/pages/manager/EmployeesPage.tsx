@@ -14,6 +14,8 @@ import { Menu } from "../../components/ui/Menu";
 import { toast } from "../../components/ui/Toast";
 import { confirmAction } from "../../lib/confirm";
 import { openPerson } from "../../lib/overlays";
+import { StorePicker } from "../../components/layout/StorePicker";
+import { useStoreView } from "../../hooks/useStoreView";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { useUsers, useCreateUser, useDisableUser, useEnableUser, useResetPassword, useUpdateUser, useDeleteUser } from "../../hooks/useUsers";
 import { useLocations, useCreateLocation, useDeleteLocation, useUpdateLocation } from "../../hooks/useLocations";
@@ -107,8 +109,8 @@ export function EmployeesPage() {
   // The owner picks which store a new category is for; store managers always use their own
   const [newCategoryStore, setNewCategoryStore] = useState("");
   const [filter, setFilter] = useState("");
-  // Managers who see several stores start on their own store's team; "" shows everyone
-  const [chosenStore, setStoreFilter] = useState<string | null>(null);
+  // The store chosen in the sidebar; "" shows everyone
+  const { storeId: sharedStore, setStore: setStoreFilter } = useStoreView();
   const [categoryFilter, setCategoryFilter] = useState("");
   // Stores a store manager may also edit (owner only)
   const [storeAccess, setStoreAccess] = useState<Record<string, "view" | "edit">>({});
@@ -216,7 +218,7 @@ export function EmployeesPage() {
   const editAccess = editForm.watch("access");
   const editStore = editForm.watch("locationId");
 
-  const storeFilter = chosenStore ?? (homeStore && (locations?.length ?? 0) > 1 ? homeStore.id : "");
+  const storeFilter = sharedStore ?? "";
 
   // "" = all, "none" = not set, otherwise an id
   const matchesFilter = (value: string | null | undefined, selected: string) =>
@@ -316,18 +318,7 @@ export function EmployeesPage() {
               className={clsx(compactFieldClass, "h-[38px] w-full pl-8 text-sm sm:w-[240px]")}
             />
           </div>
-          {locations && locations.length > 1 && (
-            <FilterSelect
-              label="Store"
-              value={storeFilter}
-              onChange={setStoreFilter}
-              options={[
-                { value: "", label: "All stores" },
-                ...locations.map((l) => ({ value: l.id, label: l.name })),
-                { value: "none", label: "No store" },
-              ]}
-            />
-          )}
+          <StorePicker />
           {canSeeCategoryNames && categories && categories.length > 0 && (
             <FilterSelect
               label="Category"
