@@ -9,6 +9,8 @@ export interface PersonLike {
   email?: string;
   locationId?: string | null;
   active?: boolean;
+  // Other stores they also work at
+  workStores?: { locationId: string }[];
 }
 export interface StoreLike {
   id: string;
