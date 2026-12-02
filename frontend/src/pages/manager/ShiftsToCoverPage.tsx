@@ -37,7 +37,7 @@ function staffFor(people: User[], locations: Location[] | undefined, store: stri
 export function ShiftsToCoverPage() {
   const { data: allShifts, isLoading } = useShiftsToCover();
   // Only the sidebar's store (shifts with no store show everywhere)
-  const { store: sharedStore } = useStoreView();
+  const { store: sharedStore } = useStoreView("cover");
   const shifts = allShifts?.filter((s) => !sharedStore || !storeOf(s) || storeOf(s) === sharedStore.name);
   const { data: employees } = useUsers(STAFF_ROLES);
   const { data: locations } = useLocations();
@@ -71,7 +71,7 @@ export function ShiftsToCoverPage() {
       <TopBar
         title="Shifts to cover"
         subtitle={isLoading ? undefined : count ? `${count} open shift${count !== 1 ? "s" : ""} need someone` : "Every shift has someone"}
-        actions={<StorePicker />}
+        actions={<StorePicker screen="cover" />}
       />
       <div className="max-w-[880px] px-4 pb-10 pt-3 md:px-8 md:pt-0">
         {isLoading ? (

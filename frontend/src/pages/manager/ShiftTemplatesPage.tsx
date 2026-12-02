@@ -31,7 +31,7 @@ interface TemplateForm {
 export function ShiftTemplatesPage() {
   const { data: allTemplates, isLoading } = useShiftTemplates();
   // The sidebar's store, plus templates for every store
-  const { storeId: sharedStore } = useStoreView();
+  const { storeId: sharedStore } = useStoreView("templates");
   const templates = allTemplates?.filter((t) => !sharedStore || !t.locationId || t.locationId === sharedStore);
   const { data: locations } = useLocations();
   const { isOwner, canEditStoreId, storeOptions } = usePermissions();
@@ -86,7 +86,7 @@ export function ShiftTemplatesPage() {
         subtitle="Presets that fill in a shift's times in one tap"
         actions={
           <>
-            <StorePicker />
+            <StorePicker screen="templates" />
             <Button onClick={() => open("new")}>
               <Plus className="h-4 w-4" /> New template
             </Button>

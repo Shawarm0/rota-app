@@ -62,7 +62,7 @@ export function HolidaysPage() {
 
   const today = toDateString(new Date());
   // Managers see the sidebar's store: people based there, plus their own requests
-  const { storeId: sharedStore } = useStoreView();
+  const { storeId: sharedStore } = useStoreView("holidays");
   const { data: staff } = useUsers(STAFF_ROLES, isManager || isAssistantManager);
   const bookings = useMemo(() => {
     const homeOf = new Map((staff ?? []).map((u) => [u.id, u.locationId]));
@@ -114,7 +114,7 @@ export function HolidaysPage() {
         subtitle={isLoading ? undefined : lists.pending.length ? `${lists.pending.length} waiting for a decision` : `${lists.upcoming.length} coming up`}
         actions={
           <>
-            <StorePicker />
+            <StorePicker screen="holidays" />
             <RoleGate allowedRoles={["EMPLOYEE", "MANAGER"]}>
               <Button onClick={() => setShowForm(true)}>
                 <Plus className="h-4 w-4" /> Request holiday

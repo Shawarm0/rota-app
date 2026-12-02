@@ -62,7 +62,7 @@ export function ReportsPage() {
   // Store managers start on their own store; the owner starts on every store
   const { homeStore } = usePermissions();
   const { data: locations } = useLocations();
-  const { storeId: sharedStore, multi } = useStoreView();
+  const { storeId: sharedStore, multi } = useStoreView("reports");
 
   // The sidebar's store; one store's managers report on their own store
   const storeId = sharedStore ?? (multi ? "" : (homeStore?.id ?? ""));
@@ -176,7 +176,7 @@ export function ReportsPage() {
             </div>
             <div className="flex flex-col gap-1.5">
               <span className="text-[13px] font-medium text-fg-2 max-lg:hidden">&nbsp;</span>
-              <StorePicker className="self-start" />
+              <StorePicker screen="reports" className="self-start" />
             </div>
           </div>
           {range === "custom" ? (

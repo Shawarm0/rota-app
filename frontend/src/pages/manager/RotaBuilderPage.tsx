@@ -173,13 +173,20 @@ export function RotaBuilderPage() {
 
   // Store managers only build rotas for the stores they run
   // Drafts at the store chosen in the sidebar (all of theirs when it's All stores)
-  const { storeId: sharedStore } = useStoreView();
-  const draftRotas = rotas?.filter((r) => r.status === "DRAFT" && canEditStoreId(r.locationId) && (!sharedStore || r.locationId === sharedStore)) || [];
+  // On All stores, drafts at a store another tab is locked to are left to that tab, so two tabs don't edit one rota
+  const { storeId: sharedStore, lockedElsewhere } = useStoreView("rota");
+  const draftRotas =
+    rotas?.filter(
+      (r) =>
+        r.status === "DRAFT" &&
+        canEditStoreId(r.locationId) &&
+        (sharedStore ? r.locationId === sharedStore : !(r.locationId && lockedElsewhere.has(r.locationId))),
+    ) || [];
 
   const autoPicked = useRef(false);
   // Links from search: ?rota=<id> opens that rota, ?new=1 starts a new one
   const [params, setParams] = useSearchParams();
-  const { setStore } = useStoreView();
+  const { setStore } = useStoreView("rota");
   useEffect(() => {
     const id = params.get("rota");
     if (id) {
@@ -210,7 +217,7 @@ export function RotaBuilderPage() {
     const pick = sharedStore ? current[0] : (current.find((r) => homeStore && r.locationId === homeStore.id) ?? (homeStore ? undefined : current[0]));
     setSelectedRotaId(pick?.id ?? null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rotas, sharedStore]);
+  }, [rotas, sharedStore, lockedElsewhere]);
 
   // The store's staff, people who also work there, and anyone already on this rota (so no shift is hidden)
   const employees = useMemo(() => {
@@ -613,7 +620,7 @@ export function RotaBuilderPage() {
         {/* Toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <StorePicker />
+            <StorePicker screen="rota" />
             <div className="relative min-w-0 flex-1 sm:flex-none">
               <select
                 aria-label="Rota"

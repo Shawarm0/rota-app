@@ -61,7 +61,7 @@ export function ManagerDashboardPage() {
   const [showAddShift, setShowAddShift] = useState(false);
 
   // The store chosen in the sidebar (home store to start with)
-  const { storeId, store, multi, label: storeLabel } = useStoreView();
+  const { storeId, store, multi, label: storeLabel } = useStoreView("home");
   // One store's managers keep seeing only their store, as before
   const selectedStore = storeId ?? (multi ? "" : (homeStore?.id ?? ""));
   const storeName = store?.name ?? (multi ? undefined : homeStore?.name);
@@ -112,7 +112,7 @@ export function ManagerDashboardPage() {
         title={`${greeting(now)}, ${user?.firstName ?? ""}`}
         actions={
           <>
-            <StorePicker />
+            <StorePicker screen="home" />
             <Button variant="secondary" onClick={() => setShowAddShift(true)}>
               <Plus className="h-4 w-4" /> Additional shift
             </Button>
@@ -230,7 +230,7 @@ export function ManagerDashboardPage() {
               <div className="contents lg:flex lg:flex-col lg:gap-5">
               <Card padding={false} className="order-1 overflow-hidden">
                 <CardHeader title="Needs your attention" className="pb-2" />
-                <AttentionList limit={5} />
+                <AttentionList screen="home" limit={5} />
               </Card>
 
               <Card padding={false} className="order-4">

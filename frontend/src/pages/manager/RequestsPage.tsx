@@ -25,11 +25,11 @@ export function RequestsPage() {
 
   return (
     <>
-      <TopBar title="Requests" subtitle="Cover, holidays and staff asked to work at another store" actions={<StorePicker />} />
+      <TopBar title="Requests" subtitle="Cover, holidays and staff asked to work at another store" actions={<StorePicker screen="requests" />} />
       <div className="grid max-w-[1280px] gap-5 px-4 pb-10 pt-3 md:px-8 md:pt-0 xl:grid-cols-[minmax(0,1fr)_360px] xl:items-start">
         <Card padding={false} className="overflow-hidden">
           <div className="pt-2" />
-          <AttentionList selectable selectedId={selected?.id} onSelect={isWide ? setSelected : undefined} />
+          <AttentionList screen="requests" selectable selectedId={selected?.id} onSelect={isWide ? setSelected : undefined} />
         </Card>
 
         <Card className="hidden xl:sticky xl:top-6 xl:block">
