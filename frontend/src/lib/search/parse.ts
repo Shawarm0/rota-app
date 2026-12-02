@@ -110,6 +110,7 @@ export interface Tokens {
 
 // Joins "9 - 5" and "9 to 5" into one word, keeps quoted text apart
 export function tokenize(text: string): Tokens {
+  // Commas just separate changes: "to megan, 10-6, ormskirk"
   let rest = text.replace(/[–—]/g, "-");
   let note: string | null = null;
   const quoted = rest.match(/"([^"]*)"?/);
@@ -124,6 +125,7 @@ export function tokenize(text: string): Tokens {
     }
   }
   rest = rest
+    .replace(/,/g, " ")
     .replace(/(?<![\d/.:-])(\d{1,2}(?::?\d{2})?(?:am|pm|a|p)?)\s*(?:-|to|till|until)\s*(?=\d)/gi, "$1-")
     .replace(/\s+/g, " ")
     .trim();

@@ -677,6 +677,7 @@ export function CommandPalette() {
       if (activeResult?.kind === "choice") hints.push(["↵", activeResult.fill !== undefined ? "use this" : (activeResult.action ?? "choose")], ["↑↓", "move"]);
       else if (plan.ready && plan.run) hints.push(["↵", plan.runLabel]);
       else if (plan.alt) hints.push(["↵", plan.alt.label]);
+      if (plan.ready && plan.keep && activeResult?.kind !== "choice") hints.push(["⇧↵", "change, keep editing"]);
       if (plan.alt && (plan.ready || activeResult?.kind === "choice")) hints.push([`${MOD} ↵`, plan.alt.label]);
       if (ghost.complete) hints.push(["Tab", "complete"]);
       if (!match.viaKey && match.def.key) hints.push([match.def.key, "quick key"]);
@@ -744,6 +745,13 @@ export function CommandPalette() {
                   // Leaves the cheat sheet
                 } else if (e.key === "Enter") {
                   e.preventDefault();
+                  // ⇧↵: do it and stay, ready for the next change to the same thing
+                  if (e.shiftKey && plan?.ready && plan.keep && (!activeResult || activeResult.id.startsWith("command-"))) {
+                    rememberTyped(query);
+                    plan.keep.run();
+                    type(plan.keep.then);
+                    return;
+                  }
                   // ⌘/Ctrl+↵: the full form (or screen) for the command, wherever the highlight is
                   if ((e.metaKey || e.ctrlKey) && plan?.alt) {
                     rememberTyped(query);
@@ -801,6 +809,16 @@ export function CommandPalette() {
                             armed={armedNow}
                             onHover={() => i !== active && setActive(i)}
                             onRun={(alt) => run(r, alt)}
+                            onKeep={
+                              plan.ready && plan.keep
+                                ? () => {
+                                    rememberTyped(query);
+                                    plan.keep!.run();
+                                    type(plan.keep!.then);
+                                    input.current?.focus();
+                                  }
+                                : undefined
+                            }
                           />
                         );
                       }
@@ -876,6 +894,7 @@ function CommandCard({
   armed,
   onHover,
   onRun,
+  onKeep,
 }: {
   id: string;
   i: number;
@@ -886,6 +905,7 @@ function CommandCard({
   armed: boolean;
   onHover: () => void;
   onRun: (alt: boolean) => void;
+  onKeep?: () => void;
 }) {
   const action = plan.ready && plan.run ? plan.runLabel : plan.alt?.label;
   return (
@@ -963,6 +983,19 @@ function CommandCard({
             <span className="font-medium text-bad">Press ↵ again to {plan.runLabel.toLowerCase()}</span>
           ) : (
             <>
+              {onKeep && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onKeep();
+                  }}
+                  title="Shift+Enter"
+                  className="rounded-md px-2 py-1 font-medium text-fg-2 hover:bg-white"
+                >
+                  Change and keep editing
+                </button>
+              )}
               {plan.ready && plan.alt && (
                 <button
                   type="button"

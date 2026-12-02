@@ -99,13 +99,17 @@ export function CalendarPage() {
   };
 
   // Links from search and the home screen: /calendar?view=day&date=2026-12-14
+  // ...&edit=<shift id> (search's ⌘/Ctrl+↵) also opens that shift's edit panel once it's loaded
   const [params, setParams] = useSearchParams();
+  const [editAfterLoad, setEditAfterLoad] = useState<string | null>(null);
   useEffect(() => {
     const d = params.get("date");
     const v = params.get("view");
-    if (!d && !v) return;
+    const e = params.get("edit");
+    if (!d && !v && !e) return;
     if (d && /^\d{4}-\d{2}-\d{2}$/.test(d)) setCursor(fromDateString(d));
     if (v === "day" || v === "week" || v === "month") setView(v);
+    if (e) setEditAfterLoad(e);
     setParams({}, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params]);
@@ -189,6 +193,14 @@ export function CalendarPage() {
     setPickShifts(null);
     setEditingShift(shift);
   };
+  useEffect(() => {
+    if (!editAfterLoad) return;
+    const s = shifts.find((x) => x.id === editAfterLoad);
+    if (!s) return;
+    setEditAfterLoad(null);
+    handleEditShift(s);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editAfterLoad, shifts]);
 
   const locationOptions = oneStoreAtATime
     ? calendarStores.map((l) => ({ value: l.name === homeStore?.name ? "" : l.name, label: l.name }))
@@ -397,6 +409,7 @@ export function CalendarPage() {
           onClose={() => setEditingShift(null)}
           title="Edit shift"
           statusChoice
+          pickDate
           // Keep the current person choosable even if they're outside the visible staff list
           people={[
             ...(employees ?? []),
@@ -422,7 +435,7 @@ export function CalendarPage() {
             updateShift.mutate(
               {
                 id: editingShift!.id,
-                data: { startTime: v.startTime, endTime: v.endTime, userId: v.userId || null, location: v.location, notes: v.notes, status: v.status },
+                data: { date: v.date || undefined, startTime: v.startTime, endTime: v.endTime, userId: v.userId || null, location: v.location, notes: v.notes, status: v.status },
               },
               { onSuccess: () => setEditingShift(null) },
             )
