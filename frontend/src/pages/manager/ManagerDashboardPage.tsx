@@ -7,6 +7,7 @@ import { AdditionalShiftModal } from "../../components/shifts/AdditionalShiftMod
 import { TopBar } from "../../components/layout/TopBar";
 import { StorePicker } from "../../components/layout/StorePicker";
 import { useStoreView } from "../../hooks/useStoreView";
+import { shiftStore } from "../../components/calendar/calendarUtils";
 import { Card, CardHeader } from "../../components/ui/Card";
 import { Button } from "../../components/ui/Button";
 import { Avatar } from "../../components/ui/Avatar";
@@ -54,16 +55,16 @@ function StatTile({ label, children, className, to }: { label: string; children:
 
 export function ManagerDashboardPage() {
   const user = useAuthStore((s) => s.user);
-  const { data: dashboard, isLoading } = useDashboard();
   const { data: crossStore } = useCrossStoreRequests(true);
   const { homeStore, canEditStoreId } = usePermissions();
   const { data: draftRotas } = useRotas("DRAFT");
   const [showAddShift, setShowAddShift] = useState(false);
 
   // The store chosen in the sidebar (home store to start with)
-  const { storeId, store, multi, label: storeLabel } = useStoreView("home");
+  const { storeId, store, multi, label: storeLabel, storeParam, splitByStore, inScope, inScopeName } = useStoreView("home");
   // One store's managers keep seeing only their store, as before
   const selectedStore = storeId ?? (multi ? "" : (homeStore?.id ?? ""));
+  const { data: dashboard, isLoading } = useDashboard(true, storeParam ?? (selectedStore || undefined));
   const storeName = store?.name ?? (multi ? undefined : homeStore?.name);
 
   const now = new Date();
@@ -73,11 +74,15 @@ export function ManagerDashboardPage() {
   const todayKey = toDateString(now);
 
   // Hours are counted at the store each shift was worked, so the server does the store filtering
-  const { data: summaries } = useEmployeeSummaries(weekFrom, selectedStore);
-  const { data: weekShifts, isLoading: shiftsLoading } = useQuery({
+  // (with some stores open in other tabs, it gets the ones left)
+  const { data: summaries } = useEmployeeSummaries(weekFrom, storeParam ?? selectedStore);
+  const { data: allWeekShifts, isLoading: shiftsLoading } = useQuery({
     queryKey: ["allShifts", weekFrom, weekTo, storeName ?? ""],
     queryFn: () => shiftApi.getAllShifts(weekFrom, weekTo, storeName),
   });
+  const weekShifts = splitByStore ? allWeekShifts?.filter((s) => inScopeName(shiftStore(s))) : allWeekShifts;
+  // The attention tile counts what the list below shows for the stores in view
+  const [attnCounts, setAttnCounts] = useState<{ cover: number; holiday: number; store: number } | null>(null);
 
   const todayShifts = (weekShifts ?? []).filter((s) => toDateString(new Date(s.date)) === todayKey);
   const nowH = now.getHours() + now.getMinutes() / 60;
@@ -93,13 +98,13 @@ export function ManagerDashboardPage() {
   const extraHours = (summaries ?? []).reduce((s, e) => s + e.additionalHours, 0);
   const labourTotal = rotaHours + extraHours;
 
-  const cover = dashboard?.shiftsNeedingCover ?? 0;
-  const holidays = dashboard?.pendingHolidays ?? 0;
-  const otherStores = crossStore?.length ?? 0;
+  const cover = attnCounts?.cover ?? dashboard?.shiftsNeedingCover ?? 0;
+  const holidays = attnCounts?.holiday ?? dashboard?.pendingHolidays ?? 0;
+  const otherStores = attnCounts?.store ?? crossStore?.length ?? 0;
   const attention = cover + holidays + otherStores;
 
   const nextRota = (draftRotas ?? [])
-    .filter((r) => canEditStoreId(r.locationId) && (!selectedStore || !r.locationId || r.locationId === selectedStore))
+    .filter((r) => canEditStoreId(r.locationId) && inScope(r.locationId))
     .sort((a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime())[0];
 
   const dateLine = now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
@@ -230,7 +235,7 @@ export function ManagerDashboardPage() {
               <div className="contents lg:flex lg:flex-col lg:gap-5">
               <Card padding={false} className="order-1 overflow-hidden">
                 <CardHeader title="Needs your attention" className="pb-2" />
-                <AttentionList screen="home" limit={5} />
+                <AttentionList screen="home" limit={5} onCounts={setAttnCounts} />
               </Card>
 
               <Card padding={false} className="order-4">

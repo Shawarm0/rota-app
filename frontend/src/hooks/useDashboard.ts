@@ -1,10 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import * as dashboardApi from "../api/dashboard.api";
 
-export function useDashboard(enabled = true) {
+export function useDashboard(enabled = true, storeId?: string) {
   return useQuery({
-    queryKey: ["dashboard"],
-    queryFn: dashboardApi.getDashboard,
+    queryKey: ["dashboard", storeId ?? ""],
+    queryFn: () => dashboardApi.getDashboard(storeId),
     enabled,
   });
 }

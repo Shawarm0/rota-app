@@ -31,8 +31,8 @@ interface TemplateForm {
 export function ShiftTemplatesPage() {
   const { data: allTemplates, isLoading } = useShiftTemplates();
   // The sidebar's store, plus templates for every store
-  const { storeId: sharedStore } = useStoreView("templates");
-  const templates = allTemplates?.filter((t) => !sharedStore || !t.locationId || t.locationId === sharedStore);
+  const { inScope } = useStoreView("templates");
+  const templates = allTemplates?.filter((t) => inScope(t.locationId));
   const { data: locations } = useLocations();
   const { isOwner, canEditStoreId, storeOptions } = usePermissions();
   const createTemplate = useCreateShiftTemplate();

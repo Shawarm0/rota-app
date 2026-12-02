@@ -37,8 +37,8 @@ function staffFor(people: User[], locations: Location[] | undefined, store: stri
 export function ShiftsToCoverPage() {
   const { data: allShifts, isLoading } = useShiftsToCover();
   // Only the sidebar's store (shifts with no store show everywhere)
-  const { store: sharedStore } = useStoreView("cover");
-  const shifts = allShifts?.filter((s) => !sharedStore || !storeOf(s) || storeOf(s) === sharedStore.name);
+  const { inScopeName } = useStoreView("cover");
+  const shifts = allShifts?.filter((s) => inScopeName(storeOf(s)));
   const { data: employees } = useUsers(STAFF_ROLES);
   const { data: locations } = useLocations();
   const updateShift = useUpdateShift();

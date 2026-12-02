@@ -17,12 +17,12 @@ interface StorePickerProps {
 export function StorePicker({ variant = "pill", screen, className }: StorePickerProps) {
   const isSidebar = variant === "sidebar";
   const view = useStoreView(isSidebar ? undefined : screen);
-  const { store, stores, multi, setStore, storeId, locked, lockedElsewhere, popOut, globalStore, globalId, isLocal } = view;
+  const { store, stores, multi, setStore, storeId, locked, lockedElsewhere, popOut, globalStore, globalId, isLocal, allLabel } = view;
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLButtonElement>(null);
   if (!multi) return null;
 
-  const label = store?.name ?? "All stores";
+  const label = store?.name ?? allLabel;
   const pick = (id: string | null) => {
     setStore(id);
     setOpen(false);
@@ -30,7 +30,8 @@ export function StorePicker({ variant = "pill", screen, className }: StorePicker
 
   const option = (id: string | null, name: string, sub?: string) => {
     const selected = storeId === id;
-    const elsewhere = isSidebar && !!id && lockedElsewhere.has(id);
+    // Stores open in another tab can't be picked here, on the sidebar or a screen
+    const elsewhere = !!id && lockedElsewhere.has(id);
     return (
       <div key={id ?? "all"} className={clsx("group flex items-center rounded-lg transition-colors", selected ? "bg-iris-soft" : !elsewhere && "hover:bg-line-soft")}>
         <button
@@ -88,7 +89,11 @@ export function StorePicker({ variant = "pill", screen, className }: StorePicker
     </div>
   ) : (
     <>
-      {option(null, "All stores", `${stores.length} stores together`)}
+      {option(
+        null,
+        allLabel === "All stores" ? "All stores" : `All stores here: ${allLabel}`,
+        lockedElsewhere.size ? "Stores open in other tabs are left out" : `${stores.length} stores together`,
+      )}
       <div className="my-1 h-px bg-line-soft" />
       {stores.map((s) => option(s.id, s.name, s._count?.users ? `${s._count.users} people` : undefined))}
       {isSidebar ? (
@@ -103,7 +108,7 @@ export function StorePicker({ variant = "pill", screen, className }: StorePicker
               onClick={() => pick(globalId)}
               className="mt-1 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] font-medium text-iris hover:bg-iris-soft"
             >
-              <RotateCcw className="h-3.5 w-3.5" /> Back to {globalStore?.name ?? "All stores"} (sidebar)
+              <RotateCcw className="h-3.5 w-3.5" /> Back to {globalStore?.name ?? allLabel} (sidebar)
             </button>
           )}
           <p className="px-2.5 pb-1 pt-2 text-[12px] leading-snug text-fg-3">Only changes this screen. The store in the sidebar sets every screen.</p>

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { AlertCircle, ArrowLeftRight, Check, Inbox, Sun, X } from "lucide-react";
@@ -69,11 +69,13 @@ interface AttentionListProps {
   onSelect?: (item: AttentionItem) => void;
   // Which screen's store button it follows
   screen?: string;
+  // How many of each kind are waiting in the stores in view, e.g. for the home screen's tile
+  onCounts?: (counts: { all: number; cover: number; holiday: number; store: number }) => void;
 }
 
 // Everything waiting on a manager in one list: shifts needing cover, holiday requests and staff asked to
 // work at another store. Approve and decline happen in place, one at a time or together.
-export function AttentionList({ limit, selectable, selectedId, onSelect, screen = "requests" }: AttentionListProps) {
+export function AttentionList({ limit, selectable, selectedId, onSelect, screen = "requests", onCounts }: AttentionListProps) {
   const navigate = useNavigate();
   const [tab, setTab] = useState<"all" | Kind>("all");
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -81,7 +83,7 @@ export function AttentionList({ limit, selectable, selectedId, onSelect, screen 
   const { data: crossStore } = useCrossStoreRequests(true);
   const { data: holidays, isLoading: holidaysLoading } = useHolidayRequests("PENDING");
   const decide = useDecideCrossStoreRequest();
-  const { storeId: sharedStore } = useStoreView(screen);
+  const { inScope } = useStoreView(screen);
   const { data: staff } = useUsers(STAFF_ROLES);
   const { data: locations } = useLocations();
   const homeOf = (userId: string) => staff?.find((u) => u.id === userId)?.locationId ?? null;
@@ -116,7 +118,7 @@ export function AttentionList({ limit, selectable, selectedId, onSelect, screen 
       list.push({
         id: `store-${r.id}`,
         kind: "store",
-        storeId: homeOf(r.user.id),
+        storeId: r.user.locationId ?? homeOf(r.user.id),
         date: r.date,
         title: `${r.user.firstName} ${r.user.lastName}${r.store ? ` to ${r.store}` : ""}`,
         meta: `${shortDate(r.date)} · ${r.startTime}–${r.endTime}${r.requestedBy ? ` · asked by ${r.requestedBy}` : ""}${r.draft ? " · draft rota" : ""}`,
@@ -155,10 +157,10 @@ export function AttentionList({ limit, selectable, selectedId, onSelect, screen 
     }
     // Only the sidebar's store; anything we can't place stays visible
     return list
-      .filter((i) => !sharedStore || !i.storeId || i.storeId === sharedStore)
+      .filter((i) => inScope(i.storeId))
       .sort((a, b) => a.date.slice(0, 10).localeCompare(b.date.slice(0, 10)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [toCover, crossStore, bookings, rangeShifts, approvedOff, sharedStore, staff, locations]);
+  }, [toCover, crossStore, bookings, rangeShifts, approvedOff, inScope, staff, locations]);
 
   const counts = {
     all: items.length,
@@ -166,6 +168,10 @@ export function AttentionList({ limit, selectable, selectedId, onSelect, screen 
     holiday: items.filter((i) => i.kind === "holiday").length,
     store: items.filter((i) => i.kind === "store").length,
   };
+  useEffect(() => {
+    onCounts?.(counts);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [counts.all, counts.cover, counts.holiday, counts.store]);
   const filtered = tab === "all" ? items : items.filter((i) => i.kind === tab);
   const shown = limit ? filtered.slice(0, limit) : filtered;
   const loading = coverLoading || holidaysLoading;

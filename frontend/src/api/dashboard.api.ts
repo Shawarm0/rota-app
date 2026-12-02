@@ -34,8 +34,9 @@ export interface StaffingDay {
   shiftCount: number;
 }
 
-export async function getDashboard(): Promise<DashboardData> {
-  const { data } = await client.get<DashboardData>("/dashboard");
+// storeId: one store, several separated by commas, or left out for every store
+export async function getDashboard(storeId?: string): Promise<DashboardData> {
+  const { data } = await client.get<DashboardData>("/dashboard", { params: storeId ? { storeId } : undefined });
   return data;
 }
 

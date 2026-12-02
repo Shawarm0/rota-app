@@ -32,7 +32,7 @@ export function AppLayout() {
 
   // ?popout=<store id> (a store opened in a new tab) locks this tab to it;
   // ?store=<id, name or "all"> sets this tab's sidebar store
-  const { stores, setGlobalStore, globalStore, locked, pin } = useStoreView();
+  const { stores, setGlobalStore, globalStore, locked, pin, lockedElsewhere, allLabel } = useStoreView();
   const { lockTab, heartbeat, release, refreshLocks } = useStoreViewState.getState();
   const [params, setParams] = useSearchParams();
   useEffect(() => {
@@ -80,8 +80,8 @@ export function AppLayout() {
 
   // Tabs say which store they show, so side-by-side tabs are easy to tell apart
   useEffect(() => {
-    document.title = globalStore ? `${globalStore.name} · Rota` : "Rota";
-  }, [globalStore, locked]);
+    document.title = globalStore ? `${globalStore.name} · Rota` : lockedElsewhere.size ? `${allLabel} · Rota` : "Rota";
+  }, [globalStore, locked, lockedElsewhere.size, allLabel]);
 
   useEffect(() => {
     if (!userId) return;
