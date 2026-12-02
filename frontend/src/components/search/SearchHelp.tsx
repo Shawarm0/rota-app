@@ -42,6 +42,8 @@ export function SearchHelp({ access, onTry, mod, example }: { access: Access; on
           <dd>Every command you can use</dd>
           <dt><Key>Tab</Key></dt>
           <dd>Accept the grey text</dd>
+          <dt><Key>⇧↵</Key></dt>
+          <dd>Change a shift and stay on it: after {chip("edit tom fri to 10-6")} the box is ready for the next change, like <code className="rounded bg-canvas px-1.5 py-px font-mono text-[12px] text-fg-2">ormskirk</code> or <code className="rounded bg-canvas px-1.5 py-px font-mono text-[12px] text-fg-2">additional</code></dd>
           <dt><Key>↑</Key></dt>
           <dd>In an empty box: what you typed before</dd>
           <dt><span className="rounded border border-line px-1 font-mono text-[11px] text-fg-2">as</span></dt>
