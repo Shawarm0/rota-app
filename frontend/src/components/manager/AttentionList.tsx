@@ -16,6 +16,7 @@ import { useLocations } from "../../hooks/useLocations";
 import { STAFF_ROLES } from "../../types";
 import { EmptyState } from "../ui/EmptyState";
 import { ListSkeleton } from "../ui/Skeleton";
+import { useTabStores } from "../../hooks/useTabStores";
 import type { Shift } from "../../types";
 
 type Kind = "cover" | "holiday" | "store";
@@ -84,6 +85,7 @@ export function AttentionList({ limit, selectable, selectedId, onSelect, screen 
   const { data: holidays, isLoading: holidaysLoading } = useHolidayRequests("PENDING");
   const decide = useDecideCrossStoreRequest();
   const { inScope } = useStoreView(screen);
+  const { allowsId } = useTabStores();
   const { data: staff } = useUsers(STAFF_ROLES);
   const { data: locations } = useLocations();
   const homeOf = (userId: string) => staff?.find((u) => u.id === userId)?.locationId ?? null;
@@ -155,12 +157,14 @@ export function AttentionList({ limit, selectable, selectedId, onSelect, screen 
         onDecline: () => bookingAction.mutate({ ids: b.ids, action: "decide-reject" }),
       });
     }
-    // Only the sidebar's store; anything we can't place stays visible
+    // Only the sidebar's store; anything we can't place stays visible. A store open in its own tab
+    // is decided there, so other tabs don't approve or decline for it.
     return list
       .filter((i) => inScope(i.storeId))
+      .map((i) => (allowsId(i.storeId) ? i : { ...i, onApprove: undefined, onDecline: undefined }))
       .sort((a, b) => a.date.slice(0, 10).localeCompare(b.date.slice(0, 10)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [toCover, crossStore, bookings, rangeShifts, approvedOff, inScope, staff, locations]);
+  }, [toCover, crossStore, bookings, rangeShifts, approvedOff, inScope, allowsId, staff, locations]);
 
   const counts = {
     all: items.length,

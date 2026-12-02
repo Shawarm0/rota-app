@@ -38,6 +38,7 @@ import { useLocations } from "../../hooks/useLocations";
 import { useShiftTemplates } from "../../hooks/useShiftTemplates";
 import { toast } from "../ui/Toast";
 import { useStoreView } from "../../hooks/useStoreView";
+import { useTabStores } from "../../hooks/useTabStores";
 import { useApprovedHolidays } from "../../hooks/useHolidays";
 import { useMarkAllRead } from "../../hooks/useNotifications";
 import { useLogout } from "../../hooks/useAuth";
@@ -104,7 +105,10 @@ export function CommandPalette() {
   const { data: rotas } = useRotas();
   const { data: stores } = useLocations();
   const { data: templates } = useShiftTemplates();
-  const { setGlobalStore, setLocalStore, globalId: sharedStore, locked: tabLocked, lockedElsewhere, popOut } = useStoreView();
+  const { setGlobalStore, setLocalStore, globalId: sharedStore, globalStore, locked: tabLocked, lockedElsewhere, popOut } = useStoreView();
+  // A tab opened for one store works only on it; a store open in its own tab is worked on there
+  const { allowsId } = useTabStores();
+  const notHereNote = tabLocked ? `This tab works only on ${globalStore?.name ?? "one store"}` : "Open in another tab";
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const [recent, setRecent] = useState<Recall[]>(readRecent);
@@ -292,7 +296,9 @@ export function CommandPalette() {
 
     // Shift templates by name or times: start a shift from one, or edit it
     if (canManageStaff && q && !ds) {
-      const matched = (templates ?? []).filter((t) => matchesWords(`${t.name} ${t.startTime} ${t.endTime} template`, q)).slice(0, 4);
+      const matched = (templates ?? [])
+        .filter((t) => (!t.locationId || allowsId(t.locationId)) && matchesWords(`${t.name} ${t.startTime} ${t.endTime} template`, q))
+        .slice(0, 4);
       for (const t of matched) {
         out.push({
           id: `tpl-${t.id}`,
@@ -324,12 +330,13 @@ export function CommandPalette() {
         const label = r.name ? `${r.name} · ${formatRange(r.startDate, r.endDate)}` : formatRange(r.startDate, r.endDate);
         const to = draft ? `/manager/rota-builder?rota=${r.id}` : `/calendar?view=week&date=${r.startDate.slice(0, 10)}`;
         // A rota at another store shows that store on the screen it opens (not the sidebar's).
-        // One at a store open in another tab is looked at there, so two tabs don't edit it.
-        const elsewhere = !!r.locationId && lockedElsewhere.has(r.locationId);
+        // One at a store open in another tab is looked at there, so two tabs don't edit it, and a
+        // tab opened for one store only opens that store's rotas.
+        const elsewhere = !allowsId(r.locationId);
         const open = () => {
           if (elsewhere) {
             setOpen(false);
-            toast(`${r.location?.name ?? "That store"} is open in another tab`, "info");
+            toast(tabLocked ? notHereNote : `${r.location?.name ?? "That store"} is open in another tab`, "info");
             return;
           }
           if (r.locationId) setLocalStore(draft ? "rota" : "calendar", r.locationId);
@@ -339,7 +346,7 @@ export function CommandPalette() {
           id: `rota-${r.id}`,
           kind: "rota",
           label,
-          sub: `${r.location?.name ?? "All stores"} · ${elsewhere ? "Open in another tab" : r.status === "DRAFT" ? "Draft, opens in the rota builder" : "Published, opens in the calendar"}`,
+          sub: `${r.location?.name ?? "All stores"} · ${elsewhere ? notHereNote : r.status === "DRAFT" ? "Draft, opens in the rota builder" : "Published, opens in the calendar"}`,
           icon: icon(CalendarRange),
           run: open,
           recall: { label, sub: "Rota", to },
@@ -374,6 +381,15 @@ export function CommandPalette() {
           });
           out.push({ id: `store-tab-${st.id}`, kind: "store", label: `Open ${st.name} in a new tab`, sub: "Locked to it, beside this one", icon: icon(ExternalLink), run: () => { setOpen(false); popOut(st.id); } });
         }
+        // In a tab opened for another store: just offer it its own tab
+        if (tabLocked && tabLocked !== st.id) {
+          if (!lockedElsewhere.has(st.id)) {
+            out.push({ id: `store-tab-${st.id}`, kind: "store", label: `Open ${st.name} in a new tab`, sub: notHereNote, icon: icon(ExternalLink), run: () => { setOpen(false); popOut(st.id); } });
+          } else {
+            out.push({ id: `store-elsewhere-${st.id}`, kind: "store", label: `${st.name} is open in another tab`, sub: notHereNote, icon: icon(ExternalLink), run: () => setOpen(false) });
+          }
+          continue;
+        }
         if (lockedElsewhere.has(st.id)) {
           out.push({
             id: `store-elsewhere-${st.id}`,
@@ -402,7 +418,7 @@ export function CommandPalette() {
     return SECTIONS.flatMap((sec) => out.filter((r) => r.kind === sec.kind));
     // `actions` is rebuilt with the same inputs below
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, ds, rest, people, rotas, stores, templates, sharedStore, tabLocked, lockedElsewhere, dayShifts, dayHolidays, recent, isManager, isAssistantManager, canManageStaff, role, theme]);
+  }, [query, ds, rest, people, rotas, stores, templates, sharedStore, tabLocked, lockedElsewhere, allowsId, notHereNote, dayShifts, dayHolidays, recent, isManager, isAssistantManager, canManageStaff, role, theme]);
 
   useEffect(() => {
     if (active >= results.length) setActive(Math.max(0, results.length - 1));

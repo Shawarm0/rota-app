@@ -93,6 +93,8 @@ export const useStoreViewState = create<StoreViewState>((set, get) => ({
     set({ tab, last, local: {} });
   },
   chooseLocal: (screen, storeId) => {
+    // A tab opened for one store shows only that store on every screen
+    if (get().locked) return;
     const local = { ...get().local, [screen]: storeId };
     write(() => sessionStorage, LOCAL_KEY, local);
     set({ local });

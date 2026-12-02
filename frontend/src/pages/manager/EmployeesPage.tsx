@@ -16,6 +16,7 @@ import { confirmAction } from "../../lib/confirm";
 import { openPerson } from "../../lib/overlays";
 import { StorePicker } from "../../components/layout/StorePicker";
 import { useStoreView } from "../../hooks/useStoreView";
+import { useTabStores } from "../../hooks/useTabStores";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { useUsers, useCreateUser, useDisableUser, useEnableUser, useResetPassword, useUpdateUser, useDeleteUser } from "../../hooks/useUsers";
 import { useLocations, useCreateLocation, useDeleteLocation, useUpdateLocation } from "../../hooks/useLocations";
@@ -111,6 +112,9 @@ export function EmployeesPage() {
   const [filter, setFilter] = useState("");
   // The store chosen in the sidebar; "" shows everyone
   const { storeId: sharedStore, inScope } = useStoreView("employees");
+  // A tab opened for one store changes only that store; a store open in its own tab is changed there
+  const { allowsId, lockedHere } = useTabStores();
+  const categoryStores = (locations ?? []).filter((l) => allowsId(l.id));
   const [categoryFilter, setCategoryFilter] = useState("");
   // Stores a store manager may also edit (owner only)
   const [storeAccess, setStoreAccess] = useState<Record<string, "view" | "edit">>({});
@@ -289,7 +293,7 @@ export function EmployeesPage() {
                 <Tag className="h-4 w-4" /> Categories
               </Button>
             )}
-            {isOwner && (
+            {isOwner && !lockedHere && (
               <Button variant="secondary" onClick={() => setShowLocations(true)}>
                 <MapPin className="h-4 w-4" /> Stores
               </Button>
@@ -631,6 +635,7 @@ export function EmployeesPage() {
                 <StoreRow
                   key={loc.id}
                   store={loc}
+                  elsewhere={!allowsId(loc.id)}
                   onRename={(name) => updateLocation.mutate({ id: loc.id, name })}
                   onDelete={async () => {
                     const n = loc._count?.users || 0;
@@ -667,7 +672,7 @@ export function EmployeesPage() {
                 onClick={() => {
                   if (newCategoryName.trim()) {
                     createCategory.mutate(
-                      { name: newCategoryName.trim(), color: newCategoryColor, locationId: newCategoryStore || locations?.[0]?.id },
+                      { name: newCategoryName.trim(), color: newCategoryColor, locationId: newCategoryStore || categoryStores[0]?.id },
                       { onSuccess: () => setNewCategoryName("") },
                     );
                   }
@@ -680,8 +685,8 @@ export function EmployeesPage() {
             {isOwner && multiStore && (
               <Select
                 id="newCategoryStore"
-                options={locations?.map((l) => ({ value: l.id, label: l.name })) ?? []}
-                value={newCategoryStore || locations?.[0]?.id}
+                options={categoryStores.map((l) => ({ value: l.id, label: l.name }))}
+                value={newCategoryStore || categoryStores[0]?.id}
                 onChange={(e) => setNewCategoryStore(e.target.value)}
               />
             )}
@@ -689,7 +694,7 @@ export function EmployeesPage() {
           </div>
           {categories && categories.length > 0 ? (
             <div className="divide-y divide-line-soft">
-              {categories.map((cat) => (
+              {categories.filter((cat) => allowsId(cat.locationId)).map((cat) => (
                 <CategoryRow
                   key={cat.id}
                   category={cat}
@@ -750,7 +755,7 @@ function ColourSwatches({ value, onChange }: { value: string; onChange: (c: stri
 }
 
 // A store with rename in place
-function StoreRow({ store, onRename, onDelete }: { store: Location; onRename: (name: string) => void; onDelete: () => void }) {
+function StoreRow({ store, elsewhere, onRename, onDelete }: { store: Location; elsewhere?: boolean; onRename: (name: string) => void; onDelete: () => void }) {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(store.name);
   const save = () => {
@@ -778,19 +783,21 @@ function StoreRow({ store, onRename, onDelete }: { store: Location; onRename: (n
       ) : (
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold">{store.name}</p>
-          <p className="text-xs text-fg-3">{store._count?.users || 0} employees</p>
+          <p className="text-xs text-fg-3">{elsewhere ? "Open in another tab, change it there" : `${store._count?.users || 0} employees`}</p>
         </div>
       )}
-      {editing ? (
+      {elsewhere ? null : editing ? (
         <Button size="sm" onClick={save}>Save</Button>
       ) : (
         <button onClick={() => setEditing(true)} className="flex h-8 w-8 items-center justify-center rounded-lg text-fg-3 hover:bg-line-soft hover:text-fg" aria-label={`Rename ${store.name}`} title="Rename">
           <Pencil className="h-4 w-4" />
         </button>
       )}
-      <button onClick={onDelete} className="flex h-8 w-8 items-center justify-center rounded-lg text-fg-3 transition-colors hover:bg-bad-soft hover:text-bad" aria-label={`Delete ${store.name}`} title="Delete store">
-        <Trash2 className="h-4 w-4" />
-      </button>
+      {!elsewhere && (
+        <button onClick={onDelete} className="flex h-8 w-8 items-center justify-center rounded-lg text-fg-3 transition-colors hover:bg-bad-soft hover:text-bad" aria-label={`Delete ${store.name}`} title="Delete store">
+          <Trash2 className="h-4 w-4" />
+        </button>
+      )}
     </div>
   );
 }

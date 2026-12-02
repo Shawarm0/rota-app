@@ -43,7 +43,8 @@ export function ShiftTemplatesPage() {
   const form = useForm<TemplateForm>();
 
   // All-store templates are the owner's; store managers manage templates for stores they can edit
-  const canManage = (t: ShiftTemplate) => (t.locationId ? canEditStoreId(t.locationId) : isOwner);
+  // Templates for every store aren't changed from a tab that works on one store
+  const canManage = (t: ShiftTemplate) => (t.locationId ? canEditStoreId(t.locationId) : isOwner && canEditStoreId(null));
   const storeSelectOptions = storeOptions(locations, "id").map((o) => (o.value ? o : { ...o, label: "All stores" }));
 
   // From search: /manager/shift-templates?edit=<id>

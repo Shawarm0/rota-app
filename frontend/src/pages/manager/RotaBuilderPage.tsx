@@ -33,6 +33,7 @@ import type { Shift, ShiftStatus, User } from "../../types";
 import clsx from "clsx";
 import { PersonLink } from "../../components/people/PersonLink";
 import { useStoreView } from "../../hooks/useStoreView";
+import { useTabStores } from "../../hooks/useTabStores";
 import { StorePicker } from "../../components/layout/StorePicker";
 import { STAFF_ROLES } from "../../types";
 
@@ -175,6 +176,7 @@ export function RotaBuilderPage() {
   // Drafts at the store chosen in the sidebar (all of theirs when it's All stores)
   // On All stores, drafts at a store another tab is locked to are left to that tab, so two tabs don't edit one rota
   const { storeId: sharedStore, lockedElsewhere } = useStoreView("rota");
+  const { allowsId, lockedHere: tabStoreId } = useTabStores();
   const draftRotas =
     rotas?.filter(
       (r) =>
@@ -192,9 +194,12 @@ export function RotaBuilderPage() {
     if (id) {
       if (!rotas) return;
       const target = rotas.find((r) => r.id === id);
-      if (target?.locationId && lockedElsewhere.has(target.locationId)) {
-        // Its store is open in another tab, so it's edited there
-        toast(`${target.location?.name ?? "That store"} is open in another tab. Edit this rota there.`, "info");
+      if (target && !allowsId(target.locationId)) {
+        // Its store is open in another tab (edited there), or this tab works on another store
+        toast(
+          tabStoreId ? "This tab works only on its own store. Open this rota from another tab." : `${target.location?.name ?? "That store"} is open in another tab. Edit this rota there.`,
+          "info",
+        );
       } else {
         // A rota at another store shows that store on this screen
         if (target && sharedStore && target.locationId !== sharedStore) setStore(target.locationId);

@@ -15,6 +15,7 @@ import { fieldClass } from "../components/ui/styles";
 import { RoleGate } from "../components/auth/RoleGate";
 import { StorePicker } from "../components/layout/StorePicker";
 import { useStoreView } from "../hooks/useStoreView";
+import { useTabStores } from "../hooks/useTabStores";
 import { useUsers } from "../hooks/useUsers";
 import { STAFF_ROLES } from "../types";
 import { confirmAction } from "../lib/confirm";
@@ -63,7 +64,11 @@ export function HolidaysPage() {
   const today = toDateString(new Date());
   // Managers see the sidebar's store: people based there, plus their own requests
   const { inScope } = useStoreView("holidays");
+  const { allowsId } = useTabStores();
   const { data: staff } = useUsers(STAFF_ROLES, isManager || isAssistantManager);
+  // A store open in its own tab decides its people's holidays there
+  const staffHome = useMemo(() => new Map((staff ?? []).map((u) => [u.id, u.locationId])), [staff]);
+  const canDecide = (b: HolidayBooking) => b.canDecide && allowsId(staffHome.get(b.userId));
   const bookings = useMemo(() => {
     const homeOf = new Map((staff ?? []).map((u) => [u.id, u.locationId]));
     const inStore = (requests ?? []).filter((r) => r.userId === myId || !homeOf.has(r.userId) || inScope(homeOf.get(r.userId)));
@@ -159,7 +164,7 @@ export function HolidaysPage() {
                       {b.reason && <p className="mt-0.5 truncate text-[13px] text-fg-3">{b.reason}</p>}
                     </div>
                     <div className="flex flex-shrink-0 items-center gap-1.5">
-                      {b.canDecide && (isManager || (isAssistantManager && b.status === "PENDING")) && (
+                      {canDecide(b) && (isManager || (isAssistantManager && b.status === "PENDING")) && (
                         <>
                           {b.status !== "REJECTED" && b.status !== "CANCELLED" && (
                             <Button variant="secondary" size="sm" className={iconButton} aria-label={`Decline ${name(b)}'s holiday`} title="Decline" onClick={() => act(b, "reject")}>
@@ -173,7 +178,7 @@ export function HolidaysPage() {
                           )}
                         </>
                       )}
-                      {b.canDecide && isManager && (
+                      {canDecide(b) && isManager && (
                         <>
                           <Button variant="ghost" size="sm" className={iconButton} aria-label="Edit" title="Edit" onClick={() => setEditing(b)}>
                             <Pencil className="h-4 w-4" />
