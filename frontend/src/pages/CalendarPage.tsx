@@ -66,7 +66,8 @@ export function CalendarPage() {
   // A person's split day on phones: which of their shifts to edit
   const [pickShifts, setPickShifts] = useState<Shift[] | null>(null);
   const [editingShift, setEditingShift] = useState<Shift | null>(null);
-  const [locationFilter, setLocationFilter] = useState<string>("");
+  // The store picked in the menu; until they pick, managers who see several stores start on their own
+  const [chosenStore, setLocationFilter] = useState<string | null>(null);
   const [showAddShift, setShowAddShift] = useState(false);
   const isDesktop = useIsDesktop();
 
@@ -75,6 +76,8 @@ export function CalendarPage() {
   const userId = useAuthStore((s) => s.user?.id);
   // Assistant managers who also work at another store switch between stores, never both at once
   const oneStoreAtATime = !!calendarStores && calendarStores.length > 1;
+  const { data: visibleStores } = useLocations();
+  const locationFilter = chosenStore ?? (!oneStoreAtATime && isManager && homeStore && (visibleStores?.length ?? 0) > 1 ? homeStore.name : "");
   const viewingOtherStore = oneStoreAtATime && !!locationFilter && locationFilter !== homeStore?.name;
 
   const setView = (v: CalendarView) => {
@@ -91,7 +94,9 @@ export function CalendarPage() {
   useEffect(() => {
     const d = params.get("date");
     const v = params.get("view");
-    if (!d && !v) return;
+    const store = params.get("store");
+    if (!d && !v && store === null) return;
+    if (store !== null) setLocationFilter(store);
     if (d && /^\d{4}-\d{2}-\d{2}$/.test(d)) setCursor(fromDateString(d));
     if (v === "day" || v === "week" || v === "month") setView(v);
     setParams({}, { replace: true });

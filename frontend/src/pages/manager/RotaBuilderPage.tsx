@@ -1,5 +1,6 @@
 import { useState, useMemo, useCallback, useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useSearchParams } from "react-router-dom";
 import { TopBar } from "../../components/layout/TopBar";
 import { Button } from "../../components/ui/Button";
 import { Input } from "../../components/ui/Input";
@@ -105,7 +106,7 @@ export function RotaBuilderPage() {
   const { data: rotas } = useRotas();
   const { data: allEmployees } = useUsers(STAFF_ROLES);
   const { data: locations } = useLocations();
-  const { canEditStoreId, storeOptions } = usePermissions();
+  const { canEditStoreId, storeOptions, homeStore } = usePermissions();
   const isDesktop = useIsDesktop();
   const [selectedRotaId, setSelectedRotaId] = useState<string | null>(null);
   const { data: selectedRota, isLoading: rotaLoading } = useRota(selectedRotaId);
@@ -170,6 +171,33 @@ export function RotaBuilderPage() {
 
   // Store managers only build rotas for the stores they run
   const draftRotas = rotas?.filter((r) => r.status === "DRAFT" && canEditStoreId(r.locationId)) || [];
+
+  const autoPicked = useRef(false);
+  // Links from search: ?rota=<id> opens that rota, ?new=1 starts a new one
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    const id = params.get("rota");
+    if (id) {
+      autoPicked.current = true;
+      setSelectedRotaId(id);
+    }
+    if (params.get("new") && locations) openNewRota();
+    if (id || (params.get("new") && locations)) setParams({}, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params, locations]);
+
+  // Open on the draft they're most likely working on: the current or next one, at their home store if they have one
+  useEffect(() => {
+    if (autoPicked.current || selectedRotaId || !rotas) return;
+    autoPicked.current = true;
+    const today = toDateString(new Date());
+    const current = draftRotas
+      .filter((r) => r.endDate.slice(0, 10) >= today)
+      .sort((a, b) => a.startDate.localeCompare(b.startDate));
+    const pick = current.find((r) => homeStore && r.locationId === homeStore.id) ?? (homeStore ? undefined : current[0]);
+    if (pick) setSelectedRotaId(pick.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rotas]);
 
   // The store's staff, people who also work there, and anyone already on this rota (so no shift is hidden)
   const employees = useMemo(() => {
@@ -496,6 +524,18 @@ export function RotaBuilderPage() {
   // New rotas can only be for stores this person runs
   const locationOptions = storeOptions(locations, "id").map((o) => (o.value ? o : { ...o, label: "All locations" }));
 
+  // Open the form on a store they can use (their home store if they run it) and the next Monday,
+  // so a manager never sends a rota without a store, which the server refuses
+  const openNewRota = () => {
+    const firstStore =
+      locationOptions.find((o) => o.value && o.value === homeStore?.id)?.value ?? locationOptions.find((o) => o.value)?.value ?? locationOptions[0]?.value ?? "";
+    const today = new Date();
+    const nextMonday = addDays(getMonday(today), 7);
+    setNewRota({ name: "", startDate: toDateString(nextMonday), locationId: firstStore });
+    setNewRotaError(null);
+    setShowNewRota(true);
+  };
+
   const isDraft = selectedRota?.status === "DRAFT";
   const editable = !!selectedRota && isDraft && !rotaLoading;
   const visiting = (emp: User) => !!selectedRota?.locationId && emp.locationId !== selectedRota.locationId;
@@ -592,7 +632,7 @@ export function RotaBuilderPage() {
                 <Trash2 className="h-4 w-4" />
               </Button>
             )}
-            <Button variant="secondary" onClick={() => setShowNewRota(true)}>
+            <Button variant="secondary" onClick={openNewRota}>
               <Plus className="h-4 w-4" /> New rota
             </Button>
           </div>
@@ -680,7 +720,7 @@ export function RotaBuilderPage() {
               title="Select or create a rota"
               description="Choose a draft rota to edit, or start a new two-week rota."
               action={
-                <Button onClick={() => setShowNewRota(true)}>
+                <Button onClick={openNewRota}>
                   <Plus className="h-4 w-4" /> New rota
                 </Button>
               }

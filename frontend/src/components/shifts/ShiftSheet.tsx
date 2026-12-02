@@ -213,7 +213,16 @@ export function ShiftSheet({
             <Segmented label="Shift type" className="flex w-full" value={v.status} onChange={pickStatus} options={STATUSES} />
           </div>
         )}
-        {stores.length > 1 && <Select id={`${formId}-store`} label="Store" value={v.location} onChange={(e) => set("location", e.target.value)} options={stores} />}
+        {stores.length > 1 && (
+          <Select
+            id={`${formId}-store`}
+            label="Store"
+            value={v.location}
+            onChange={(e) => set("location", e.target.value)}
+            // A shift with no store of its own uses the rota's; say so rather than look like the first store
+            options={stores.some((o) => o.value === v.location) ? stores : [{ value: v.location, label: v.location || "Rota's store" }, ...stores]}
+          />
+        )}
         <Input id={`${formId}-note`} label="Note (optional)" placeholder="Anything they should know" value={v.notes} onChange={(e) => set("notes", e.target.value)} />
         {extra}
       </form>

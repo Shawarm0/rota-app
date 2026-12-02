@@ -11,6 +11,8 @@ import { usePermissions } from "../../hooks/usePermissions";
 import { PersonPanel } from "../people/PersonPanel";
 import { CommandPalette } from "../search/CommandPalette";
 import { useTheme } from "../../lib/theme";
+import { useOverlays } from "../../lib/overlays";
+import { AdditionalShiftModal } from "../shifts/AdditionalShiftModal";
 
 export function AppLayout() {
   const userId = useAuthStore((s) => s.user?.id);
@@ -21,6 +23,8 @@ export function AppLayout() {
   const { canManageStaff } = usePermissions();
   // Screens with colours worked out in code redraw when the theme changes
   const themeVersion = useTheme((s) => s.version);
+  const addShift = useOverlays((s) => s.addShift);
+  const closeAddShift = useOverlays((s) => s.closeAddShift);
 
   useEffect(() => {
     if (!userId) return;
@@ -51,6 +55,9 @@ export function AppLayout() {
       {!isDesktop && <BottomNav />}
       {!isSystemAdmin && <CommandPalette />}
       {canManageStaff && <PersonPanel />}
+      {canManageStaff && (
+        <AdditionalShiftModal open={!!addShift} onClose={closeAddShift} defaultDate={addShift?.date} defaultUserId={addShift?.userId} />
+      )}
     </div>
   );
 }

@@ -18,7 +18,7 @@ export function useCreateUser() {
       qc.invalidateQueries({ queryKey: ["users"] });
       toast("Employee created", "success");
     },
-    onError: () => toast("Failed to create employee", "error"),
+    onError: (err: any) => toast(err.response?.data?.error?.message || "Failed to create employee", "error"),
   });
 }
 
@@ -76,7 +76,7 @@ export function useResetPassword() {
     mutationFn: ({ id, newPassword }: { id: string; newPassword: string }) =>
       userApi.resetPassword(id, newPassword),
     onSuccess: () => toast("Password reset", "success"),
-    onError: () => toast("Failed to reset password", "error"),
+    onError: (err: any) => toast(err.response?.data?.error?.message || "Failed to reset password", "error"),
   });
 }
 
@@ -85,6 +85,6 @@ export function useChangePassword() {
     mutationFn: ({ currentPassword, newPassword }: { currentPassword: string; newPassword: string }) =>
       userApi.changePassword(currentPassword, newPassword),
     onSuccess: () => toast("Password changed", "success"),
-    onError: () => toast("Failed to change password", "error"),
+    onError: (err: any) => toast(err.response?.data?.error?.message || "Failed to change password", "error"),
   });
 }

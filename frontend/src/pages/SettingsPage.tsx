@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { useMutation } from "@tanstack/react-query";
 import { Bell, CalendarDays, Check, Copy, KeyRound, LogOut, Moon, RefreshCw, User as UserIcon } from "lucide-react";
@@ -38,6 +39,10 @@ export function SettingsPage() {
   const isSystemAdmin = user?.role === "SYSTEM_ADMIN";
   const sections = isSystemAdmin ? SECTIONS.filter((s) => s.id !== "notifications" && s.id !== "calendar") : SECTIONS;
   const [active, setActive] = useState(sections[0].id);
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [hash]);
 
   // Highlight the section in view in the side menu
   useEffect(() => {
