@@ -2,6 +2,7 @@ import { ShiftSheet } from "./ShiftSheet";
 import { useCreateAdditionalShift } from "../../hooks/useShifts";
 import { useUsers } from "../../hooks/useUsers";
 import { useLocations } from "../../hooks/useLocations";
+import { useStoreView } from "../../hooks/useStoreView";
 import { usePermissions } from "../../hooks/usePermissions";
 import { STAFF_ROLES } from "../../types";
 
@@ -24,8 +25,11 @@ export function AdditionalShiftModal({
   const { data: locations } = useLocations();
   const createAdditionalShift = useCreateAdditionalShift();
   const { editableStores, storeOptions } = usePermissions();
+  const { globalStore } = useStoreView();
+  // Only stores this tab may change; it starts on the tab's store
   const stores = storeOptions(locations);
-  const defaultStore = editableStores?.[0]?.name ?? "";
+  const offered = (name: string | null | undefined) => !!name && stores.some((o) => o.value === name);
+  const defaultStore = [globalStore?.name, editableStores?.[0]?.name].find(offered) ?? "";
 
   return (
     <ShiftSheet
@@ -40,7 +44,7 @@ export function AdditionalShiftModal({
       initial={{
         userId: defaultUserId ?? "",
         date: defaultDate ?? "",
-        location: preset?.location ?? (defaultStore || stores[0]?.value || ""),
+        location: offered(preset?.location) ? preset!.location! : defaultStore || stores[0]?.value || "",
         startTime: preset?.startTime ?? "",
         endTime: preset?.endTime ?? "",
         notes: preset?.notes ?? "",

@@ -1,30 +1,20 @@
 import { useCallback, useMemo } from "react";
-import { useAuthStore } from "../stores/authStore";
-import { LOCK_TTL, useStoreViewState } from "../lib/storeView";
+import { useStoreViewState } from "../lib/storeView";
 import { useLocations } from "./useLocations";
 import { usePermissions } from "./usePermissions";
+import { useTabStores } from "./useTabStores";
 
 // The store a screen shows. Pass the screen's name to use its own store button (which only changes
 // that screen); leave it out for the sidebar's store, which every screen starts from.
 export function useStoreView(screen?: string) {
-  const userId = useAuthStore((s) => s.user?.id ?? "");
   const { canManageStaff, homeStore } = usePermissions();
+  const { userId, lockedElsewhere } = useTabStores();
   const { data: locations } = useLocations();
   const state = useStoreViewState();
 
   const stores = useMemo(() => locations ?? [], [locations]);
   const multi = canManageStaff && stores.length > 1;
   const known = (id: string | null | undefined) => !!id && stores.some((s) => s.id === id);
-
-  // Stores other tabs are locked to (theirs while they're open)
-  const lockedElsewhere = useMemo(() => {
-    const now = Date.now();
-    return new Set(
-      Object.entries(state.locks)
-        .filter(([, l]) => l.userId === userId && l.tabId !== state.tabId && now - l.at < LOCK_TTL)
-        .map(([id]) => id),
-    );
-  }, [state.locks, state.tabId, userId]);
 
   const locked = state.locked && state.locked.userId === userId && known(state.locked.storeId) ? state.locked.storeId : null;
   const chosen = userId in state.tab ? state.tab[userId] : state.last[userId];
@@ -39,9 +29,10 @@ export function useStoreView(screen?: string) {
           ? chosen!
           : fallback;
 
-  // A screen's own choice counts unless that store has since been opened in another tab
+  // A screen's own choice counts unless that store has since been opened in another tab.
+  // A tab opened for one store shows only that store, on every screen.
   const localChoice = screen ? state.local[screen] : undefined;
-  const localOk = localChoice !== undefined && (localChoice === null || (known(localChoice) && !lockedElsewhere.has(localChoice)));
+  const localOk = !locked && localChoice !== undefined && (localChoice === null || (known(localChoice) && !lockedElsewhere.has(localChoice)));
   const storeId = !multi ? null : screen && localOk ? localChoice! : globalId;
   const store = storeId ? (stores.find((s) => s.id === storeId) ?? null) : null;
   const globalStore = globalId ? (stores.find((s) => s.id === globalId) ?? null) : null;

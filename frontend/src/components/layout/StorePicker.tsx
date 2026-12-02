@@ -23,6 +23,26 @@ export function StorePicker({ variant = "pill", screen, className }: StorePicker
   if (!multi) return null;
 
   const label = store?.name ?? allLabel;
+
+  // A tab opened for one store works only on that store, so a screen's button just says which
+  if (!isSidebar && locked) {
+    return (
+      <div
+        role="note"
+        aria-label={`Store on this screen: ${label}. This tab works only on ${label}`}
+        title={`This tab works only on ${label}. Close it to work on other stores here.`}
+        className={clsx(
+          "inline-flex h-[38px] max-w-full items-center gap-2 rounded-full border border-line-strong bg-canvas pl-2 pr-3 text-sm font-medium text-fg-2",
+          className,
+        )}
+      >
+        <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-iris-soft text-iris">
+          <Lock className="h-3.5 w-3.5" />
+        </span>
+        <span className="min-w-0 flex-1 truncate text-left">{label}</span>
+      </div>
+    );
+  }
   const pick = (id: string | null) => {
     setStore(id);
     setOpen(false);
@@ -83,8 +103,8 @@ export function StorePicker({ variant = "pill", screen, className }: StorePicker
         <Lock className="h-4 w-4" />
       </span>
       <p className="text-[13px] leading-snug text-fg-2">
-        This tab is locked to <span className="font-semibold text-fg">{globalStore?.name}</span>. Each screen's store button can still show another store. Close the tab to
-        free {globalStore?.name} for your other tabs.
+        This tab works only on <span className="font-semibold text-fg">{globalStore?.name}</span>, and your other tabs can't change it. Close this tab to put things back to
+        normal.
       </p>
     </div>
   ) : (
