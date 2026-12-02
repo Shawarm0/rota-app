@@ -108,7 +108,8 @@ export async function listPendingApprovals(req: Request) {
       endTime: true,
       location: true,
       requestedById: true,
-      user: { select: { id: true, firstName: true, lastName: true } },
+      // Their home store, whose manager approves
+      user: { select: { id: true, firstName: true, lastName: true, locationId: true } },
       rota: { select: { status: true, location: { select: { name: true } } } },
     },
     orderBy: [{ date: "asc" }, { startTime: "asc" }],

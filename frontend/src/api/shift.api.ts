@@ -68,7 +68,8 @@ export interface CrossStoreRequest {
   store: string | null;
   draft: boolean;
   requestedBy: string | null;
-  user: { id: string; firstName: string; lastName: string };
+  // locationId: their home store, whose manager approves
+  user: { id: string; firstName: string; lastName: string; locationId?: string | null };
 }
 
 export async function listCrossStoreRequests(): Promise<CrossStoreRequest[]> {

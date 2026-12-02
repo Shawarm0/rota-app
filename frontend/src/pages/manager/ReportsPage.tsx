@@ -62,11 +62,12 @@ export function ReportsPage() {
   // Store managers start on their own store; the owner starts on every store
   const { homeStore } = usePermissions();
   const { data: locations } = useLocations();
-  const { storeId: sharedStore, multi } = useStoreView("reports");
+  const { storeId: sharedStore, multi, storeParam, splitByStore, label } = useStoreView("reports");
 
-  // The sidebar's store; one store's managers report on their own store
-  const storeId = sharedStore ?? (multi ? "" : (homeStore?.id ?? ""));
-  const store = locations?.find((l) => l.id === storeId);
+  // The screen's store; one store's managers report on their own store. With some stores open in
+  // other tabs, "all stores" here means the ones left.
+  const storeId = storeParam ?? sharedStore ?? (multi ? "" : (homeStore?.id ?? ""));
+  const store = splitByStore ? { id: storeId, name: label } : locations?.find((l) => l.id === storeId);
 
   // Matches the server's limit of a year per report
   const validRange = !!from && !!to && from <= to && daysInclusive(from, to) <= 367;

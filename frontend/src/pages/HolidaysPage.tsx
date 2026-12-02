@@ -62,13 +62,13 @@ export function HolidaysPage() {
 
   const today = toDateString(new Date());
   // Managers see the sidebar's store: people based there, plus their own requests
-  const { storeId: sharedStore } = useStoreView("holidays");
+  const { inScope } = useStoreView("holidays");
   const { data: staff } = useUsers(STAFF_ROLES, isManager || isAssistantManager);
   const bookings = useMemo(() => {
     const homeOf = new Map((staff ?? []).map((u) => [u.id, u.locationId]));
-    const inStore = (requests ?? []).filter((r) => !sharedStore || r.userId === myId || !homeOf.has(r.userId) || homeOf.get(r.userId) === sharedStore);
+    const inStore = (requests ?? []).filter((r) => r.userId === myId || !homeOf.has(r.userId) || inScope(homeOf.get(r.userId)));
     return groupHolidays(inStore);
-  }, [requests, sharedStore, staff, myId]);
+  }, [requests, inScope, staff, myId]);
   const lists = useMemo(() => {
     const byStart = (a: HolidayBooking, b: HolidayBooking) => a.start.localeCompare(b.start);
     return {

@@ -110,7 +110,7 @@ export function EmployeesPage() {
   const [newCategoryStore, setNewCategoryStore] = useState("");
   const [filter, setFilter] = useState("");
   // The store chosen in the sidebar; "" shows everyone
-  const { storeId: sharedStore } = useStoreView("employees");
+  const { storeId: sharedStore, inScope } = useStoreView("employees");
   const [categoryFilter, setCategoryFilter] = useState("");
   // Stores a store manager may also edit (owner only)
   const [storeAccess, setStoreAccess] = useState<Record<string, "view" | "edit">>({});
@@ -221,6 +221,8 @@ export function EmployeesPage() {
     (u) =>
       `${u.firstName} ${u.lastName}`.toLowerCase().includes(filter.toLowerCase()) &&
       matchesFilter(u.locationId, storeFilter) &&
+      // On "all stores" with some open in other tabs, people based at those stay in those tabs
+      (storeFilter || inScope(u.locationId)) &&
       matchesFilter(u.categoryId, categoryFilter),
   );
   const isFiltering = Boolean(filter || storeFilter || categoryFilter);

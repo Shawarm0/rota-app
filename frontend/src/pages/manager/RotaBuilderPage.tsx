@@ -191,11 +191,16 @@ export function RotaBuilderPage() {
     const id = params.get("rota");
     if (id) {
       if (!rotas) return;
-      // A rota at another store switches the sidebar's store to it
       const target = rotas.find((r) => r.id === id);
-      if (target && sharedStore && target.locationId !== sharedStore) setStore(target.locationId);
-      autoPicked.current = true;
-      setSelectedRotaId(id);
+      if (target?.locationId && lockedElsewhere.has(target.locationId)) {
+        // Its store is open in another tab, so it's edited there
+        toast(`${target.location?.name ?? "That store"} is open in another tab. Edit this rota there.`, "info");
+      } else {
+        // A rota at another store shows that store on this screen
+        if (target && sharedStore && target.locationId !== sharedStore) setStore(target.locationId);
+        autoPicked.current = true;
+        setSelectedRotaId(id);
+      }
     }
     if (params.get("new") && locations) openNewRota();
     if (id || (params.get("new") && locations)) setParams({}, { replace: true });
@@ -208,13 +213,18 @@ export function RotaBuilderPage() {
     if (!rotas || params.get("rota")) return;
     // Switching store in the sidebar moves to that store's draft
     const keep = selectedRotaId && draftRotas.some((r) => r.id === selectedRotaId);
-    if (keep || (autoPicked.current && !sharedStore && selectedRotaId)) return;
+    // A rota whose store has since been opened in another tab is left to that tab
+    const selected = rotas.find((r) => r.id === selectedRotaId);
+    const movedAway = !!selected?.locationId && lockedElsewhere.has(selected.locationId);
+    if (keep || (autoPicked.current && !sharedStore && selectedRotaId && !movedAway)) return;
     autoPicked.current = true;
     const today = toDateString(new Date());
     const current = draftRotas
       .filter((r) => r.endDate.slice(0, 10) >= today)
       .sort((a, b) => a.startDate.localeCompare(b.startDate));
-    const pick = sharedStore ? current[0] : (current.find((r) => homeStore && r.locationId === homeStore.id) ?? (homeStore ? undefined : current[0]));
+    // Their home store's draft; if that store is open in another tab, the first of the rest
+    const homeHere = homeStore && !lockedElsewhere.has(homeStore.id);
+    const pick = sharedStore ? current[0] : (current.find((r) => homeHere && r.locationId === homeStore.id) ?? (homeHere ? undefined : current[0]));
     setSelectedRotaId(pick?.id ?? null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rotas, sharedStore, lockedElsewhere]);

@@ -8,7 +8,8 @@ import { getVisibleStores } from "../middleware/authorize.js";
 
 export const getDashboard: RequestHandler = async (req, res, next) => {
   try {
-    const data = await dashboardService.getDashboardData(req.user!.businessId!, await getVisibleStores(req));
+    // Counted for the stores a tab shows (?storeId=), or every store the user can see
+    const data = await dashboardService.getDashboardData(req.user!.businessId!, await storesToReport(req));
     res.json(data);
   } catch (err) {
     next(err);
@@ -50,13 +51,16 @@ function reportRange(req: Request) {
 }
 
 // The stores to report on: the visible stores, narrowed to ?storeId when one is chosen
+// storeId: one store's id, or several separated by commas (e.g. every store but those open in
+// another tab); left out for every store the user can see
 async function storesToReport(req: Request) {
   const visible = await getVisibleStores(req);
-  const storeId = req.query.storeId as string | undefined;
-  if (!storeId) return visible;
-  if (visible) return visible.filter((s) => s.id === storeId);
-  const store = await findStore(req.user!.businessId!, storeId);
-  return store ? [store] : [];
+  const raw = typeof req.query.storeId === "string" ? req.query.storeId : "";
+  const ids = [...new Set(raw.split(",").map((id) => id.trim()).filter(Boolean))].slice(0, 50);
+  if (!ids.length) return visible;
+  if (visible) return visible.filter((s) => ids.includes(s.id));
+  const found = await Promise.all(ids.map((id) => findStore(req.user!.businessId!, id)));
+  return found.filter((s): s is NonNullable<typeof s> => !!s);
 }
 
 export const getEmployeeSummaries: RequestHandler = async (req, res, next) => {

@@ -36,6 +36,7 @@ import { useUsers } from "../../hooks/useUsers";
 import { useRotas } from "../../hooks/useRotas";
 import { useLocations } from "../../hooks/useLocations";
 import { useShiftTemplates } from "../../hooks/useShiftTemplates";
+import { toast } from "../ui/Toast";
 import { useStoreView } from "../../hooks/useStoreView";
 import { useApprovedHolidays } from "../../hooks/useHolidays";
 import { useMarkAllRead } from "../../hooks/useNotifications";
@@ -322,8 +323,15 @@ export function CommandPalette() {
         const draft = r.status === "DRAFT" && canEditStoreId(r.locationId);
         const label = r.name ? `${r.name} · ${formatRange(r.startDate, r.endDate)}` : formatRange(r.startDate, r.endDate);
         const to = draft ? `/manager/rota-builder?rota=${r.id}` : `/calendar?view=week&date=${r.startDate.slice(0, 10)}`;
-        // A rota at another store shows that store on the screen it opens (not the sidebar's)
+        // A rota at another store shows that store on the screen it opens (not the sidebar's).
+        // One at a store open in another tab is looked at there, so two tabs don't edit it.
+        const elsewhere = !!r.locationId && lockedElsewhere.has(r.locationId);
         const open = () => {
+          if (elsewhere) {
+            setOpen(false);
+            toast(`${r.location?.name ?? "That store"} is open in another tab`, "info");
+            return;
+          }
           if (r.locationId) setLocalStore(draft ? "rota" : "calendar", r.locationId);
           go(to)();
         };
@@ -331,7 +339,7 @@ export function CommandPalette() {
           id: `rota-${r.id}`,
           kind: "rota",
           label,
-          sub: `${r.location?.name ?? "All stores"} · ${r.status === "DRAFT" ? "Draft, opens in the rota builder" : "Published, opens in the calendar"}`,
+          sub: `${r.location?.name ?? "All stores"} · ${elsewhere ? "Open in another tab" : r.status === "DRAFT" ? "Draft, opens in the rota builder" : "Published, opens in the calendar"}`,
           icon: icon(CalendarRange),
           run: open,
           recall: { label, sub: "Rota", to },
@@ -365,6 +373,17 @@ export function CommandPalette() {
             run: switchGlobal(st.id),
           });
           out.push({ id: `store-tab-${st.id}`, kind: "store", label: `Open ${st.name} in a new tab`, sub: "Locked to it, beside this one", icon: icon(ExternalLink), run: () => { setOpen(false); popOut(st.id); } });
+        }
+        if (lockedElsewhere.has(st.id)) {
+          out.push({
+            id: `store-elsewhere-${st.id}`,
+            kind: "store",
+            label: `${st.name} is open in another tab`,
+            sub: "Its calendar, team and hours are there",
+            icon: icon(ExternalLink),
+            run: () => setOpen(false),
+          });
+          continue;
         }
         out.push({ id: `store-cal-${st.id}`, kind: "store", label: `${st.name} calendar`, icon: icon(CalendarDays), run: showOn("calendar", st.id, "/calendar") });
         out.push({ id: `store-team-${st.id}`, kind: "store", label: `${st.name} team`, icon: icon(Users), run: showOn("employees", st.id, "/manager/employees") });

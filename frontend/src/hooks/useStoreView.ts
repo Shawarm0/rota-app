@@ -39,8 +39,10 @@ export function useStoreView(screen?: string) {
           ? chosen!
           : fallback;
 
+  // A screen's own choice counts unless that store has since been opened in another tab
   const localChoice = screen ? state.local[screen] : undefined;
-  const storeId = !multi ? null : screen && localChoice !== undefined && (localChoice === null || known(localChoice)) ? localChoice : globalId;
+  const localOk = localChoice !== undefined && (localChoice === null || (known(localChoice) && !lockedElsewhere.has(localChoice)));
+  const storeId = !multi ? null : screen && localOk ? localChoice! : globalId;
   const store = storeId ? (stores.find((s) => s.id === storeId) ?? null) : null;
   const globalStore = globalId ? (stores.find((s) => s.id === globalId) ?? null) : null;
 
@@ -70,8 +72,24 @@ export function useStoreView(screen?: string) {
     [userId, chooseGlobal],
   );
 
-  // What to call the current view: the store, "All stores", or their one store
-  const label = store?.name ?? (multi ? "All stores" : (homeStore?.name ?? "All stores"));
+  // The stores in view: one, or on "All stores" every store except those open in other tabs.
+  // null when nothing needs filtering (one store's managers, or all stores with none in other tabs).
+  const remaining = stores.filter((s) => !lockedElsewhere.has(s.id));
+  const scope = !multi ? null : store ? [store] : lockedElsewhere.size ? remaining : null;
+  const scopeIds = scope ? scope.map((s) => s.id) : null;
+  const scopeNames = scope ? scope.map((s) => s.name) : null;
+  // Items with no store (e.g. a shift with no store set) show in every view
+  const inScope = useCallback((id: string | null | undefined) => !scopeIds || !id || scopeIds.includes(id), [scopeIds]);
+  const inScopeName = useCallback((name: string | null | undefined) => !scopeNames || !name || scopeNames.includes(name), [scopeNames]);
+
+  // "All stores" while some are in other tabs names what's left: "Ormskirk & Euxton", or "All but Skelmersdale"
+  const allLabel = (() => {
+    if (!lockedElsewhere.size) return "All stores";
+    if (remaining.length <= 2) return remaining.map((s) => s.name).join(" & ") || "No stores";
+    return `All but ${stores.filter((s) => lockedElsewhere.has(s.id)).map((s) => s.name).join(" & ")}`;
+  })();
+  // What to call the current view: the store, all stores, or their one store
+  const label = store?.name ?? (multi ? allLabel : (homeStore?.name ?? "All stores"));
 
   return {
     storeId,
@@ -80,6 +98,15 @@ export function useStoreView(screen?: string) {
     multi,
     label,
     isAll: multi && !storeId,
+    allLabel,
+    scopeIds,
+    scopeNames,
+    inScope,
+    inScopeName,
+    // Several stores in view (all but those open in other tabs)
+    splitByStore: !!scope && scope.length > 1,
+    // For the server's store filter (one id, several separated by commas, or undefined for all)
+    storeParam: scopeIds ? scopeIds.join(",") || "none" : undefined,
     // Changed by this screen's button, so not the same as the sidebar's
     isLocal: !!screen && localChoice !== undefined && storeId !== globalId,
     globalId,
