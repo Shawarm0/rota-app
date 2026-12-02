@@ -72,6 +72,9 @@ interface Result {
   fill?: string;
   // A command's quick key, shown as a badge
   quickKey?: string;
+  // What ↵ does on it, and the heading it's listed under (for a command's choices)
+  action?: string;
+  group?: string;
 }
 type Recall = { label: string; sub?: string; to?: string; personId?: string; action?: string };
 
@@ -138,7 +141,8 @@ export function CommandPalette() {
   const { allowsId } = useTabStores();
   const notHereNote = tabLocked ? `This tab works only on ${globalStore?.name ?? "one store"}` : "Open in another tab";
   const [query, setQuery] = useState("");
-  const [active, setActive] = useState(0);
+  // null: the default row (the command, or its first choice while it still needs one)
+  const [picked, setActive] = useState<number | null>(null);
   const [recent, setRecent] = useState<Recall[]>(() => readList<Recall>(RECENT_KEY, 5));
   const [history, setHistory] = useState<string[]>(() => readList<string>(HISTORY_KEY, 30));
   // Where ↑ is in what was typed before (-1: not looking back)
@@ -176,7 +180,7 @@ export function CommandPalette() {
   useEffect(() => {
     if (!open) {
       setQuery("");
-      setActive(0);
+      setActive(null);
       setBack(-1);
       setArmed(null);
     } else {
@@ -187,7 +191,7 @@ export function CommandPalette() {
 
   const type = (text: string) => {
     setQuery(text);
-    setActive(0);
+    setActive(null);
     setArmed(null);
     setBack(-1);
   };
@@ -555,9 +559,11 @@ export function CommandPalette() {
         id: `choice-${c.id}`,
         kind: "choice",
         label: c.label,
-        sub: c.sub ?? (c.fill ? "↵ use this" : undefined),
+        sub: c.sub,
         icon: c.person ? <Avatar firstName={c.person.firstName} lastName={c.person.lastName} size="xs" /> : icon(CornerDownLeft),
         fill: c.fill,
+        action: c.action,
+        group: c.group,
         run: c.run ?? (() => undefined),
       };
     }
@@ -565,9 +571,9 @@ export function CommandPalette() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query, plainQuery, scope, match, plan, ds, rest, people, rotas, stores, templates, sharedStore, tabLocked, lockedElsewhere, allowsId, notHereNote, dayShifts, dayHolidays, recent, isManager, isAssistantManager, canManageStaff, role, theme, access, sample]);
 
-  useEffect(() => {
-    if (active >= results.length) setActive(Math.max(0, results.length - 1));
-  }, [results.length, active]);
+  // A command that still needs something starts on its first choice, so ↵ picks it
+  const firstChoice = results.findIndex((r) => r.kind === "choice");
+  const active = Math.min(picked ?? (plan && !plan.ready && firstChoice > 0 ? firstChoice : 0), Math.max(0, results.length - 1));
   useEffect(() => {
     list.current?.querySelector(`[data-i="${active}"]`)?.scrollIntoView({ block: "nearest" });
   }, [active]);
@@ -667,9 +673,10 @@ export function CommandPalette() {
     if (plan && match) {
       if (armedNow) return [["↵", `again to ${plan.runLabel.toLowerCase()}`], ["Esc", "cancel"]];
       const hints: [string, string][] = [];
-      if (plan.ready && plan.run) hints.push(["↵", plan.runLabel]);
+      if (activeResult?.kind === "choice") hints.push(["↵", activeResult.fill !== undefined ? "use this" : (activeResult.action ?? "choose")], ["↑↓", "move"]);
+      else if (plan.ready && plan.run) hints.push(["↵", plan.runLabel]);
       else if (plan.alt) hints.push(["↵", plan.alt.label]);
-      if (plan.ready && plan.alt) hints.push([`${MOD} ↵`, plan.alt.label]);
+      if (plan.alt && (plan.ready || activeResult?.kind === "choice")) hints.push([`${MOD} ↵`, plan.alt.label]);
       if (ghost.complete) hints.push(["Tab", "complete"]);
       if (!match.viaKey && match.def.key) hints.push([match.def.key, "quick key"]);
       hints.push(["?", "help"]);
@@ -722,7 +729,7 @@ export function CommandPalette() {
                     const n = back - 1;
                     setBack(n);
                     setQuery(n >= 0 ? history[n] : "");
-                  } else setActive((a) => Math.min(results.length - 1, a + 1));
+                  } else setActive(Math.min(results.length - 1, active + 1));
                 } else if (e.key === "ArrowUp") {
                   e.preventDefault();
                   // Spotlight-style: ↑ in an empty box (or while looking back) brings back earlier searches
@@ -730,13 +737,17 @@ export function CommandPalette() {
                     const n = back + 1;
                     setBack(n);
                     setQuery(history[n]);
-                    setActive(0);
-                  } else setActive((a) => Math.max(0, a - 1));
+                    setActive(null);
+                  } else setActive(Math.max(0, active - 1));
                 } else if (e.key === "Backspace" && scope === "help" && query === "?") {
                   // Leaves the cheat sheet
                 } else if (e.key === "Enter") {
                   e.preventDefault();
-                  if (activeResult) run(activeResult, e.metaKey || e.ctrlKey);
+                  // ⌘/Ctrl+↵: the full form (or screen) for the command, wherever the highlight is
+                  if ((e.metaKey || e.ctrlKey) && plan?.alt) {
+                    rememberTyped(query);
+                    plan.alt.run();
+                  } else if (activeResult) run(activeResult);
                 }
               }}
               role="combobox"
@@ -766,12 +777,14 @@ export function CommandPalette() {
                   Nothing matches “{query}”. Type <Key>/</Key> for commands or <Key>?</Key> for help.
                 </p>
               )}
-              {SECTIONS.map((sec) => {
+              {SECTIONS.flatMap((sec) => {
                 const items = results.filter((r) => r.kind === sec.kind);
-                if (!items.length) return null;
-                return (
-                  <div key={sec.kind} role="group" aria-label={sec.label}>
-                    <div className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-fg-3">{sec.label}</div>
+                if (!items.length) return [];
+                // A command's choices can come under several headings ("Who gets it", "Or another open shift")
+                const groups = sec.kind === "choice" ? [...new Set(items.map((r) => r.group ?? sec.label))].map((g) => ({ label: g, items: items.filter((r) => (r.group ?? sec.label) === g) })) : [{ label: sec.label, items }];
+                return groups.map(({ label, items }) => (
+                  <div key={`${sec.kind}-${label}`} role="group" aria-label={label}>
+                    <div className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-fg-3">{label}</div>
                     {items.map((r) => {
                       const i = results.indexOf(r);
                       if (r.id.startsWith("command-") && plan && match) {
@@ -807,12 +820,21 @@ export function CommandPalette() {
                             {r.sub && <span className={clsx("tnum block truncate text-[12px] text-fg-3", r.kind === "suggest" && "font-mono")}>{r.sub}</span>}
                           </span>
                           {r.quickKey && <QuickKey k={r.quickKey} />}
-                          {i === active && (r.fill !== undefined ? <Key>Tab</Key> : <CornerDownLeft className="h-3.5 w-3.5 flex-shrink-0 text-fg-3" />)}
+                          {i === active &&
+                            (r.action ? (
+                              <span className="inline-flex flex-shrink-0 items-center gap-1 rounded-md bg-iris px-2 py-1 text-[12px] font-semibold text-white">
+                                {r.action} <CornerDownLeft className="h-3.5 w-3.5" />
+                              </span>
+                            ) : r.fill !== undefined ? (
+                              <Key>Tab</Key>
+                            ) : (
+                              <CornerDownLeft className="h-3.5 w-3.5 flex-shrink-0 text-fg-3" />
+                            ))}
                         </div>
                       );
                     })}
                   </div>
-                );
+                ));
               })}
             </>
           )}
