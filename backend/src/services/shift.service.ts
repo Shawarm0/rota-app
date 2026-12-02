@@ -1,5 +1,6 @@
 import { ShiftStatus } from "@prisma/client";
 import prisma from "../lib/db.js";
+import { notFinished, ukNow } from "../lib/ukTime.js";
 import { sendPush } from "./push.service.js";
 import { findLocationId, findStoreManagerIds } from "./recipients.service.js";
 import { shiftMinutes } from "../lib/shiftHours.js";
@@ -228,11 +229,13 @@ export async function getAvailableShifts(businessId: string, userId: string) {
   const storeNames = [user?.location?.name, ...(user?.workStores.map((w) => w.location.name) ?? [])].filter(
     (name): name is string => Boolean(name),
   );
-  return prisma.shift.findMany({
+  // From the start of today (UK); today's shifts stay until they finish
+  const now = ukNow();
+  const shifts = await prisma.shift.findMany({
     where: {
       rota: { businessId, status: "PUBLISHED" },
       status: "AVAILABLE",
-      date: { gte: new Date() },
+      date: { gte: now.start },
       ...(storeNames.length ? { OR: [{ location: { in: storeNames } }, { location: null }] } : {}),
     },
     include: {
@@ -241,6 +244,7 @@ export async function getAvailableShifts(businessId: string, userId: string) {
     },
     orderBy: [{ date: "asc" }, { startTime: "asc" }],
   });
+  return shifts.filter((s) => notFinished(s, now));
 }
 
 export async function claimShift(shiftId: string, userId: string) {

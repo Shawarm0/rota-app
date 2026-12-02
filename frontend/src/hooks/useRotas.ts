@@ -27,7 +27,7 @@ export function useCreateRota() {
       qc.invalidateQueries({ queryKey: ["rotas"] });
       toast("Rota created", "success");
     },
-    onError: () => toast("Failed to create rota", "error"),
+    onError: (err: any) => toast(err.response?.data?.error?.message || "Failed to create rota", "error"),
   });
 }
 
@@ -40,7 +40,7 @@ export function usePublishRota() {
       qc.invalidateQueries({ queryKey: ["rota"] });
       toast("Rota published! Employees have been notified.", "success");
     },
-    onError: () => toast("Failed to publish rota", "error"),
+    onError: (err: any) => toast(err.response?.data?.error?.message || "Failed to publish rota", "error"),
   });
 }
 

@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Check, ChevronLeft, ChevronRight, Pencil, Plus, Sun, Trash2, X } from "lucide-react";
 import clsx from "clsx";
@@ -47,6 +48,13 @@ export function HolidaysPage() {
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<HolidayBooking | null>(null);
   const [tab, setTab] = useState<Tab | null>(null);
+  // From search: /holidays?request=1 opens the request form
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    if (!params.get("request")) return;
+    setShowForm(true);
+    setParams({}, { replace: true });
+  }, [params, setParams]);
 
   const today = toDateString(new Date());
   const bookings = useMemo(() => groupHolidays(requests ?? []), [requests]);

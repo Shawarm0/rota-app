@@ -107,7 +107,8 @@ export function EmployeesPage() {
   // The owner picks which store a new category is for; store managers always use their own
   const [newCategoryStore, setNewCategoryStore] = useState("");
   const [filter, setFilter] = useState("");
-  const [storeFilter, setStoreFilter] = useState("");
+  // Managers who see several stores start on their own store's team; "" shows everyone
+  const [chosenStore, setStoreFilter] = useState<string | null>(null);
   const [categoryFilter, setCategoryFilter] = useState("");
   // Stores a store manager may also edit (owner only)
   const [storeAccess, setStoreAccess] = useState<Record<string, "view" | "edit">>({});
@@ -136,6 +137,17 @@ export function EmployeesPage() {
   useEffect(() => {
     const resetId = params.get("reset");
     const personId = params.get("person");
+    const store = params.get("store");
+    if (params.get("add")) {
+      setShowCreate(true);
+      setParams({}, { replace: true });
+      return;
+    }
+    if (store) {
+      setStoreFilter(store);
+      setParams({}, { replace: true });
+      return;
+    }
     if (!resetId && !personId) return;
     if (resetId) setResetUserId(resetId);
     if (personId) {
@@ -203,6 +215,8 @@ export function EmployeesPage() {
   };
   const editAccess = editForm.watch("access");
   const editStore = editForm.watch("locationId");
+
+  const storeFilter = chosenStore ?? (homeStore && (locations?.length ?? 0) > 1 ? homeStore.id : "");
 
   // "" = all, "none" = not set, otherwise an id
   const matchesFilter = (value: string | null | undefined, selected: string) =>

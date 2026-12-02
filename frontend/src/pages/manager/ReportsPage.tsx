@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, BarChart3, Download, FileText } from "lucide-react";
 import clsx from "clsx";
@@ -62,6 +63,14 @@ export function ReportsPage() {
   const { homeStore } = usePermissions();
   const { data: locations } = useLocations();
   const [storeFilter, setStoreFilter] = useState<string | null>(null);
+  // From search: /manager/reports?store=<id>
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    const store = params.get("store");
+    if (store === null) return;
+    setStoreFilter(store);
+    setParams({}, { replace: true });
+  }, [params, setParams]);
   const storeId = storeFilter ?? homeStore?.id ?? "";
   const store = locations?.find((l) => l.id === storeId);
 
