@@ -39,6 +39,8 @@ import type { HolidayRequest, Shift } from "../types";
 import { useAuthStore } from "../stores/authStore";
 import { STAFF_ROLES } from "../types";
 import { ShiftSheet } from "../components/shifts/ShiftSheet";
+import { StorePicker } from "../components/layout/StorePicker";
+import { useStoreView } from "../hooks/useStoreView";
 import { confirmAction } from "../lib/confirm";
 
 const VIEWS: { value: CalendarView; label: string }[] = [
@@ -66,8 +68,8 @@ export function CalendarPage() {
   // A person's split day on phones: which of their shifts to edit
   const [pickShifts, setPickShifts] = useState<Shift[] | null>(null);
   const [editingShift, setEditingShift] = useState<Shift | null>(null);
-  // The store picked in the menu; until they pick, managers who see several stores start on their own
-  const [chosenStore, setLocationFilter] = useState<string | null>(null);
+  // Assistant managers who work at two stores without seeing others pick here; everyone else uses the sidebar's store
+  const [assistantStore, setLocationFilter] = useState<string>("");
   const [showAddShift, setShowAddShift] = useState(false);
   const isDesktop = useIsDesktop();
 
@@ -76,8 +78,15 @@ export function CalendarPage() {
   const userId = useAuthStore((s) => s.user?.id);
   // Assistant managers who also work at another store switch between stores, never both at once
   const oneStoreAtATime = !!calendarStores && calendarStores.length > 1;
-  const { data: visibleStores } = useLocations();
-  const locationFilter = chosenStore ?? (!oneStoreAtATime && isManager && homeStore && (visibleStores?.length ?? 0) > 1 ? homeStore.name : "");
+  const { store: sharedStore, multi: sharedPicker, setStoreByName } = useStoreView();
+  // By store name; "" is every store (or, for those assistant managers, their home store)
+  const locationFilter = sharedPicker
+    ? oneStoreAtATime
+      ? sharedStore && sharedStore.id !== homeStore?.id && calendarStores.some((c) => c.id === sharedStore.id)
+        ? sharedStore.name
+        : ""
+      : (sharedStore?.name ?? "")
+    : assistantStore;
   const viewingOtherStore = oneStoreAtATime && !!locationFilter && locationFilter !== homeStore?.name;
 
   const setView = (v: CalendarView) => {
@@ -96,7 +105,10 @@ export function CalendarPage() {
     const v = params.get("view");
     const store = params.get("store");
     if (!d && !v && store === null) return;
-    if (store !== null) setLocationFilter(store);
+    if (store !== null) {
+      setStoreByName(store || null);
+      setLocationFilter(store);
+    }
     if (d && /^\d{4}-\d{2}-\d{2}$/.test(d)) setCursor(fromDateString(d));
     if (v === "day" || v === "week" || v === "month") setView(v);
     setParams({}, { replace: true });
@@ -227,7 +239,8 @@ export function CalendarPage() {
                 Today
               </Button>
               <Segmented label="Calendar view" value={view} onChange={setView} options={VIEWS} className="flex-1 sm:flex-none" />
-              {isManager && (oneStoreAtATime || multiStore) && (
+              {isManager && sharedPicker && <StorePicker className="w-full sm:w-auto" />}
+              {isManager && !sharedPicker && oneStoreAtATime && (
                 <div className="relative w-full sm:w-auto">
                   <select
                     aria-label="Store"

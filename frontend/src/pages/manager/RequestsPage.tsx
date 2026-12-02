@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { Check, MousePointerClick, X } from "lucide-react";
 import { TopBar } from "../../components/layout/TopBar";
+import { StorePicker } from "../../components/layout/StorePicker";
 import { Card } from "../../components/ui/Card";
 import { Button } from "../../components/ui/Button";
 import { AttentionList, type AttentionItem } from "../../components/manager/AttentionList";
@@ -24,7 +25,7 @@ export function RequestsPage() {
 
   return (
     <>
-      <TopBar title="Requests" subtitle="Cover, holidays and staff asked to work at another store" />
+      <TopBar title="Requests" subtitle="Cover, holidays and staff asked to work at another store" actions={<StorePicker />} />
       <div className="grid max-w-[1280px] gap-5 px-4 pb-10 pt-3 md:px-8 md:pt-0 xl:grid-cols-[minmax(0,1fr)_360px] xl:items-start">
         <Card padding={false} className="overflow-hidden">
           <div className="pt-2" />

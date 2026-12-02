@@ -1,5 +1,15 @@
 import { create } from "zustand";
 
+// What a new shift starts with, e.g. from a shift template in search
+export interface AddShiftPreset {
+  userId?: string;
+  date?: string;
+  startTime?: string;
+  endTime?: string;
+  location?: string;
+  notes?: string;
+}
+
 // App-wide panels any screen can open: a person's details, the ⌘K search and a new one-off shift
 interface OverlayState {
   personId: string | null;
@@ -8,8 +18,8 @@ interface OverlayState {
   searchOpen: boolean;
   setSearchOpen: (open: boolean) => void;
   // Additional shift, optionally for a person or day (from search)
-  addShift: { userId?: string; date?: string } | null;
-  openAddShift: (o?: { userId?: string; date?: string }) => void;
+  addShift: AddShiftPreset | null;
+  openAddShift: (o?: AddShiftPreset) => void;
   closeAddShift: () => void;
 }
 

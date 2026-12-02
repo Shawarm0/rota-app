@@ -6,7 +6,20 @@ import { usePermissions } from "../../hooks/usePermissions";
 import { STAFF_ROLES } from "../../types";
 
 // A one-off shift for someone, or an open shift for anyone to pick up
-export function AdditionalShiftModal({ open, onClose, defaultDate, defaultUserId }: { open: boolean; onClose: () => void; defaultDate?: string; defaultUserId?: string }) {
+export function AdditionalShiftModal({
+  open,
+  onClose,
+  defaultDate,
+  defaultUserId,
+  preset,
+}: {
+  open: boolean;
+  onClose: () => void;
+  defaultDate?: string;
+  defaultUserId?: string;
+  // Times, store and note to start with, e.g. from a shift template
+  preset?: { startTime?: string; endTime?: string; location?: string; notes?: string };
+}) {
   const { data: employees } = useUsers(STAFF_ROLES);
   const { data: locations } = useLocations();
   const createAdditionalShift = useCreateAdditionalShift();
@@ -24,7 +37,15 @@ export function AdditionalShiftModal({ open, onClose, defaultDate, defaultUserId
       coverChoice
       people={(employees ?? []).filter((e) => e.active !== false)}
       stores={stores}
-      initial={{ userId: defaultUserId ?? "", date: defaultDate ?? "", location: defaultStore || stores[0]?.value || "", startTime: "", endTime: "", requestCover: true }}
+      initial={{
+        userId: defaultUserId ?? "",
+        date: defaultDate ?? "",
+        location: preset?.location ?? (defaultStore || stores[0]?.value || ""),
+        startTime: preset?.startTime ?? "",
+        endTime: preset?.endTime ?? "",
+        notes: preset?.notes ?? "",
+        requestCover: true,
+      }}
       submitting={createAdditionalShift.isPending}
       submitLabel={(v) => (v.userId ? "Add shift" : "Post open shift")}
       onSubmit={(v) =>

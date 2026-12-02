@@ -8,12 +8,13 @@ import { Card } from "../../components/ui/Card";
 import { Avatar } from "../../components/ui/Avatar";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { Segmented } from "../../components/ui/Segmented";
-import { Select } from "../../components/ui/Select";
 import { DateField } from "../../components/ui/DatePicker";
 import { Menu } from "../../components/ui/Menu";
 import { CardSkeleton, StatSkeleton } from "../../components/ui/Skeleton";
 import { toast } from "../../components/ui/Toast";
 import { PersonLink } from "../../components/people/PersonLink";
+import { StorePicker } from "../../components/layout/StorePicker";
+import { useStoreView } from "../../hooks/useStoreView";
 import * as dashboardApi from "../../api/dashboard.api";
 import type { HoursReportRow } from "../../api/dashboard.api";
 import { addDays, daysInclusive, formatRange, fromDateString, getMonday, toDateString } from "../../lib/dateUtils";
@@ -62,16 +63,17 @@ export function ReportsPage() {
   // Store managers start on their own store; the owner starts on every store
   const { homeStore } = usePermissions();
   const { data: locations } = useLocations();
-  const [storeFilter, setStoreFilter] = useState<string | null>(null);
+  const { storeId: sharedStore, multi, setStore: setStoreFilter } = useStoreView();
   // From search: /manager/reports?store=<id>
   const [params, setParams] = useSearchParams();
   useEffect(() => {
     const store = params.get("store");
     if (store === null) return;
-    setStoreFilter(store);
+    setStoreFilter(store || null);
     setParams({}, { replace: true });
-  }, [params, setParams]);
-  const storeId = storeFilter ?? homeStore?.id ?? "";
+  }, [params, setParams, setStoreFilter]);
+  // The sidebar's store; one store's managers report on their own store
+  const storeId = sharedStore ?? (multi ? "" : (homeStore?.id ?? ""));
   const store = locations?.find((l) => l.id === storeId);
 
   // Matches the server's limit of a year per report
@@ -180,17 +182,10 @@ export function ReportsPage() {
                 />
               </div>
             </div>
-            {locations && locations.length > 1 && (
-              <div className="lg:min-w-[200px]">
-                <Select
-                  id="reportStore"
-                  label="Store"
-                  value={storeId}
-                  onChange={(e) => setStoreFilter(e.target.value)}
-                  options={[{ value: "", label: "All stores" }, ...locations.map((l) => ({ value: l.id, label: l.name }))]}
-                />
-              </div>
-            )}
+            <div className="flex flex-col gap-1.5">
+              <span className="text-[13px] font-medium text-fg-2 max-lg:hidden">&nbsp;</span>
+              <StorePicker className="self-start" />
+            </div>
           </div>
           {range === "custom" ? (
             <div className="mt-3 grid grid-cols-2 gap-3 sm:max-w-[440px]">

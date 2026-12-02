@@ -9,6 +9,8 @@ import { useNavCounts } from "../../hooks/useNavCounts";
 import { sidebarGroups, sidebarFooter, roleLabel, type NavItem } from "../../lib/navigation";
 import { Avatar } from "../ui/Avatar";
 import { BrandMark } from "./BrandMark";
+import { StorePicker } from "./StorePicker";
+import { useStoreView } from "../../hooks/useStoreView";
 import { NotificationsPopover } from "../notifications/NotificationsPopover";
 import { useOverlays } from "../../lib/overlays";
 
@@ -63,6 +65,7 @@ export function Sidebar() {
   const isSystemAdmin = user?.role === "SYSTEM_ADMIN";
   const logoutMutation = useLogout();
   const counts = useNavCounts();
+  const { multi: multiStore } = useStoreView();
   const groups = sidebarGroups({ isManager, isAssistantManager, isSystemAdmin });
   const footer = sidebarFooter.filter((i) => i.to !== "/notifications");
   const setSearchOpen = useOverlays((s) => s.setSearchOpen);
@@ -72,13 +75,20 @@ export function Sidebar() {
 
   return (
     <aside className="sticky top-0 flex h-screen w-60 flex-shrink-0 flex-col bg-ink px-3 py-3.5 text-sidebar-fg">
-      <div className="flex items-center gap-2.5 px-1.5 pb-4 pt-1">
-        <BrandMark className="h-[30px] w-[30px]" />
-        <div className="min-w-0">
-          <div className="text-sm font-semibold text-white">Rota</div>
-          <div className="truncate text-xs">{homeStore?.name ?? (isSystemAdmin ? "Administration" : "All stores")}</div>
+      {/* Managers with several stores switch the store every screen shows here */}
+      {multiStore ? (
+        <div className="pb-3">
+          <StorePicker variant="sidebar" />
         </div>
-      </div>
+      ) : (
+        <div className="flex items-center gap-2.5 px-1.5 pb-4 pt-1">
+          <BrandMark className="h-[30px] w-[30px]" />
+          <div className="min-w-0">
+            <div className="text-sm font-semibold text-white">Rota</div>
+            <div className="truncate text-xs">{homeStore?.name ?? (isSystemAdmin ? "Administration" : "All stores")}</div>
+          </div>
+        </div>
+      )}
 
       {!isSystemAdmin && (
         <button

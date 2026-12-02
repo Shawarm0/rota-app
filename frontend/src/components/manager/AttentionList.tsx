@@ -10,6 +10,10 @@ import * as shiftApi from "../../api/shift.api";
 import { groupHolidays, bookingDates } from "../../lib/holidayGroups";
 import { formatDayRange, fromDateString } from "../../lib/dateUtils";
 import { Button } from "../ui/Button";
+import { useStoreView } from "../../hooks/useStoreView";
+import { useUsers } from "../../hooks/useUsers";
+import { useLocations } from "../../hooks/useLocations";
+import { STAFF_ROLES } from "../../types";
 import { EmptyState } from "../ui/EmptyState";
 import { ListSkeleton } from "../ui/Skeleton";
 import type { Shift } from "../../types";
@@ -25,6 +29,8 @@ export interface AttentionItem {
   // What deciding it changes, e.g. "Their 09:00–17:00 shift becomes open"
   impact?: string;
   impactTone?: "warn" | "muted";
+  // The store it belongs to, for the sidebar's store filter (null when unknown)
+  storeId?: string | null;
   details?: string[];
   onApprove?: () => void;
   onDecline?: () => void;
@@ -73,6 +79,11 @@ export function AttentionList({ limit, selectable, selectedId, onSelect }: Atten
   const { data: crossStore } = useCrossStoreRequests(true);
   const { data: holidays, isLoading: holidaysLoading } = useHolidayRequests("PENDING");
   const decide = useDecideCrossStoreRequest();
+  const { storeId: sharedStore } = useStoreView();
+  const { data: staff } = useUsers(STAFF_ROLES);
+  const { data: locations } = useLocations();
+  const homeOf = (userId: string) => staff?.find((u) => u.id === userId)?.locationId ?? null;
+  const storeIdOf = (name: string | null | undefined) => (name ? (locations?.find((l) => l.name === name)?.id ?? null) : null);
   const bookingAction = useHolidayBookingAction();
 
   const bookings = useMemo(() => groupHolidays((holidays ?? []).filter((h) => h.canDecide !== false)), [holidays]);
@@ -94,6 +105,7 @@ export function AttentionList({ limit, selectable, selectedId, onSelect }: Atten
         id: `cover-${s.id}`,
         kind: "cover",
         date: s.date,
+        storeId: storeIdOf(store),
         title: store ? `Open shift at ${store}` : "Open shift needs cover",
         meta: `${shortDate(s.date)} · ${s.startTime}–${s.endTime}`,
       });
@@ -102,6 +114,7 @@ export function AttentionList({ limit, selectable, selectedId, onSelect }: Atten
       list.push({
         id: `store-${r.id}`,
         kind: "store",
+        storeId: homeOf(r.user.id),
         date: r.date,
         title: `${r.user.firstName} ${r.user.lastName}${r.store ? ` to ${r.store}` : ""}`,
         meta: `${shortDate(r.date)} · ${r.startTime}–${r.endTime}${r.requestedBy ? ` · asked by ${r.requestedBy}` : ""}${r.draft ? " · draft rota" : ""}`,
@@ -127,6 +140,7 @@ export function AttentionList({ limit, selectable, selectedId, onSelect }: Atten
       list.push({
         id: `holiday-${b.key}`,
         kind: "holiday",
+        storeId: homeOf(b.userId),
         date: b.start,
         title: `${b.user?.firstName ?? ""} ${b.user?.lastName ?? ""}`.trim() || "Holiday request",
         meta: `${b.days > 1 ? `${formatDayRange(b.start, b.end)} · ${b.days} days` : shortDate(b.start)}${b.reason ? ` · ${b.reason}` : ""}`,
@@ -137,9 +151,12 @@ export function AttentionList({ limit, selectable, selectedId, onSelect }: Atten
         onDecline: () => bookingAction.mutate({ ids: b.ids, action: "decide-reject" }),
       });
     }
-    return list.sort((a, b) => a.date.slice(0, 10).localeCompare(b.date.slice(0, 10)));
+    // Only the sidebar's store; anything we can't place stays visible
+    return list
+      .filter((i) => !sharedStore || !i.storeId || i.storeId === sharedStore)
+      .sort((a, b) => a.date.slice(0, 10).localeCompare(b.date.slice(0, 10)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [toCover, crossStore, bookings, rangeShifts, approvedOff]);
+  }, [toCover, crossStore, bookings, rangeShifts, approvedOff, sharedStore, staff, locations]);
 
   const counts = {
     all: items.length,
