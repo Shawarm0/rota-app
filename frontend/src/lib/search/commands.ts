@@ -41,6 +41,7 @@ export type CommandId =
   | "decline"
   | "holiday"
   | "cover"
+  | "coverOpen"
   | "claim"
   | "newRota"
   | "publish"
@@ -93,7 +94,8 @@ export const COMMANDS: CommandDef[] = [
   { id: "approve", verbs: ["approve", "accept"], key: "ap", label: "Approve requests", syntax: "approve ‹person› | all", examples: ["approve tom", "approve all"], group: "Requests", can: staff, parts: ["‹person› or all"] },
   { id: "decline", verbs: ["decline", "reject", "deny"], key: "dr", label: "Decline requests", syntax: "decline ‹person› | all", examples: ["decline megan"], group: "Requests", can: staff, parts: ["‹person› or all"] },
   { id: "holiday", verbs: ["holiday", "leave", "book"], key: "rh", label: "Request holiday", syntax: "holiday ‹day or days› [\"reason\"]", examples: ["holiday 22-24 dec", "holiday fri", "holiday 29 dec for 3 days \"family\""], group: "You", can: (a) => a.booksHolidays, parts: ["‹day or days›"] },
-  { id: "cover", verbs: ["cover"], key: "ac", label: "Ask for cover on your shift", syntax: "cover ‹day›", examples: ["cover fri", "cover 14 dec"], group: "You", can: (a) => !a.isSystemAdmin, parts: ["‹day›"] },
+  { id: "cover", verbs: ["cover", "cant make", "can't make"], key: "ac", label: "Can't make your shift", syntax: "cover ‹day› [‹time›] [\"reason\"]", examples: ["cover fri", "cover sat \"dentist\""], group: "You", can: (a) => a.booksHolidays, parts: ["‹day›"] },
+  { id: "coverOpen", verbs: ["cover open", "ask team"], key: "at", label: "Ask the team to cover an open shift", syntax: "cover open ‹day› [‹time›] [at ‹store›]", examples: ["cover open sat 12-8"], group: "Shifts", can: staff, parts: ["‹day›", "‹time›"] },
   { id: "claim", verbs: ["claim", "take", "pickup"], key: "cl", label: "Pick up an open shift", syntax: "claim ‹day› [‹time›]", examples: ["claim sat", "claim fri 12-8"], group: "You", can: (a) => !a.isSystemAdmin, parts: ["‹day›"] },
   { id: "newRota", verbs: ["new rota", "rota new"], key: "nr", label: "Start a new rota", syntax: "new rota [‹store›] [‹week›] [\"name\"]", examples: ["new rota", "new rota ormskirk 14 dec", "new rota \"Christmas\""], group: "Rotas", can: managers, parts: ["‹store›", "‹week›"] },
   { id: "publish", verbs: ["publish"], key: "pr", label: "Publish a rota", syntax: "publish [‹store›] [‹week›]", examples: ["publish", "publish euxton", "publish 14 dec"], group: "Rotas", can: managers, parts: ["‹store›", "‹week›"] },
@@ -296,11 +298,28 @@ export function readArgs(id: CommandId, rest: string, data: ReadData): Args {
       }
       break;
     }
-    case "cover":
-    case "claim": {
+    case "cover": {
       a.time = takeTimeRange(t, data.templates);
       a.date = takeDate(t, now);
       meWord();
+      takeWord(t, ["shift", "my"] as const);
+      // "cover open …" is the managers' command; staff are pointed to "claim"
+      a.openShift = !!takeWord(t, ["open"] as const);
+      // Words left over are the reason, if there's no quoted one
+      if (!a.note) {
+        const left = unused(t).filter((w) => !IGNORE.has(w.toLowerCase()));
+        if (left.length) a.note = left.join(" ");
+        t.used = t.used.map(() => true);
+      }
+      break;
+    }
+    case "coverOpen":
+    case "claim": {
+      a.store = id === "coverOpen" ? takeStore(t, data.stores) : null;
+      a.time = takeTimeRange(t, data.templates);
+      a.date = takeDate(t, now);
+      meWord();
+      a.store ??= id === "coverOpen" ? takeStore(t, data.stores, { allowBare: true }) : null;
       break;
     }
     case "newRota":
