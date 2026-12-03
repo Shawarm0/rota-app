@@ -106,7 +106,7 @@ export function useCommandPlan(
   // Data each command needs, only while it's being typed
   const todayIso = toDateString(new Date());
   const date = args?.date ? isoDate(args.date) : id === "on" || id === "off" ? todayIso : null;
-  const needsDay = !!date && ["add", "open", "move", "remove", "assign", "on", "off", "cover"].includes(id ?? "");
+  const needsDay = !!date && ["add", "open", "move", "remove", "assign", "on", "off", "cover", "coverOpen"].includes(id ?? "");
   const teamDay = canManageStaff && id !== "cover";
   const { data: dayShifts } = useQuery({
     queryKey: teamDay ? ["allShifts", date, date, ""] : ["myShifts", date, date],
@@ -114,6 +114,8 @@ export function useCommandPlan(
     enabled: needsDay,
   });
   const { data: dayOff } = useApprovedHolidays(date ?? undefined, date ?? undefined, needsDay && ["add", "off", "assign", "move"].includes(id ?? ""));
+  // Your own time-off requests, so a second one for the same day isn't sent
+  const { data: myRequests } = useQuery({ queryKey: ["holidays", undefined], queryFn: () => holidayApi.listHolidayRequests(), enabled: id === "cover" });
   const { data: available } = useQuery({ queryKey: ["availableShifts"], queryFn: shiftApi.getAvailableShifts, enabled: id === "claim" });
   const { data: pending } = useQuery({ queryKey: ["holidays", "PENDING"], queryFn: () => holidayApi.listHolidayRequests("PENDING"), enabled: (id === "approve" || id === "decline") && canManageStaff });
   const { data: crossStore } = useCrossStoreRequests((id === "approve" || id === "decline") && isManager);
@@ -605,23 +607,71 @@ export function useCommandPlan(
       };
     }
     case "cover": {
+      if (args.openShift) {
+        return {
+          title: "Open shifts are covered by managers",
+          fields: [],
+          notes: [{ tone: "info", text: `To take an open shift yourself, type “claim ${args.date ? dayText(args.date) : "sat"}”` }],
+          ready: false,
+          runLabel: "",
+          alt: { label: "Open the shift pot", run: go("/shift-pot") },
+          choices: [{ id: "cv-claim", label: `claim ${args.date ? dayText(args.date) : ""}`.trim(), sub: "Pick up an open shift", fill: `claim ${args.date ? dayText(args.date) : ""}` }],
+        };
+      }
+      // Staff can't hand a shift to the team themselves: they ask for the day off, tied to the
+      // shift, and once their manager approves it the shift opens for others to pick up
       const mine = date ? (dayShifts ?? []).filter((s) => s.userId === me?.id && s.date.slice(0, 10) === date && s.status !== "AVAILABLE") : [];
-      const { target, ranked: pick } = pickByTime(mine, args.time);
+      const { target, ranked } = pickByTime(mine, args.time);
       const fields: PlanField[] = [dayField()];
       const notes = [...leftoverNote];
       if (date && dayShifts && !mine.length) notes.push({ tone: "warn", text: `You're not on ${day(args.date!)}` });
-      if (target) fields.push({ label: "Your shift", value: `${span(target.startTime, target.endTime)}${storeOfShift(target) ? ` at ${storeOfShift(target)}` : ""}`, state: "ok" });
+      const past = !!date && date < today;
+      if (target) fields.push({ label: "Your shift", value: `${span(target.startTime, target.endTime)}${storeOfShift(target) ? ` at ${storeOfShift(target)}` : ""}`, state: past ? "bad" : "ok", hint: past ? "That's in the past" : undefined });
+      else if (mine.length > 1) fields.push({ label: "Your shift", value: null, state: "missing", hint: "‹time›, or pick below" });
+      if (args.note) fields.push({ label: "Reason", value: args.note, state: "ok" });
+      const already = date ? (myRequests ?? []).find((r) => r.userId === me?.id && r.date.slice(0, 10) === date && (r.status === "PENDING" || r.status === "APPROVED")) : null;
+      if (already) notes.push({ tone: "warn", text: already.status === "APPROVED" ? "You already have this day off" : "You've already asked for this day off; it's waiting for your manager" });
+      if (target && !already && !past) notes.push({ tone: "info", text: "Goes to your manager. Once they approve it, the shift opens for others to pick up." });
       return {
-        title: "Ask for cover",
+        title: "Can't make your shift",
+        fields,
+        notes,
+        ready: !!target && !past && !already,
+        runLabel: "Ask for the day off",
+        run: done(() => requestHoliday.mutate({ date: date!, days: 1, shiftId: target!.id, reason: args.note ?? undefined })),
+        alt: { label: "Open holidays", run: go("/holidays?request=1") },
+        choices: ranked
+          .filter((s) => s !== target)
+          .map((s) => ({ id: `cv-${s.id}`, label: `${s.startTime}–${s.endTime}`, group: target ? "Or your other shift that day" : "Which shift", fill: `${match.verb} ${dayText(args.date!)} ${s.startTime}-${s.endTime}${args.note ? ` "${args.note}"` : ""}` })),
+        next: nextMissing(fields, def.parts),
+      };
+    }
+    case "coverOpen": {
+      // Managers: tell the store's staff about an open shift so someone picks it up
+      const all = date
+        ? (dayShifts ?? []).filter(
+            (s) => !s.userId && s.status === "AVAILABLE" && s.date.slice(0, 10) === date && (!args.store || storeOfShift(s) === args.store.name) && canEditStore(storeOfShift(s)),
+          )
+        : [];
+      const { target, ranked, matched } = pickByTime(all, args.time);
+      const fields: PlanField[] = [dayField()];
+      const notes = [...leftoverNote];
+      if (date && dayShifts && !all.length) notes.push({ tone: "warn", text: `No open shifts on ${day(args.date!)} you can change here` });
+      if (args.time && all.length && !matched) notes.push({ tone: "warn", text: `No open shift at ${args.time.start}–${args.time.end}; pick one below` });
+      if (target) fields.push({ label: "Open shift", value: `${span(target.startTime, target.endTime)}${storeOfShift(target) ? ` at ${storeOfShift(target)}` : ""}`, state: "ok" });
+      else if (all.length > 1) fields.push({ label: "Open shift", value: null, state: "missing", hint: "‹time›, or pick below" });
+      if (target) notes.push({ tone: "info", text: `Sends an alert to ${storeOfShift(target) ?? "the store"}'s staff so someone can pick it up` });
+      return {
+        title: "Ask the team to cover an open shift",
         fields,
         notes,
         ready: !!target && date! >= today,
-        runLabel: "Ask for cover",
+        runLabel: "Ask the team",
         run: done(() => requestCover.mutate(target!.id)),
-        alt: { label: "Open my shifts", run: go("/my-shifts") },
-        choices: pick
+        alt: { label: "Open shifts to cover", run: go("/manager/shifts-to-cover") },
+        choices: ranked
           .filter((s) => s !== target)
-          .map((s) => ({ id: `cv-${s.id}`, label: `${s.startTime}–${s.endTime}`, group: target ? "Or your other shift that day" : "Which shift", fill: `${match.verb} ${dayText(args.date!)} ${s.startTime}-${s.endTime}` })),
+          .map((s) => ({ id: `co-${s.id}`, label: `${s.startTime}–${s.endTime}`, sub: storeOfShift(s) ?? undefined, group: target ? "Or another open shift that day" : "Which open shift", fill: `${match.verb} ${dayText(args.date!)} ${s.startTime}-${s.endTime}` })),
         next: nextMissing(fields, def.parts),
       };
     }

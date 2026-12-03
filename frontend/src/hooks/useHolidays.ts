@@ -21,10 +21,12 @@ export function useRequestHoliday() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: holidayApi.requestHoliday,
-    onSuccess: (data) => {
+    onSuccess: (data, vars) => {
       qc.invalidateQueries({ queryKey: ["holidays"] });
       const count = Array.isArray(data) ? data.length : 1;
-      toast(`${count} holiday request${count > 1 ? "s" : ""} submitted`, "success");
+      // Asked off one shift (from search's "cover"): say what happens next
+      if (vars.shiftId) toast("Asked for the day off. Once your manager approves it, your shift opens for others.", "success");
+      else toast(`${count} holiday request${count > 1 ? "s" : ""} submitted`, "success");
     },
     onError: (err: any) => {
       const msg = err.response?.data?.error?.message || "Failed to request holiday";
