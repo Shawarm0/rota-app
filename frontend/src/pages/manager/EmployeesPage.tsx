@@ -120,7 +120,7 @@ export function EmployeesPage() {
   const [storeAccess, setStoreAccess] = useState<Record<string, "view" | "edit">>({});
   // Other stores this person also works at (set by the owner or a store manager)
   const [workStoreIds, setWorkStoreIds] = useState<string[]>([]);
-  const { register, handleSubmit, reset, watch, setValue, formState: { errors } } = useForm<CreateEmployeeForm>();
+  const { register, handleSubmit, reset, watch, setValue, formState: { errors, isDirty: createDirty } } = useForm<CreateEmployeeForm>();
   const editForm = useForm<EditEmployeeForm>();
   const resetForm = useForm<{ newPassword: string }>();
 
@@ -410,6 +410,7 @@ export function EmployeesPage() {
       <Modal
         open={showCreate}
         onClose={() => setShowCreate(false)}
+        dirty={createDirty}
         title="Add employee"
         description="They sign in with this email and password"
         footer={
@@ -445,6 +446,7 @@ export function EmployeesPage() {
       <Modal
         open={!!editingUser}
         onClose={() => setEditingUser(null)}
+        dirty={editForm.formState.isDirty}
         variant="panel"
         title={editingUser ? `${editingUser.firstName} ${editingUser.lastName}` : "Edit employee"}
         description="Edit employee"

@@ -4,7 +4,8 @@ import { shiftHours, formatHours } from "../../lib/time";
 import { addDays, toDateString } from "../../lib/dateUtils";
 
 // Scheduled hours for each day of a week, rota hours with additional hours stacked on top
-export function WeekHoursChart({ shifts, weekStart }: { shifts: Shift[]; weekStart: Date }) {
+// onOpenDay: clicking a day's bar opens it (in the calendar)
+export function WeekHoursChart({ shifts, weekStart, onOpenDay }: { shifts: Shift[]; weekStart: Date; onOpenDay?: (date: string) => void }) {
   const today = toDateString(new Date());
   const days = Array.from({ length: 7 }, (_, i) => {
     const date = addDays(weekStart, i);
@@ -27,9 +28,16 @@ export function WeekHoursChart({ shifts, weekStart }: { shifts: Shift[]; weekSta
     <div className="px-4 pb-4 sm:px-5">
       <div className="grid h-[190px] grid-cols-7 items-end gap-2 border-b border-line pb-1 sm:gap-3.5">
         {days.map((d) => (
-          <div key={d.key} className="flex h-full flex-col items-center justify-end">
+          <button
+            key={d.key}
+            type="button"
+            disabled={!onOpenDay}
+            onClick={() => onOpenDay?.(d.key)}
+            title={onOpenDay ? `Open ${d.label} in the calendar` : undefined}
+            className="group flex h-full flex-col items-center justify-end rounded-lg enabled:cursor-pointer enabled:hover:bg-canvas"
+          >
             <span className="tnum mb-1.5 text-xs font-semibold text-fg">{d.rota + d.extra > 0 ? formatHours(d.rota + d.extra) : "–"}</span>
-            <div className="flex w-full max-w-11 flex-col gap-0.5" role="img" aria-label={`${d.label}: ${formatHours(d.rota)} rota, ${formatHours(d.extra)} additional`}>
+            <div className="flex w-full max-w-11 flex-col gap-0.5 transition-[filter] group-enabled:group-hover:brightness-95" role="img" aria-label={`${d.label}: ${formatHours(d.rota)} rota, ${formatHours(d.extra)} additional`}>
               {d.extra > 0 && <div className="rounded-t bg-ok-bright" style={{ height: (d.extra / max) * barArea }} />}
               {d.rota > 0 && (
                 <div
@@ -38,7 +46,7 @@ export function WeekHoursChart({ shifts, weekStart }: { shifts: Shift[]; weekSta
                 />
               )}
             </div>
-          </div>
+          </button>
         ))}
       </div>
       <div className="mt-2 grid grid-cols-7 gap-2 sm:gap-3.5">

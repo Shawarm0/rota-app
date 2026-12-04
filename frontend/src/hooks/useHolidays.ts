@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import * as holidayApi from "../api/holiday.api";
 import { toast } from "../components/ui/Toast";
+import { useAuthStore } from "../stores/authStore";
 
 export function useHolidayRequests(status?: string) {
   return useQuery({
@@ -162,9 +163,31 @@ export function useHolidayBookingAction() {
       for (const id of ids) await run(id);
       return { count: ids.length, action };
     },
-    onSuccess: ({ count, action }) => {
+    onSuccess: ({ count, action }, { ids }) => {
       const verb = { approve: "approved", "decide-approve": "approved", reject: "declined", "decide-reject": "declined", cancel: "cancelled", delete: "deleted" }[action];
-      toast(`${count > 1 ? `${count} days` : "Holiday"} ${verb}`, "success");
+      // A decline by mistake can be put back to pending (managers can set a holiday's status)
+      const role = useAuthStore.getState().user?.role;
+      const canUndo = (action === "reject" || action === "decide-reject") && (role === "MANAGER" || role === "OWNER");
+      toast(
+        `${count > 1 ? `${count} days` : "Holiday"} ${verb}`,
+        "success",
+        canUndo
+          ? {
+              action: {
+                label: "Undo",
+                onClick: async () => {
+                  try {
+                    for (const id of ids) await holidayApi.updateHoliday(id, { status: "PENDING" });
+                    toast("Back to waiting for a decision", "success");
+                  } catch {
+                    toast("Couldn't undo that", "error");
+                  }
+                  for (const key of ["holidays", "approvedHolidays", "dashboard"]) qc.invalidateQueries({ queryKey: [key] });
+                },
+              },
+            }
+          : undefined,
+      );
     },
     onError: (err: any) => toast(err.response?.data?.error?.message || "Couldn't update the holiday", "error"),
     onSettled: () => {
@@ -173,4 +196,14 @@ export function useHolidayBookingAction() {
       }
     },
   });
+}
+
+// Days the signed-in person has already asked off (or has off), so "Can't make it" isn't offered twice
+export function useMyDaysOff(userId?: string) {
+  const { data } = useHolidayRequests();
+  const days = new Map<string, "PENDING" | "APPROVED">();
+  for (const r of data ?? []) {
+    if (r.userId === userId && (r.status === "PENDING" || r.status === "APPROVED")) days.set(r.date.slice(0, 10), r.status);
+  }
+  return days;
 }

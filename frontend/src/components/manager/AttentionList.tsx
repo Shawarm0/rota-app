@@ -72,11 +72,13 @@ interface AttentionListProps {
   screen?: string;
   // How many of each kind are waiting in the stores in view, e.g. for the home screen's tile
   onCounts?: (counts: { all: number; cover: number; holiday: number; store: number }) => void;
+  // The items as listed (after the tab), e.g. so Requests can move on to the next one
+  onShown?: (items: AttentionItem[]) => void;
 }
 
 // Everything waiting on a manager in one list: shifts needing cover, holiday requests and staff asked to
 // work at another store. Approve and decline happen in place, one at a time or together.
-export function AttentionList({ limit, selectable, selectedId, onSelect, screen = "requests", onCounts }: AttentionListProps) {
+export function AttentionList({ limit, selectable, selectedId, onSelect, screen = "requests", onCounts, onShown }: AttentionListProps) {
   const navigate = useNavigate();
   const [tab, setTab] = useState<"all" | Kind>("all");
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -178,6 +180,11 @@ export function AttentionList({ limit, selectable, selectedId, onSelect, screen 
   }, [counts.all, counts.cover, counts.holiday, counts.store]);
   const filtered = tab === "all" ? items : items.filter((i) => i.kind === tab);
   const shown = limit ? filtered.slice(0, limit) : filtered;
+  const shownKey = shown.map((i) => i.id).join(",");
+  useEffect(() => {
+    onShown?.(shown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shownKey]);
   const loading = coverLoading || holidaysLoading;
   const decidable = shown.filter((i) => i.onApprove);
   const chosen = decidable.filter((i) => picked.has(i.id));
@@ -298,13 +305,14 @@ export function AttentionList({ limit, selectable, selectedId, onSelect, screen 
                   </Button>
                 ) : (
                   <div className="grid grid-cols-2 gap-2 sm:flex sm:gap-1.5" onClick={(e) => e.stopPropagation()}>
-                    <Button variant="secondary" size="sm" onClick={item.onDecline} aria-label={`Decline ${item.title}`} className="sm:w-8 sm:px-0">
+                    {/* Labelled on the Requests screen; icons (with tooltips) in Home's narrow panel */}
+                    <Button variant="secondary" size="sm" onClick={item.onDecline} aria-label={`Decline ${item.title}`} title="Decline" className={selectable ? undefined : "sm:w-8 sm:px-0"}>
                       <X className="hidden h-4 w-4 sm:block" />
-                      <span className="sm:hidden">Decline</span>
+                      <span className={selectable ? undefined : "sm:hidden"}>Decline</span>
                     </Button>
-                    <Button variant="dark" size="sm" onClick={item.onApprove} aria-label={`Approve ${item.title}`} className="sm:w-8 sm:px-0">
+                    <Button variant="dark" size="sm" onClick={item.onApprove} aria-label={`Approve ${item.title}`} title="Approve" className={selectable ? undefined : "sm:w-8 sm:px-0"}>
                       <Check className="hidden h-4 w-4 sm:block" strokeWidth={2.4} />
-                      <span className="sm:hidden">Approve</span>
+                      <span className={selectable ? undefined : "sm:hidden"}>Approve</span>
                     </Button>
                   </div>
                 )}

@@ -1,4 +1,7 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
+import { CantMakeIt } from "../components/shifts/CantMakeIt";
+import { useMyDaysOff } from "../hooks/useHolidays";
 import { CalendarDays, ChevronRight, MapPin, ShoppingBag } from "lucide-react";
 import clsx from "clsx";
 import { useAuthStore } from "../stores/authStore";
@@ -44,6 +47,8 @@ export function DashboardPage() {
     .filter((s) => isUpcoming(s, now))
     .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime() || toHours(a.startTime) - toHours(b.startTime));
   const next = upcoming[0];
+  const daysOff = useMyDaysOff(user?.id);
+  const [cantMake, setCantMake] = useState<Shift | null>(null);
   const later = upcoming.slice(1, 6);
 
   const monday = getMonday(now);
@@ -89,9 +94,16 @@ export function DashboardPage() {
               </div>
               {next.notes && <p className="mt-3 rounded-[10px] bg-ink-2 px-3 py-2 text-[13px] text-[#d5d8de]">{next.notes}</p>}
               <div className="mt-4 grid grid-cols-2 gap-2">
-                <Link to="/holidays" className="flex h-[42px] items-center justify-center rounded-xl bg-ink-2 text-sm font-medium text-white hover:bg-ink-3">
-                  Book time off
-                </Link>
+                {/* Asks for that day off, tied to this shift; once approved it opens for others */}
+                {daysOff.has(next.date.slice(0, 10)) ? (
+                  <Link to="/holidays" className="flex h-[42px] items-center justify-center rounded-xl bg-ink-2 text-sm font-medium text-white/80 hover:bg-ink-3">
+                    {daysOff.get(next.date.slice(0, 10)) === "APPROVED" ? "Day off approved" : "Day off requested"}
+                  </Link>
+                ) : (
+                  <button type="button" onClick={() => setCantMake(next)} className="flex h-[42px] items-center justify-center rounded-xl bg-ink-2 text-sm font-medium text-white hover:bg-ink-3">
+                    Can't make it
+                  </button>
+                )}
                 <Link to="/calendar" className="flex h-[42px] items-center justify-center rounded-xl bg-white text-sm font-medium text-fg hover:bg-canvas">
                   View calendar
                 </Link>
@@ -165,6 +177,7 @@ export function DashboardPage() {
           </Link>
         </div>
       </div>
+      <CantMakeIt shift={cantMake} onClose={() => setCantMake(null)} />
     </>
   );
 }

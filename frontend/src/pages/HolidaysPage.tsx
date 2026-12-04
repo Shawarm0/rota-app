@@ -3,6 +3,8 @@ import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Check, ChevronLeft, ChevronRight, Pencil, Plus, Sun, Trash2, X } from "lucide-react";
 import clsx from "clsx";
+import { Menu } from "../components/ui/Menu";
+import { PersonLink } from "../components/people/PersonLink";
 import { TopBar } from "../components/layout/TopBar";
 import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Modal";
@@ -105,7 +107,6 @@ export function HolidaysPage() {
   };
 
   const name = (b: HolidayBooking) => (b.user ? `${b.user.firstName} ${b.user.lastName}` : "You");
-  const iconButton = "h-8 w-8 px-0";
   const tabs: { value: Tab; label: string }[] = [
     { value: "pending", label: `Pending${lists.pending.length ? ` ${lists.pending.length}` : ""}` },
     { value: "upcoming", label: "Upcoming" },
@@ -166,27 +167,27 @@ export function HolidaysPage() {
                     <div className="flex flex-shrink-0 items-center gap-1.5">
                       {canDecide(b) && (isManager || (isAssistantManager && b.status === "PENDING")) && (
                         <>
+                          {/* Labelled, so it's clear which is which; an approved one can still be declined */}
                           {b.status !== "REJECTED" && b.status !== "CANCELLED" && (
-                            <Button variant="secondary" size="sm" className={iconButton} aria-label={`Decline ${name(b)}'s holiday`} title="Decline" onClick={() => act(b, "reject")}>
-                              <X className="h-4 w-4" />
+                            <Button variant="secondary" size="sm" aria-label={`Decline ${name(b)}'s holiday`} onClick={() => act(b, "reject")}>
+                              <X className="h-4 w-4" /> Decline
                             </Button>
                           )}
                           {b.status !== "APPROVED" && b.status !== "CANCELLED" && (
-                            <Button variant="dark" size="sm" className={iconButton} aria-label={`Approve ${name(b)}'s holiday`} title="Approve" onClick={() => act(b, "approve")}>
-                              <Check className="h-4 w-4" strokeWidth={2.4} />
+                            <Button variant="dark" size="sm" aria-label={`Approve ${name(b)}'s holiday`} onClick={() => act(b, "approve")}>
+                              <Check className="h-4 w-4" strokeWidth={2.4} /> Approve
                             </Button>
                           )}
                         </>
                       )}
                       {canDecide(b) && isManager && (
-                        <>
-                          <Button variant="ghost" size="sm" className={iconButton} aria-label="Edit" title="Edit" onClick={() => setEditing(b)}>
-                            <Pencil className="h-4 w-4" />
-                          </Button>
-                          <Button variant="ghost" size="sm" className={clsx(iconButton, "hover:bg-bad-soft hover:text-bad")} aria-label="Delete" title="Delete" onClick={() => act(b, "delete")}>
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        </>
+                        <Menu
+                          label={`More for ${name(b)}'s holiday`}
+                          items={[
+                            { label: "Edit dates or status", icon: Pencil, onSelect: () => setEditing(b) },
+                            { label: "Delete", icon: Trash2, danger: true, onSelect: () => act(b, "delete") },
+                          ]}
+                        />
                       )}
                       {b.status === "PENDING" && mine && (
                         <Button variant="secondary" size="sm" onClick={() => act(b, "cancel")}>
@@ -241,6 +242,9 @@ function MonthOverview({ bookings, myId }: { bookings: HolidayBooking[]; myId?: 
     return map;
   }, [bookings]);
   const navBtn = "flex h-8 w-8 items-center justify-center rounded-lg text-fg-2 hover:bg-line-soft";
+  // A day picked to list who's off on it
+  const [picked, setPicked] = useState<string | null>(null);
+  const pickedOff = picked ? (offOn.get(picked) ?? []) : [];
 
   return (
     <Card padding={false} className="overflow-hidden">
@@ -266,11 +270,19 @@ function MonthOverview({ bookings, myId }: { bookings: HolidayBooking[]; myId?: 
             const outside = d.getMonth() !== month.getMonth();
             const names = off.map((b) => `${b.user ? `${b.user.firstName} ${b.user.lastName}` : "You"}${b.status === "PENDING" ? " (requested)" : ""}`);
             return (
-              <div
+              <button
+                type="button"
                 key={ds}
+                onClick={() => setPicked(picked === ds ? null : ds)}
+                aria-pressed={picked === ds}
                 title={names.length ? names.join("\n") : undefined}
                 aria-label={`${d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}${names.length ? `: ${names.join(", ")} off` : ""}`}
-                className={clsx("flex min-h-[52px] flex-col rounded-lg p-1", outside ? "opacity-40" : "bg-canvas", isSameDay(d, new Date()) && "ring-1 ring-iris")}
+                className={clsx(
+                  "flex min-h-[52px] flex-col rounded-lg p-1 text-left transition-colors hover:bg-line-soft",
+                  outside ? "opacity-40" : "bg-canvas",
+                  isSameDay(d, new Date()) && "ring-1 ring-iris",
+                  picked === ds && "!bg-iris-soft ring-2 ring-iris",
+                )}
               >
                 <span className={clsx("text-[11px] font-medium", isSameDay(d, new Date()) ? "text-iris" : "text-fg-3")}>{d.getDate()}</span>
                 <div className="mt-auto flex flex-wrap gap-0.5">
@@ -287,9 +299,42 @@ function MonthOverview({ bookings, myId }: { bookings: HolidayBooking[]; myId?: 
                   ))}
                   {off.length > 2 && <span className="text-[9px] font-semibold text-fg-3">+{off.length - 2}</span>}
                 </div>
-              </div>
+              </button>
             );
           })}
+        </div>
+        {/* The picked day: who's off, each name opening that person */}
+        <div className="mt-3 rounded-lg bg-canvas px-3 py-2.5 text-[13px]" aria-live="polite">
+          {picked ? (
+            <>
+              <div className="font-semibold text-fg">{fromDateString(picked).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}</div>
+              {pickedOff.length ? (
+                <ul className="mt-1 space-y-0.5">
+                  {pickedOff.map((b) => (
+                    <li key={b.key} className="flex items-center gap-2">
+                      <span className={clsx("h-2 w-2 flex-shrink-0 rounded-full", b.status === "PENDING" ? "bg-warn-line" : "bg-ok")} />
+                      {b.user ? (
+                        <PersonLink userId={b.userId} className="font-medium">
+                          {b.user.firstName} {b.user.lastName}
+                        </PersonLink>
+                      ) : (
+                        <span className="font-medium">You</span>
+                      )}
+                      <span className="text-fg-3">
+                        {b.status === "PENDING" ? "requested" : "off"}
+                        {b.days > 1 ? ` · ${b.days} days` : ""}
+                        {b.reason ? ` · ${b.reason}` : ""}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <div className="mt-0.5 text-fg-3">No one's off</div>
+              )}
+            </>
+          ) : (
+            <span className="text-fg-3">Pick a day to see who's off</span>
+          )}
         </div>
         <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-fg-3">
           <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-ok-soft ring-1 ring-ok/20" />Approved</span>
@@ -334,6 +379,7 @@ function RequestHolidayModal({ open, onClose, taken }: { open: boolean; onClose:
     <Modal
       open={open}
       onClose={close}
+      dirty={!!start || !!reason.trim()}
       title="Request holiday"
       description="Tap the first day, then the last"
       footer={
@@ -414,10 +460,12 @@ function EditHolidayModal({ booking, onClose, onSave, saving }: { booking: Holid
     { value: "REJECTED", label: "Declined" },
   ];
 
+  const dirty = !!booking && (v.date !== booking.start || v.reason !== (booking.reason ?? "") || v.status !== booking.status);
   return (
     <Modal
       open={!!booking}
       onClose={onClose}
+      dirty={dirty}
       title={booking?.user ? `${booking.user.firstName} ${booking.user.lastName}` : "Edit holiday"}
       description={booking ? `${formatDayRange(booking.start, booking.end)}${booking.days > 1 ? ` · ${booking.days} days` : ""}` : undefined}
       footer={

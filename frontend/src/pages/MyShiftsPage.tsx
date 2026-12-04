@@ -1,6 +1,9 @@
 import { useState } from "react";
-import { CalendarPlus, Clock } from "lucide-react";
-import { Link } from "react-router-dom";
+import { CalendarPlus, CalendarX, Clock, Users } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
+import { Menu } from "../components/ui/Menu";
+import { CantMakeIt } from "../components/shifts/CantMakeIt";
+import { useMyDaysOff } from "../hooks/useHolidays";
 import { TopBar } from "../components/layout/TopBar";
 import { Card, CardHeader } from "../components/ui/Card";
 import { CardSkeleton } from "../components/ui/Skeleton";
@@ -53,6 +56,27 @@ export function MyShiftsPage() {
   const groups = groupByWeek(upcoming, thisMonday);
   const pastGroups = groupByWeek(past, thisMonday);
 
+  // Each upcoming shift: ask for the day off if they can't make it, or see who else is on
+  const user = useAuthStore((s) => s.user);
+  const booksHolidays = user?.role === "EMPLOYEE" || user?.role === "MANAGER";
+  const daysOff = useMyDaysOff(user?.id);
+  const navigate = useNavigate();
+  const [cantMake, setCantMake] = useState<Shift | null>(null);
+  const shiftAction = (s: Shift) => {
+    const day = s.date.slice(0, 10);
+    const off = daysOff.get(day);
+    if (off) return <span className="text-[12px] font-medium text-fg-3">{off === "APPROVED" ? "Day off approved" : "Day off requested"}</span>;
+    return (
+      <Menu
+        label={`Options for your ${new Date(s.date).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })} shift`}
+        items={[
+          { label: "Can't make it", icon: CalendarX, onSelect: () => setCantMake(s), hidden: !booksHolidays },
+          { label: "See who's on that day", icon: Users, onSelect: () => navigate(`/calendar?view=day&date=${day}`) },
+        ]}
+      />
+    );
+  };
+
   return (
     <>
       <TopBar
@@ -83,7 +107,7 @@ export function MyShiftsPage() {
                 <CardHeader title={g.title} subtitle={`${g.range} · ${formatHours(g.hours)}`} divided />
                 <div className="divide-y divide-line-soft">
                   {g.shifts.map((s) => (
-                    <ShiftRow key={s.id} shift={s} />
+                    <ShiftRow key={s.id} shift={s} action={shiftAction(s)} />
                   ))}
                 </div>
               </Card>
@@ -110,6 +134,7 @@ export function MyShiftsPage() {
           </>
         )}
       </div>
+      <CantMakeIt shift={cantMake} onClose={() => setCantMake(null)} />
     </>
   );
 }

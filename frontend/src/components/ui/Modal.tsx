@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import clsx from "clsx";
+import { confirmAction } from "../../lib/confirm";
 
 interface ModalProps {
   open: boolean;
@@ -19,10 +20,41 @@ interface ModalProps {
   footer?: React.ReactNode;
   // Wider dialog, e.g. for a calendar beside a form
   size?: "md" | "lg";
+  // Something's been filled in: closing by Esc, the backdrop or × asks before throwing it away
+  dirty?: boolean;
 }
 
-export function Modal({ open, onClose, title, description, children, className, variant = "dialog", footer, size = "md" }: ModalProps) {
+// Open dialogs, newest last: Esc only closes the top one (a confirm over an edit panel, say)
+const openStack: symbol[] = [];
+
+export function Modal({ open, onClose, title, description, children, className, variant = "dialog", footer, size = "md", dirty }: ModalProps) {
   const overlayRef = useRef<HTMLDivElement>(null);
+  const me = useRef(Symbol("modal"));
+  useEffect(() => {
+    if (!open) return;
+    const id = me.current;
+    openStack.push(id);
+    return () => {
+      const i = openStack.lastIndexOf(id);
+      if (i >= 0) openStack.splice(i, 1);
+    };
+  }, [open]);
+  const dirtyRef = useRef(dirty);
+  dirtyRef.current = dirty;
+  const requestClose = async () => {
+    if (dirtyRef.current) {
+      const discard = await confirmAction({
+        title: "Discard your changes?",
+        body: "What you've entered here won't be saved.",
+        confirmLabel: "Discard",
+        cancelLabel: "Keep editing",
+      });
+      if (!discard) return;
+    }
+    onClose();
+  };
+  const closeRef = useRef(requestClose);
+  closeRef.current = requestClose;
 
   useEffect(() => {
     if (open) {
@@ -37,13 +69,13 @@ export function Modal({ open, onClose, title, description, children, className, 
 
   useEffect(() => {
     function handleEsc(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape" && openStack[openStack.length - 1] === me.current) closeRef.current();
     }
     if (open) {
       document.addEventListener("keydown", handleEsc);
       return () => document.removeEventListener("keydown", handleEsc);
     }
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 
@@ -58,7 +90,7 @@ export function Modal({ open, onClose, title, description, children, className, 
         isPanel ? "sm:items-stretch sm:justify-end sm:p-3" : "sm:items-center",
       )}
       onMouseDown={(e) => {
-        if (e.target === overlayRef.current) onClose();
+        if (e.target === overlayRef.current) requestClose();
       }}
     >
       <div
@@ -82,7 +114,7 @@ export function Modal({ open, onClose, title, description, children, className, 
               {description && <p className="text-[13px] text-fg-3 mt-0.5">{description}</p>}
             </div>
             <button
-              onClick={onClose}
+              onClick={requestClose}
               aria-label="Close"
               className="-mr-1.5 rounded-lg p-1.5 text-fg-3 hover:bg-line-soft hover:text-fg transition-colors"
             >

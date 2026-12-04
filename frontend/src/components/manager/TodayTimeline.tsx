@@ -16,7 +16,8 @@ const span = (s: Shift) => {
 
 // Today's shifts as a timeline: one row per person, a line at the current time, finished shifts greyed
 // out. The hours fit the day's shifts. On phones it becomes a compact list with small bars.
-export function TodayTimeline({ shifts, now = new Date() }: { shifts: Shift[]; now?: Date }) {
+// onOpen: clicking a shift opens it (to edit it, if they can)
+export function TodayTimeline({ shifts, now = new Date(), onOpen }: { shifts: Shift[]; now?: Date; onOpen?: (s: Shift) => void }) {
   const nowH = now.getHours() + now.getMinutes() / 60;
 
   if (shifts.length === 0) {
@@ -55,6 +56,7 @@ export function TodayTimeline({ shifts, now = new Date() }: { shifts: Shift[]; n
         endTime: s.endTime,
         className: barClass(s),
         title: `${personName(s)}, ${s.startTime} to ${s.endTime}${span(s).end <= nowH ? ", finished" : ""}`,
+        onClick: onOpen ? () => onOpen(s) : undefined,
       })),
     };
   });
@@ -74,7 +76,11 @@ export function TodayTimeline({ shifts, now = new Date() }: { shifts: Shift[]; n
           const first = group[0];
           const finished = group.every((s) => span(s).end <= nowH);
           return (
-            <li key={first.id} className="flex items-center gap-3 border-t border-line-soft px-4 py-2.5">
+            <li
+              key={first.id}
+              className={clsx("flex items-center gap-3 border-t border-line-soft px-4 py-2.5", onOpen && "cursor-pointer active:bg-canvas")}
+              onClick={onOpen ? () => onOpen(first) : undefined}
+            >
               {first.user ? (
                 <Avatar firstName={first.user.firstName} lastName={first.user.lastName} size="md" />
               ) : (

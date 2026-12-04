@@ -28,7 +28,7 @@ import { useIsDesktop } from "../../hooks/useMediaQuery";
 import { addDays, toDateString, formatShortDate, formatRange, fromDateString, getMonday } from "../../lib/dateUtils";
 import { formatHours, partOfDay, shiftHours, toHours } from "../../lib/time";
 import { SHIFT_CHIP_COLORS, PENDING_CHIP_COLORS } from "../../lib/constants";
-import { AlertTriangle, CalendarPlus, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, Copy, Plus, Send, Target, Trash2, Save, Undo2 } from "lucide-react";
+import { AlertTriangle, CalendarPlus, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, Copy, Plus, RotateCcw, Send, Target, Trash2, Undo2 } from "lucide-react";
 import type { Shift, ShiftStatus, User } from "../../types";
 import clsx from "clsx";
 import { PersonLink } from "../../components/people/PersonLink";
@@ -137,6 +137,14 @@ export function RotaBuilderPage() {
   const [serverSnapshotKey, setServerSnapshotKey] = useState<string | null>(null);
   // Earlier versions of the draft, newest last, for Undo
   const [history, setHistory] = useState<LocalShift[][]>([]);
+  // Drafts save themselves. Why the last save was refused, if it was (kept until the next change or Retry).
+  const [saveError, setSaveError] = useState<string | null>(null);
+  // Counts changes, so a save only counts as done if nothing changed while it was sent
+  const version = useRef(0);
+  // Which rota the unsaved changes belong to
+  const dirtyRota = useRef<string | null>(null);
+  // After our own save the server's copy matches ours: take its new shift ids without reloading (keeps Undo)
+  const adoptServer = useRef(false);
 
   useEffect(() => {
     if (!selectedRota?.shifts) {
@@ -147,6 +155,14 @@ export function RotaBuilderPage() {
       return;
     }
     const key = selectedRota.shifts.map((s) => s.id).sort().join(",");
+    if (key !== serverSnapshotKey && adoptServer.current) {
+      adoptServer.current = false;
+      setServerSnapshotKey(key);
+      // The server keeps other stores' approvals for visiting staff; show them on our copy
+      const pending = new Map(selectedRota.shifts.map((s) => [`${s.userId}|${toDateString(new Date(s.date))}|${s.startTime}|${s.endTime}`, s.crossStoreStatus]));
+      setLocalShifts((ls) => ls.map((s) => ({ ...s, crossStoreStatus: pending.get(`${s.userId}|${s.date}|${s.startTime}|${s.endTime}`) ?? s.crossStoreStatus })));
+      return;
+    }
     if (key !== serverSnapshotKey) {
       setLocalShifts(serverShiftsToLocal(selectedRota.shifts));
       setHasUnsavedChanges(false);
@@ -160,12 +176,18 @@ export function RotaBuilderPage() {
     setHistory((h) => [...h.slice(-49), localShifts]);
     setLocalShifts(next);
     setHasUnsavedChanges(true);
+    version.current++;
+    dirtyRota.current = selectedRotaId;
+    setSaveError(null);
   };
   const undo = () => {
     if (!history.length) return;
     setLocalShifts(history[history.length - 1]);
     setHistory(history.slice(0, -1));
     setHasUnsavedChanges(true);
+    version.current++;
+    dirtyRota.current = selectedRotaId;
+    setSaveError(null);
   };
   // Toasts call the latest undo, not the one from when they were shown
   const undoRef = useRef(undo);
@@ -461,9 +483,14 @@ export function RotaBuilderPage() {
     [dragShift, localShifts],
   );
 
-  // Ctrl/⌘+Z undoes the last change while no field or sheet has focus
+  // Ctrl/⌘+Z undoes the last change while no field or sheet has focus; Ctrl/⌘+S saves now
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        saveRef.current();
+        return;
+      }
       if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "z" || e.shiftKey) return;
       const t = e.target as HTMLElement;
       if (t.closest("input, textarea, select, [role=dialog]")) return;
@@ -485,18 +512,65 @@ export function RotaBuilderPage() {
       status: s.status,
     }));
 
-  const handleSaveDraft = () => {
-    if (!selectedRotaId) return;
+  // Save the draft now (it also saves itself a moment after each change)
+  const saveDraft = () => {
+    if (!selectedRotaId || dirtyRota.current !== selectedRotaId || syncShifts.isPending) return;
+    const sent = version.current;
     syncShifts.mutate(
-      { rotaId: selectedRotaId, shifts: shiftsPayload() },
+      { rotaId: selectedRotaId, shifts: shiftsPayload(), quiet: true },
       {
         onSuccess: () => {
-          setHasUnsavedChanges(false);
-          setServerSnapshotKey(null);
+          adoptServer.current = true;
+          setSaveError(null);
+          // Changes made while it was saving are saved next
+          if (version.current === sent) setHasUnsavedChanges(false);
+        },
+        onError: (err: unknown) => {
+          const e = err as { response?: { data?: { error?: { message?: string } } } };
+          setSaveError(e.response?.data?.error?.message || "Couldn't reach the server");
         },
       },
     );
   };
+  const saveRef = useRef(saveDraft);
+  saveRef.current = saveDraft;
+  useEffect(() => {
+    if (!hasUnsavedChanges || saveError || syncShifts.isPending || selectedRota?.status !== "DRAFT") return;
+    const t = setTimeout(() => saveRef.current(), 1200);
+    return () => clearTimeout(t);
+  }, [localShifts, hasUnsavedChanges, saveError, syncShifts.isPending, selectedRota?.status]);
+
+  // Switching rota or leaving the page saves what's left first
+  const latest = useRef<{ rotaId: string | null; shifts: ReturnType<typeof shiftsPayload>; dirty: boolean }>({ rotaId: null, shifts: [], dirty: false });
+  useEffect(() => {
+    latest.current = { rotaId: selectedRotaId, shifts: shiftsPayload(), dirty: hasUnsavedChanges && dirtyRota.current === selectedRotaId };
+  });
+  useEffect(
+    () => () => {
+      const l = latest.current;
+      if (!l.dirty || !l.rotaId) return;
+      const rotaId = l.rotaId;
+      rotaApi
+        .syncShifts(rotaId, l.shifts)
+        .then(() => {
+          qc.invalidateQueries({ queryKey: ["rota", rotaId] });
+          qc.invalidateQueries({ queryKey: ["rotas"] });
+        })
+        .catch(() => toast("Couldn't save your last changes to that rota", "error"));
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [selectedRotaId],
+  );
+  // Closing the tab with changes not saved yet asks first
+  useEffect(() => {
+    if (!hasUnsavedChanges) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [hasUnsavedChanges]);
 
   // A summary of what staff will get, then publish (saving first if needed)
   const handlePublish = async () => {
@@ -535,12 +609,18 @@ export function RotaBuilderPage() {
     if (!ok) return;
     if (hasUnsavedChanges) {
       syncShifts.mutate(
-        { rotaId: selectedRotaId, shifts: shiftsPayload() },
+        { rotaId: selectedRotaId, shifts: shiftsPayload(), quiet: true },
         {
           onSuccess: () => {
             setHasUnsavedChanges(false);
             setServerSnapshotKey(null);
             publishRota.mutate(selectedRotaId);
+          },
+          onError: (err: unknown) => {
+            const e = err as { response?: { data?: { error?: { message?: string } } } };
+            const msg = e.response?.data?.error?.message || "Couldn't reach the server";
+            setSaveError(msg);
+            toast(`Not published: ${msg}`, "error");
           },
         },
       );
@@ -564,6 +644,9 @@ export function RotaBuilderPage() {
       confirmLabel: "Delete rota",
     });
     if (!ok) return;
+    // Nothing left to save for a rota that's gone
+    dirtyRota.current = null;
+    setHasUnsavedChanges(false);
     deleteRota.mutate(selectedRotaId!, { onSuccess: () => setSelectedRotaId(null) });
   };
 
@@ -596,9 +679,11 @@ export function RotaBuilderPage() {
       <Button variant="ghost" onClick={undo} disabled={!history.length} title="Undo (Ctrl+Z)" aria-label="Undo">
         <Undo2 className="h-4 w-4" /> Undo
       </Button>
-      <Button variant="secondary" onClick={handleSaveDraft} disabled={!hasUnsavedChanges} loading={syncShifts.isPending && !publishRota.isPending}>
-        <Save className="h-4 w-4" /> Save draft
-      </Button>
+      {saveError && (
+        <Button variant="secondary" onClick={() => setSaveError(null)} title={saveError}>
+          <RotateCcw className="h-4 w-4" /> Retry saving
+        </Button>
+      )}
       <Button onClick={handlePublish} disabled={busy} loading={publishRota.isPending}>
         <Send className="h-4 w-4" /> Publish rota
       </Button>
@@ -607,10 +692,15 @@ export function RotaBuilderPage() {
 
   const statusPill = selectedRota &&
     (isDraft ? (
-      hasUnsavedChanges ? (
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-warn-soft px-2.5 py-0.5 text-xs font-medium text-warn">
-          <span className="h-1.5 w-1.5 rounded-full bg-warn-line" />
-          Draft · unsaved changes
+      saveError ? (
+        <span title={saveError} className="inline-flex items-center gap-1.5 rounded-full bg-bad-soft px-2.5 py-0.5 text-xs font-medium text-bad">
+          <AlertTriangle className="h-3 w-3" />
+          Draft · not saved
+        </span>
+      ) : hasUnsavedChanges ? (
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-canvas px-2.5 py-0.5 text-xs font-medium text-fg-2">
+          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-fg-3" />
+          Draft · saving…
         </span>
       ) : (
         <Badge variant="gray">Draft · saved</Badge>
@@ -718,6 +808,19 @@ export function RotaBuilderPage() {
               <span className="inline-flex items-center gap-1.5"><span className="hatch-open h-3 w-3 rounded border border-line" />Available</span>
               <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded border border-dashed border-warn-line bg-warn-soft" />Awaiting approval</span>
             </div>
+          </div>
+        )}
+
+        {editable && saveError && (
+          <div role="alert" className="flex items-start gap-3 rounded-card border border-bad-line bg-bad-soft px-4 py-3 text-[13px] text-bad sm:px-5">
+            <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
+            <div className="min-w-0 flex-1">
+              <div className="font-semibold">Your latest changes aren't saved yet</div>
+              <div className="mt-0.5">{saveError} They're kept here and save as soon as it's fixed.</div>
+            </div>
+            <button type="button" onClick={() => setSaveError(null)} className="flex-shrink-0 rounded-md px-2 py-1 font-semibold hover:bg-white/60">
+              Retry
+            </button>
           </div>
         )}
 
@@ -893,9 +996,10 @@ export function RotaBuilderPage() {
                               aria-label={`Add shift for ${emp.firstName} on ${day.toLocaleDateString("en-GB", { weekday: "long", day: "numeric" })}`}
                               className={clsx(
                                 "items-center justify-center gap-1 border-line-strong text-fg-2 opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100",
+                                // Touch screens have no hover: empty days always show "Add"; the small + on busy days stays hidden
                                 shifts.length
                                   ? "absolute right-1 top-1 z-[1] flex h-6 w-6 rounded-full border bg-white shadow-card hover:text-fg"
-                                  : "flex h-11 w-full rounded-lg border border-dashed text-[12.5px] font-medium hover:bg-white",
+                                  : "flex h-11 w-full rounded-lg border border-dashed text-[12.5px] font-medium hover:bg-white [@media(hover:none)]:opacity-100",
                               )}
                             >
                               <Plus className="h-3.5 w-3.5" />
@@ -916,7 +1020,7 @@ export function RotaBuilderPage() {
               </div>
             </div>
             <div className="tnum flex flex-wrap justify-between gap-3 px-4 py-3 text-[13px] text-fg-3">
-              <span>Drag a shift onto another day to copy it · click to edit · Ctrl+Z to undo</span>
+              <span>Drag a shift onto another day to copy it · click to edit · Ctrl+Z to undo · changes save themselves</span>
               <span>
                 {weeks.length > 1 ? `Week ${weekIndex + 1}: ` : ""}
                 <strong className="font-semibold text-fg">
@@ -948,8 +1052,8 @@ export function RotaBuilderPage() {
       {editable && !isDesktop && (
         <div className="fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+76px)] z-40 flex items-center gap-2 rounded-card bg-ink py-2 pl-4 pr-2 text-white shadow-float">
           <span className="flex flex-1 items-center gap-2 text-[13px] font-medium">
-            <span className={clsx("h-[7px] w-[7px] rounded-full", hasUnsavedChanges ? "bg-warn-light" : "bg-ok-bright")} />
-            {hasUnsavedChanges ? "Unsaved changes" : "All changes saved"}
+            <span className={clsx("h-[7px] w-[7px] rounded-full", saveError ? "bg-bad" : hasUnsavedChanges ? "animate-pulse bg-warn-light" : "bg-ok-bright")} />
+            {saveError ? "Not saved" : hasUnsavedChanges ? "Saving…" : "All changes saved"}
           </span>
           <button
             onClick={undo}
@@ -959,13 +1063,11 @@ export function RotaBuilderPage() {
           >
             <Undo2 className="h-4 w-4" />
           </button>
-          <button
-            onClick={handleSaveDraft}
-            disabled={!hasUnsavedChanges || busy}
-            className="h-9 rounded-[10px] bg-ink-2 px-3.5 text-[13px] font-medium disabled:opacity-50"
-          >
-            Save
-          </button>
+          {saveError && (
+            <button onClick={() => setSaveError(null)} className="h-9 rounded-[10px] bg-ink-2 px-3.5 text-[13px] font-medium">
+              Retry
+            </button>
+          )}
           <button onClick={handlePublish} disabled={busy} className="h-9 rounded-[10px] bg-iris px-3.5 text-[13px] font-semibold disabled:opacity-50">
             Publish
           </button>
