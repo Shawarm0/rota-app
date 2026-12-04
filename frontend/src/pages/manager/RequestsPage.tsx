@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { Check, MousePointerClick, X } from "lucide-react";
 import { TopBar } from "../../components/layout/TopBar";
@@ -16,11 +16,31 @@ export function RequestsPage() {
   const isWide = useMediaQuery("(min-width: 1280px)");
   const navigate = useNavigate();
   const [selected, setSelected] = useState<AttentionItem | null>(null);
+  // Wide screens show one request's details: the first to start with, and after a decision the
+  // next one, so a list can be worked through without picking each
+  const [items, setItems] = useState<AttentionItem[]>([]);
+  const lastIndex = useRef(0);
+  useEffect(() => {
+    if (!isWide) return;
+    const i = selected ? items.findIndex((x) => x.id === selected.id) : -1;
+    if (i >= 0) {
+      lastIndex.current = i;
+      if (items[i] !== selected) setSelected(items[i]);
+      return;
+    }
+    setSelected(items.length ? items[Math.min(lastIndex.current, items.length - 1)] : null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, isWide]);
   if (!isManager) return <Navigate to="/" replace />;
 
   const decide = (approve: boolean) => {
-    (approve ? selected?.onApprove : selected?.onDecline)?.();
-    setSelected(null);
+    if (!selected) return;
+    (approve ? selected.onApprove : selected.onDecline)?.();
+    // On to the next one straight away; the decided one drops out of the list when it reloads
+    const i = items.findIndex((x) => x.id === selected.id);
+    const rest = items.filter((x) => x.id !== selected.id);
+    lastIndex.current = Math.max(0, i);
+    setSelected(rest.length ? rest[Math.min(Math.max(0, i), rest.length - 1)] : null);
   };
 
   return (
@@ -29,7 +49,7 @@ export function RequestsPage() {
       <div className="grid max-w-[1280px] gap-5 px-4 pb-10 pt-3 md:px-8 md:pt-0 xl:grid-cols-[minmax(0,1fr)_360px] xl:items-start">
         <Card padding={false} className="overflow-hidden">
           <div className="pt-2" />
-          <AttentionList screen="requests" selectable selectedId={selected?.id} onSelect={isWide ? setSelected : undefined} />
+          <AttentionList screen="requests" selectable selectedId={selected?.id} onSelect={isWide ? setSelected : undefined} onShown={setItems} />
         </Card>
 
         <Card className="hidden xl:sticky xl:top-6 xl:block">

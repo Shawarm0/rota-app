@@ -67,17 +67,19 @@ export function useCopyRota() {
   });
 }
 
+// quiet: no toasts, for the rota builder's automatic saves (it shows the save state itself)
 export function useSyncShifts() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ rotaId, shifts }: { rotaId: string; shifts: Partial<Shift>[] }) =>
+    mutationFn: ({ rotaId, shifts }: { rotaId: string; shifts: Partial<Shift>[]; quiet?: boolean }) =>
       rotaApi.syncShifts(rotaId, shifts),
-    onSuccess: (_, { rotaId }) => {
+    onSuccess: (_, { rotaId, quiet }) => {
       qc.invalidateQueries({ queryKey: ["rota", rotaId] });
       qc.invalidateQueries({ queryKey: ["rotas"] });
-      toast("Rota saved", "success");
+      if (!quiet) toast("Rota saved", "success");
     },
-    onError: (err: any) => {
+    onError: (err: any, { quiet }) => {
+      if (quiet) return;
       const msg = err.response?.data?.error?.message || "Failed to save rota";
       toast(msg, "error");
     },

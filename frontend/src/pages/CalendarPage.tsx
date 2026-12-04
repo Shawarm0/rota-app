@@ -31,7 +31,7 @@ import { useLocations } from "../hooks/useLocations";
 import { useCategories } from "../hooks/useCategories";
 import { usePermissions } from "../hooks/usePermissions";
 import { useIsDesktop } from "../hooks/useMediaQuery";
-import { AdditionalShiftModal } from "../components/shifts/AdditionalShiftModal";
+import { useOverlays } from "../lib/overlays";
 import * as shiftApi from "../api/shift.api";
 import * as userApi from "../api/user.api";
 import { addDays, formatRange, fromDateString, getMonday, isSameDay, toDateString } from "../lib/dateUtils";
@@ -70,7 +70,7 @@ export function CalendarPage() {
   const [editingShift, setEditingShift] = useState<Shift | null>(null);
   // Assistant managers who work at two stores without seeing others pick here; everyone else uses the sidebar's store
   const [assistantStore, setLocationFilter] = useState<string>("");
-  const [showAddShift, setShowAddShift] = useState(false);
+  const openAddShift = useOverlays((o) => o.openAddShift);
   const isDesktop = useIsDesktop();
 
   // Managers and assistant managers see the whole team and can edit shifts
@@ -217,7 +217,8 @@ export function CalendarPage() {
         subtitle="Rotas and holidays at a glance"
         actions={
           isManager && (
-            <Button onClick={() => setShowAddShift(true)}>
+            // In day view it starts on the day being looked at
+            <Button onClick={() => openAddShift(view === "day" ? { date: toDateString(cursor) } : {})}>
               <Plus className="h-4 w-4" /> Additional shift
             </Button>
           )
@@ -315,7 +316,7 @@ export function CalendarPage() {
               today={today}
             />
           ) : view === "week" ? (
-            <WeekView {...viewProps} days={days} isManager={isManager} onOpenDay={openDay} today={today} />
+            <WeekView {...viewProps} days={days} isManager={isManager} onOpenDay={openDay} today={today} onAdd={isManager ? (d) => openAddShift({ date: toDateString(d) }) : undefined} />
           ) : (
             <DayView
               {...viewProps}
@@ -454,7 +455,7 @@ export function CalendarPage() {
           }}
         />
       )}
-      {isManager && <AdditionalShiftModal open={showAddShift} onClose={() => setShowAddShift(false)} />}
+
     </>
   );
 }

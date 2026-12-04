@@ -13,6 +13,7 @@ import { Menu } from "../../components/ui/Menu";
 import { CardSkeleton, StatSkeleton } from "../../components/ui/Skeleton";
 import { toast } from "../../components/ui/Toast";
 import { PersonLink } from "../../components/people/PersonLink";
+import { useOverlays } from "../../lib/overlays";
 import { StorePicker } from "../../components/layout/StorePicker";
 import { useStoreView } from "../../hooks/useStoreView";
 import * as dashboardApi from "../../api/dashboard.api";
@@ -55,6 +56,8 @@ function previousPeriod(from: string, to: string, r: Range) {
 const round = (n: number) => Math.round(n * 100) / 100;
 
 export function ReportsPage() {
+  // A row opens that person: their week, holidays and contact details
+  const openPerson = useOverlays((o) => o.openPerson);
   const [range, setRange] = useState<Range>("this-month");
   const [custom, setCustom] = useState(() => rangeFor("this-month")!);
   // From search ("hours nov"): ?from=&to= opens on those dates
@@ -253,7 +256,7 @@ export function ReportsPage() {
                   {/* Phones: a list with a bar each */}
                   <ul className="divide-y divide-line-soft sm:hidden">
                     {rows.map((row) => (
-                      <li key={row.id} className="flex items-center gap-3 px-4 py-3">
+                      <li key={row.id} className="flex cursor-pointer items-center gap-3 px-4 py-3 active:bg-canvas" onClick={() => openPerson(row.id)}>
                         <Avatar firstName={row.name.split(" ")[0]} lastName={row.name.split(" ").slice(-1)[0]} />
                         <div className="min-w-0 flex-1">
                           <div className="flex items-baseline justify-between gap-2">
@@ -290,7 +293,7 @@ export function ReportsPage() {
                       </thead>
                       <tbody>
                         {rows.map((row) => (
-                          <tr key={row.id} className="border-b border-line-soft last:border-0 hover:bg-gray-50">
+                          <tr key={row.id} className="cursor-pointer border-b border-line-soft last:border-0 hover:bg-gray-50" onClick={() => openPerson(row.id)} title={`Open ${row.name}`}>
                             <td className="px-5 py-3">
                               <div className="flex items-center gap-2.5">
                                 <Avatar firstName={row.name.split(" ")[0]} lastName={row.name.split(" ").slice(-1)[0]} size="sm" />

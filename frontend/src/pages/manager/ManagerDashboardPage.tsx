@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Plus } from "lucide-react";
 import clsx from "clsx";
@@ -56,7 +56,8 @@ function StatTile({ label, children, className, to }: { label: string; children:
 export function ManagerDashboardPage() {
   const user = useAuthStore((s) => s.user);
   const { data: crossStore } = useCrossStoreRequests(true);
-  const { homeStore, canEditStoreId } = usePermissions();
+  const { homeStore, canEditStoreId, canEditStore } = usePermissions();
+  const navigate = useNavigate();
   const { data: draftRotas } = useRotas("DRAFT");
   const [showAddShift, setShowAddShift] = useState(false);
 
@@ -219,7 +220,11 @@ export function ManagerDashboardPage() {
                     </div>
                   }
                 />
-                {shiftsLoading ? <ListSkeleton rows={4} /> : <TodayTimeline shifts={todayShifts} now={now} />}
+                {shiftsLoading ? <ListSkeleton rows={4} /> : <TodayTimeline
+                    shifts={todayShifts}
+                    now={now}
+                    onOpen={(s) => navigate(`/calendar?view=day&date=${s.date.slice(0, 10)}${canEditStore(s.location ?? s.rota?.location?.name) ? `&edit=${s.id}` : ""}`)}
+                  />}
               </Card>
 
               <Card padding={false} className="order-3">
@@ -228,7 +233,7 @@ export function ManagerDashboardPage() {
                   subtitle={`${formatShortDate(monday)} – ${formatShortDate(addDays(monday, 6))}`}
                   actions={<Link to="/manager/reports" className="text-[13px] font-medium text-iris hover:text-iris-hover">Hours by employee →</Link>}
                 />
-                {shiftsLoading ? <div className="p-5"><Skeleton className="h-40 w-full" /></div> : <WeekHoursChart shifts={weekShifts ?? []} weekStart={monday} />}
+                {shiftsLoading ? <div className="p-5"><Skeleton className="h-40 w-full" /></div> : <WeekHoursChart shifts={weekShifts ?? []} weekStart={monday} onOpenDay={(d) => navigate(`/calendar?view=day&date=${d}`)} />}
               </Card>
 
               </div>

@@ -87,7 +87,7 @@ export function StorePicker({ variant = "pill", screen, className }: StorePicker
             }}
             aria-label={`Open ${name} in a new tab`}
             title={`Open ${name} in a new tab`}
-            className="mr-1 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md text-fg-3 transition-colors hover:bg-white hover:text-fg focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+            className="mr-1 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md text-fg-3 transition-colors hover:bg-white hover:text-fg focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100 [@media(hover:none)]:!opacity-100"
           >
             <ExternalLink className="h-4 w-4" />
           </button>

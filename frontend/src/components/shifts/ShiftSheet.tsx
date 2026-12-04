@@ -90,11 +90,15 @@ export function ShiftSheet({
   const blank: ShiftValues = { userId: "", date: "", startTime: "", endTime: "", location: "", notes: "", status: "ASSIGNED", requestCover: true };
   const [v, setV] = useState<ShiftValues>({ ...blank, ...initial });
   const [errors, setErrors] = useState<{ date?: string; time?: string }>({});
+  // What it opened with, to tell whether anything's been changed
+  const [opened, setOpened] = useState<ShiftValues>({ ...blank, ...initial });
+  const dirty = (Object.keys(v) as (keyof ShiftValues)[]).some((k) => (v[k] ?? "") !== (opened[k] ?? ""));
 
   // Fresh values each time it opens
   useEffect(() => {
     if (open) {
       setV({ ...blank, ...initial });
+      setOpened({ ...blank, ...initial });
       setErrors({});
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -135,6 +139,7 @@ export function ShiftSheet({
     <Modal
       open={open}
       onClose={onClose}
+      dirty={dirty}
       variant={variant}
       title={title}
       footer={
