@@ -52,18 +52,9 @@ const VIEWS: { value: CalendarView; label: string }[] = [
 // Employees never see categories, so their own shifts use the default colour
 const OWN_SHIFT_COLOR = DEFAULT_CAT_COLOR;
 
-function savedView(): CalendarView {
-  try {
-    const v = localStorage.getItem("calendarView");
-    if (v === "month" || v === "week" || v === "day") return v;
-  } catch {
-    // Storage can be unavailable (private mode); fall back to the week
-  }
-  return "week";
-}
-
 export function CalendarPage() {
-  const [view, setViewState] = useState<CalendarView>(savedView);
+  // Always opens on the week; a link (search, Home) can open a day or month just for that visit
+  const [view, setView] = useState<CalendarView>("week");
   const [cursor, setCursor] = useState(() => new Date());
   // A person's split day on phones: which of their shifts to edit
   const [pickShifts, setPickShifts] = useState<Shift[] | null>(null);
@@ -89,14 +80,14 @@ export function CalendarPage() {
     : assistantStore;
   const viewingOtherStore = oneStoreAtATime && !!locationFilter && locationFilter !== homeStore?.name;
 
-  const setView = (v: CalendarView) => {
-    setViewState(v);
+  // The view used to be remembered between visits; forget any old choice
+  useEffect(() => {
     try {
-      localStorage.setItem("calendarView", v);
+      localStorage.removeItem("calendarView");
     } catch {
-      // Not remembered this time; nothing else depends on it
+      // Storage unavailable; nothing to forget
     }
-  };
+  }, []);
 
   // Links from search and the home screen: /calendar?view=day&date=2026-12-14
   // ...&edit=<shift id> (search's ⌘/Ctrl+↵) also opens that shift's edit panel once it's loaded
@@ -317,7 +308,7 @@ export function CalendarPage() {
               today={today}
             />
           ) : view === "week" ? (
-            <WeekView {...viewProps} days={days} isManager={isManager} onOpenDay={openDay} today={today} onAdd={isManager ? (d) => openAddShift({ date: toDateString(d) }) : undefined} />
+            <WeekView {...viewProps} days={days} isManager={isManager} onOpenDay={openDay} today={today} />
           ) : (
             <DayView
               {...viewProps}

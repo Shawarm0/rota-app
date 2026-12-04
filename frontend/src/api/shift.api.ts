@@ -20,6 +20,12 @@ export async function deleteShift(id: string) {
   await client.delete(`/shifts/${id}`);
 }
 
+// Who's working on a day at the stores the signed-in person works at (names and times only)
+export async function getWhoIsOn(date: string): Promise<Shift[]> {
+  const { data } = await client.get<Shift[]>("/shifts/on-day", { params: { date } });
+  return data;
+}
+
 export async function getMyShifts(from?: string, to?: string): Promise<Shift[]> {
   const { data } = await client.get<Shift[]>("/shifts/mine", { params: { from, to } });
   return data;

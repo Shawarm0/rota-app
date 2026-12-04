@@ -193,6 +193,51 @@ export async function getShiftsForUser(userId: string, from?: string, to?: strin
   });
 }
 
+// Who's working on a day, for staff ("See who's on that day"): published shifts with someone on them at
+// the stores they work at that day, plus their home store. Names and times only, no notes.
+export async function getWhoIsOn(userId: string, date: string) {
+  const day = new Date(date);
+  const me = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { businessId: true, location: { select: { id: true, name: true } } },
+  });
+  if (!me?.businessId) return [];
+  const mine = await prisma.shift.findMany({
+    where: { userId, date: day, crossStoreStatus: { not: "PENDING" }, rota: { businessId: me.businessId, status: "PUBLISHED" } },
+    select: { location: true, rota: { select: { location: { select: { id: true, name: true } } } } },
+  });
+  const stores = new Map<string, Store>();
+  if (me.location) stores.set(me.location.name, me.location);
+  for (const s of mine) {
+    const name = s.location ?? s.rota?.location?.name;
+    if (!name || stores.has(name)) continue;
+    const store = s.rota?.location?.name === name ? s.rota.location : await prisma.location.findFirst({ where: { businessId: me.businessId, name }, select: { id: true, name: true } });
+    if (store) stores.set(name, store);
+  }
+  if (!stores.size) return [];
+  return prisma.shift.findMany({
+    where: {
+      date: day,
+      userId: { not: null },
+      crossStoreStatus: { not: "PENDING" },
+      rota: { businessId: me.businessId, status: "PUBLISHED" },
+      AND: [shiftsAtStores([...stores.values()])],
+    },
+    select: {
+      id: true,
+      date: true,
+      startTime: true,
+      endTime: true,
+      location: true,
+      status: true,
+      userId: true,
+      user: { select: { id: true, firstName: true, lastName: true } },
+      rota: { select: { id: true, location: { select: { name: true } } } },
+    },
+    orderBy: [{ startTime: "asc" }],
+  });
+}
+
 export async function getAllShifts(businessId: string, from?: string, to?: string, location?: string, stores?: Store[] | null) {
   return prisma.shift.findMany({
     where: {
