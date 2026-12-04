@@ -1,5 +1,6 @@
-const CACHE_NAME = "rota-v3";
-const STATIC_ASSETS = ["/", "/index.html"];
+// v4: the page itself is no longer cached under "/", so the app's "new version" check always sees what's live
+const CACHE_NAME = "rota-v4";
+const STATIC_ASSETS = ["/index.html"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -45,18 +46,37 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  const url = new URL(request.url);
+
   // Hashed assets: cache first, they never change once built
+  if (url.origin === self.location.origin && url.pathname.startsWith("/assets/")) {
+    event.respondWith(
+      caches.match(request).then((cached) => {
+        if (cached) return cached;
+        return fetch(request).then((response) => {
+          if (response.ok) {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+          }
+          return response;
+        });
+      })
+    );
+    return;
+  }
+
+  // Everything else (icons, the manifest, the app's version check): the network first, the copy when offline.
+  // One-off requests (with a query string) aren't kept.
   event.respondWith(
-    caches.match(request).then((cached) => {
-      if (cached) return cached;
-      return fetch(request).then((response) => {
-        if (response.ok) {
+    fetch(request)
+      .then((response) => {
+        if (response.ok && !url.search) {
           const clone = response.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
         }
         return response;
-      });
-    })
+      })
+      .catch(() => caches.match(request).then((cached) => cached || Response.error()))
   );
 });
 
