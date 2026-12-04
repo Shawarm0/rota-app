@@ -78,7 +78,7 @@ export function CalendarPage() {
   const userId = useAuthStore((s) => s.user?.id);
   // Assistant managers who also work at another store switch between stores, never both at once
   const oneStoreAtATime = !!calendarStores && calendarStores.length > 1;
-  const { store: sharedStore, multi: sharedPicker, splitByStore, inScope, inScopeName } = useStoreView("calendar");
+  const { store: sharedStore, multi: sharedPicker, inScope, inScopeName } = useStoreView("calendar");
   // By store name; "" is every store (or, for those assistant managers, their home store)
   const locationFilter = sharedPicker
     ? oneStoreAtATime
@@ -143,11 +143,12 @@ export function CalendarPage() {
 
   // On "all stores" with some open in other tabs, only the remaining stores' shifts and people's holidays
   const homeOf = new Map((employees ?? []).map((e) => [e.id, e.locationId]));
-  const shifts: Shift[] = ((isManager ? allShifts : myShifts) ?? []).filter((s) => !isManager || !splitByStore || inScopeName(shiftStore(s)));
+  // (with one store left, as much as with several: the server only filters for a store picked on this screen)
+  const shifts: Shift[] = ((isManager ? allShifts : myShifts) ?? []).filter((s) => !isManager || inScopeName(shiftStore(s)));
   const isLoading = isManager ? allLoading : myLoading;
   // The holiday list covers their home store's team, so on another store's calendar show only their own
   const holidays: HolidayRequest[] = (holidayData ?? []).filter(
-    (h) => (!viewingOtherStore || h.userId === userId) && (!isManager || !splitByStore || h.userId === userId || inScope(homeOf.get(h.userId))),
+    (h) => (!viewingOtherStore || h.userId === userId) && (!isManager || h.userId === userId || inScope(homeOf.get(h.userId))),
   );
 
   const colorOf = (s: Shift) => (isManager ? categoryOf(s)?.color || DEFAULT_CAT_COLOR : OWN_SHIFT_COLOR);
@@ -333,7 +334,8 @@ export function CalendarPage() {
             {isManager &&
               (canSeeCategoryNames && categories?.length ? (
                 <>
-                  {categories.map((c) => (
+                  {/* Only the stores in view's categories (one store, or those not open in other tabs) */}
+                  {categories.filter((c) => inScope(c.locationId)).map((c) => (
                     <span key={c.id} className="inline-flex items-center gap-1.5">
                       <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: c.color }} />
                       {isOwner && multiStore && c.location ? `${c.name} · ${c.location.name}` : c.name}

@@ -62,7 +62,7 @@ export function ManagerDashboardPage() {
   const [showAddShift, setShowAddShift] = useState(false);
 
   // The store chosen in the sidebar (home store to start with)
-  const { storeId, store, multi, label: storeLabel, storeParam, splitByStore, inScope, inScopeName } = useStoreView("home");
+  const { storeId, store, multi, label: storeLabel, storeParam, inScope, inScopeName } = useStoreView("home");
   // One store's managers keep seeing only their store, as before
   const selectedStore = storeId ?? (multi ? "" : (homeStore?.id ?? ""));
   const { data: dashboard, isLoading } = useDashboard(true, storeParam ?? (selectedStore || undefined));
@@ -81,7 +81,8 @@ export function ManagerDashboardPage() {
     queryKey: ["allShifts", weekFrom, weekTo, storeName ?? ""],
     queryFn: () => shiftApi.getAllShifts(weekFrom, weekTo, storeName),
   });
-  const weekShifts = splitByStore ? allWeekShifts?.filter((s) => inScopeName(shiftStore(s))) : allWeekShifts;
+  // Only the stores in view, also when just one is left besides those open in other tabs
+  const weekShifts = allWeekShifts?.filter((s) => inScopeName(shiftStore(s)));
   // The attention tile counts what the list below shows for the stores in view
   const [attnCounts, setAttnCounts] = useState<{ cover: number; holiday: number; store: number } | null>(null);
 
