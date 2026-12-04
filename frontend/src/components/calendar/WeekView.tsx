@@ -1,6 +1,5 @@
 import { Fragment } from "react";
 import clsx from "clsx";
-import { Plus } from "lucide-react";
 import type { HolidayRequest, Shift } from "../../types";
 import { formatDuration } from "../../lib/time";
 import { isSameDay, toDateString } from "../../lib/dateUtils";
@@ -17,11 +16,7 @@ export interface WeekViewProps {
   onOpenDay: (day: Date) => void;
   showStore: boolean;
   today?: Date;
-  // Managers: add a shift on that day
-  onAdd?: (day: Date) => void;
 }
-
-const dayName = (day: Date) => day.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
 
 function HolidayChips({ holidays }: { holidays: HolidayRequest[] }) {
   return (
@@ -74,7 +69,7 @@ function ShiftCard({ s, color, isManager, editable, onEdit }: { s: Shift; color:
 }
 
 // A week: a column per day on larger screens, a day-by-day list on phones
-export function WeekView({ days, shifts, holidays, isManager, colorOf, canEdit, onEdit, onOpenDay, showStore, today = new Date(), onAdd }: WeekViewProps) {
+export function WeekView({ days, shifts, holidays, isManager, colorOf, canEdit, onEdit, onOpenDay, showStore, today = new Date() }: WeekViewProps) {
   return (
     <>
       <div className="hidden overflow-x-auto md:block">
@@ -85,19 +80,7 @@ export function WeekView({ days, shifts, holidays, isManager, colorOf, canEdit, 
             const isToday = isSameDay(day, today);
             const weekend = day.getDay() === 0 || day.getDay() === 6;
             return (
-              <div key={toDateString(day)} className={clsx("group relative flex min-w-0 flex-col", isToday ? "bg-iris-soft/30" : weekend && "bg-gray-50/70")}>
-                {/* Managers: + in the corner adds a shift on that day (on hover; always on touch screens) */}
-                {onAdd && (
-                  <button
-                    type="button"
-                    onClick={() => onAdd(day)}
-                    aria-label={`Add a shift on ${dayName(day)}`}
-                    title="Add a shift on this day"
-                    className="absolute right-1.5 top-1.5 z-[1] flex h-6 w-6 items-center justify-center rounded-md border border-line bg-white text-fg-2 opacity-0 shadow-card transition-opacity hover:text-fg focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                  </button>
-                )}
+              <div key={toDateString(day)} className={clsx("flex min-w-0 flex-col", isToday ? "bg-iris-soft/30" : weekend && "bg-gray-50/70")}>
                 <button
                   type="button"
                   onClick={() => onOpenDay(day)}
@@ -171,7 +154,7 @@ export function WeekView({ days, shifts, holidays, isManager, colorOf, canEdit, 
                     : `${dayShifts.length} ${dayShifts.length === 1 ? "shift" : "shifts"}${isManager ? ` · ${peopleCount(dayShifts)} on` : ""} · ${formatDuration(workedHours(dayShifts))}`}
                 </span>
               </button>
-              {(dayHolidays.length > 0 || dayShifts.length > 0 || onAdd) && (
+              {(dayHolidays.length > 0 || dayShifts.length > 0) && (
                 <div className="grid grid-cols-2 gap-1.5 px-4 pb-3">
                   {dayHolidays.length > 0 && (
                     <div className="col-span-2 flex flex-wrap gap-1">
@@ -186,17 +169,6 @@ export function WeekView({ days, shifts, holidays, isManager, colorOf, canEdit, 
                       ))}
                     </Fragment>
                   ))}
-                  {/* Phones: add a shift at the foot of the day */}
-                  {onAdd && (
-                    <button
-                      type="button"
-                      onClick={() => onAdd(day)}
-                      aria-label={`Add a shift on ${dayName(day)}`}
-                      className="col-span-2 flex h-8 items-center justify-center gap-1 rounded-lg border border-dashed border-line-strong text-[12px] font-medium text-fg-3 hover:bg-white hover:text-fg"
-                    >
-                      <Plus className="h-3.5 w-3.5" /> Add
-                    </button>
-                  )}
                 </div>
               )}
             </section>

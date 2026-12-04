@@ -19,7 +19,7 @@ interface ModalProps {
   // A submit button here can reach its form with form="the-form-id".
   footer?: React.ReactNode;
   // Wider dialog, e.g. for a calendar beside a form
-  size?: "md" | "lg";
+  size?: "md" | "lg" | "xl";
   // Something's been filled in: closing by Esc, the backdrop or × asks before throwing it away
   dirty?: boolean;
 }
@@ -102,7 +102,7 @@ export function Modal({ open, onClose, title, description, children, className, 
           "max-h-[92dvh] rounded-t-sheet animate-sheet-in",
           isPanel
             ? "sm:h-full sm:max-h-none sm:w-[420px] sm:rounded-card sm:border sm:border-line sm:animate-panel-in"
-            : clsx(size === "lg" ? "sm:max-w-[640px]" : "sm:max-w-[480px]", "sm:rounded-card sm:border sm:border-line sm:animate-pop-in"),
+            : clsx(size === "xl" ? "sm:max-w-[880px]" : size === "lg" ? "sm:max-w-[640px]" : "sm:max-w-[480px]", "sm:rounded-card sm:border sm:border-line sm:animate-pop-in"),
           className,
         )}
       >

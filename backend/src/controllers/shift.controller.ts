@@ -1,3 +1,4 @@
+import { AppError } from "../lib/errors.js";
 import { RequestHandler } from "express";
 import * as crossStore from "../services/crossStore.service.js";
 
@@ -74,6 +75,17 @@ export const bulkCreateShifts: RequestHandler = async (req, res, next) => {
     const result = await shiftService.bulkCreateShifts(param(req, "rotaId"), req.body.shifts);
     await crossStore.requestApprovalsIfNeeded(req, { rotaId: param(req, "rotaId") });
     res.status(201).json(result);
+  } catch (err) {
+    next(err);
+  }
+};
+
+// GET /shifts/on-day?date=YYYY-MM-DD: who's working that day at the stores the person works at
+export const getWhoIsOn: RequestHandler = async (req, res, next) => {
+  try {
+    const date = typeof req.query.date === "string" ? req.query.date : "";
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new AppError(400, "Choose a day");
+    res.json(await shiftService.getWhoIsOn(req.user!.userId, date));
   } catch (err) {
     next(err);
   }

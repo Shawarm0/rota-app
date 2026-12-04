@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { CalendarPlus, CalendarX, Clock, Users } from "lucide-react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { Menu } from "../components/ui/Menu";
 import { CantMakeIt } from "../components/shifts/CantMakeIt";
+import { WhoIsOn } from "../components/shifts/WhoIsOn";
 import { useMyDaysOff } from "../hooks/useHolidays";
 import { TopBar } from "../components/layout/TopBar";
 import { Card, CardHeader } from "../components/ui/Card";
@@ -60,8 +61,9 @@ export function MyShiftsPage() {
   const user = useAuthStore((s) => s.user);
   const booksHolidays = user?.role === "EMPLOYEE" || user?.role === "MANAGER";
   const daysOff = useMyDaysOff(user?.id);
-  const navigate = useNavigate();
   const [cantMake, setCantMake] = useState<Shift | null>(null);
+  // The only place staff see who else is working: everyone on that day, read-only
+  const [whoDay, setWhoDay] = useState<string | null>(null);
   const shiftAction = (s: Shift) => {
     const day = s.date.slice(0, 10);
     const off = daysOff.get(day);
@@ -71,7 +73,7 @@ export function MyShiftsPage() {
         label={`Options for your ${new Date(s.date).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })} shift`}
         items={[
           { label: "Can't make it", icon: CalendarX, onSelect: () => setCantMake(s), hidden: !booksHolidays },
-          { label: "See who's on that day", icon: Users, onSelect: () => navigate(`/calendar?view=day&date=${day}`) },
+          { label: "See who's on that day", icon: Users, onSelect: () => setWhoDay(day) },
         ]}
       />
     );
@@ -135,6 +137,7 @@ export function MyShiftsPage() {
         )}
       </div>
       <CantMakeIt shift={cantMake} onClose={() => setCantMake(null)} />
+      <WhoIsOn date={whoDay} onClose={() => setWhoDay(null)} />
     </>
   );
 }

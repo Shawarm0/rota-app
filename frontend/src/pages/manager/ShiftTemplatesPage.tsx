@@ -1,8 +1,6 @@
 import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { useSearchParams } from "react-router-dom";
-import clsx from "clsx";
-import { useOverlays } from "../../lib/overlays";
 import { TopBar } from "../../components/layout/TopBar";
 import { Card } from "../../components/ui/Card";
 import { formatHours, shiftHours } from "../../lib/time";
@@ -31,7 +29,6 @@ interface TemplateForm {
 }
 
 export function ShiftTemplatesPage() {
-  const openAddShift = useOverlays((o) => o.openAddShift);
   const { data: allTemplates, isLoading } = useShiftTemplates();
   // The sidebar's store, plus templates for every store
   const { inScope } = useStoreView("templates");
@@ -116,12 +113,7 @@ export function ShiftTemplatesPage() {
         ) : (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {templates.map((t) => (
-              <div
-                key={t.id}
-                // The card itself opens it for editing
-                onClick={canManage(t) ? () => open(t) : undefined}
-                className={clsx("flex flex-col rounded-card border border-line bg-white p-4 shadow-card", canManage(t) && "cursor-pointer transition-shadow hover:shadow-pop")}
-              >
+              <div key={t.id} className="flex flex-col rounded-card border border-line bg-white p-4 shadow-card">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="truncate text-[15px] font-semibold">{t.name}</div>
@@ -131,7 +123,7 @@ export function ShiftTemplatesPage() {
                     </div>
                   </div>
                   {canManage(t) && (
-                    <div className="-mr-1.5 -mt-1 flex" onClick={(e) => e.stopPropagation()}>
+                    <div className="-mr-1.5 -mt-1 flex">
                       <Button variant="ghost" size="sm" className="h-8 w-8 px-0" onClick={() => open(t)} aria-label={`Edit ${t.name}`} title="Edit template">
                         <Pencil className="h-4 w-4" />
                       </Button>
@@ -160,19 +152,6 @@ export function ShiftTemplatesPage() {
                   <span className="text-[13px]">{formatHours(shiftHours(t.startTime, t.endTime))}</span>
                 </div>
                 {t.notes && <p className="mt-2 text-[13px] text-fg-2">{t.notes}</p>}
-                {/* Straight to a new shift with these times */}
-                <div className="mt-3 flex justify-end">
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      openAddShift({ startTime: t.startTime, endTime: t.endTime, location: t.location?.name, notes: t.notes ?? undefined });
-                    }}
-                  >
-                    <Plus className="h-4 w-4" /> Use for a shift
-                  </Button>
-                </div>
               </div>
             ))}
           </div>
