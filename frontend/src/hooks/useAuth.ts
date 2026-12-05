@@ -4,6 +4,7 @@ import { useAuthStore } from "../stores/authStore";
 import { useNavigate } from "react-router-dom";
 import { toast } from "../components/ui/Toast";
 import { disablePush } from "../lib/push";
+import { isSignedInAs } from "../lib/signInAs";
 
 export function useLogin() {
   const setAuth = useAuthStore((s) => s.setAuth);
@@ -31,6 +32,8 @@ export function useLogout() {
 
   return useMutation({
     mutationFn: async () => {
+      // A "Sign in as" tab just ends; this device's notifications belong to the admin
+      if (isSignedInAs()) return;
       // Stop this device receiving the signed-out user's notifications
       await disablePush().catch(() => {});
       if (refreshToken) await authApi.logout(refreshToken);

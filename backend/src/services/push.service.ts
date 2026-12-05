@@ -18,6 +18,7 @@ const PUSH_TYPES = new Set([
   "CROSS_STORE_REQUEST",
   "CROSS_STORE_DECISION",
   "PASSWORD_RESET_REQUEST",
+  "ANNOUNCEMENT",
 ]);
 
 // The groups people can switch off in Settings, so one switch covers related notifications

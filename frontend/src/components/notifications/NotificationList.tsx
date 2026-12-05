@@ -1,19 +1,6 @@
 import { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import {
-  AlertCircle,
-  ArrowLeftRight,
-  Bell,
-  CalendarCheck,
-  CalendarPlus,
-  Check,
-  ChevronRight,
-  KeyRound,
-  Store,
-  Sun,
-  UserCheck,
-  X,
-} from "lucide-react";
+import { AlertCircle, ArrowLeftRight, Bell, CalendarCheck, CalendarPlus, Check, ChevronRight, KeyRound, Store, Sun, UserCheck, X, Megaphone } from "lucide-react";
 import clsx from "clsx";
 import { useMarkRead } from "../../hooks/useNotifications";
 import { useHolidayBookingAction, useHolidayRequests } from "../../hooks/useHolidays";
@@ -41,6 +28,8 @@ const looks: Record<string, Look> = {
   CROSS_STORE_REQUEST: { icon: Store, tile: "bg-line-soft text-fg-2" },
   CROSS_STORE_DECISION: { icon: Store, tile: "bg-line-soft text-fg-2" },
   PASSWORD_RESET_REQUEST: { icon: KeyRound, tile: "bg-warn-soft text-warn" },
+  // From the people who run Rota
+  ANNOUNCEMENT: { icon: Megaphone, tile: "bg-iris-soft text-iris-ink" },
 };
 const fallback: Look = { icon: Bell, tile: "bg-line-soft text-fg-2" };
 

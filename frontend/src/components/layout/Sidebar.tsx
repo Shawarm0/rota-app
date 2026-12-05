@@ -76,7 +76,7 @@ export function Sidebar() {
   return (
     <aside className="sticky top-0 flex h-screen w-60 flex-shrink-0 flex-col bg-ink px-3 py-3.5 text-sidebar-fg">
       {/* Managers with several stores switch the store every screen shows here */}
-      {multiStore ? (
+      {multiStore && !isSystemAdmin ? (
         <div className="pb-3">
           <StorePicker variant="sidebar" />
         </div>

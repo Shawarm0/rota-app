@@ -13,6 +13,10 @@ import {
   LayoutTemplate,
   Shield,
   Inbox,
+  Building2,
+  History,
+  Megaphone,
+  Server,
   type LucideIcon,
 } from "lucide-react";
 
@@ -52,12 +56,23 @@ const item = {
   requests: { to: "/requests", label: "Requests", icon: Inbox, badge: "requests" },
   notifications: { to: "/notifications", label: "Notifications", icon: Bell, badge: "notifications" },
   settings: { to: "/settings", label: "Settings", icon: Settings },
-  admin: { to: "/admin", label: "System admin", icon: Shield },
+  admin: { to: "/admin", label: "Overview", icon: Shield, end: true },
+  adminBusinesses: { to: "/admin/businesses", label: "Businesses", icon: Building2 },
+  adminPeople: { to: "/admin/people", label: "People", icon: Users },
+  adminActivity: { to: "/admin/activity", label: "Activity", icon: History },
+  adminAnnounce: { to: "/admin/announce", label: "Announcements", icon: Megaphone },
+  adminSystem: { to: "/admin/system", label: "System", icon: Server },
 } satisfies Record<string, NavItem>;
 
 // Sidebar groups for desktop
 export function sidebarGroups({ isManager, isAssistantManager, isSystemAdmin }: NavAccess): NavGroup[] {
-  if (isSystemAdmin) return [{ items: [item.admin] }];
+  if (isSystemAdmin) {
+    return [
+      { items: [item.admin] },
+      { label: "Manage", items: [item.adminBusinesses, item.adminPeople] },
+      { label: "Watch", items: [item.adminActivity, item.adminAnnounce, item.adminSystem] },
+    ];
+  }
   if (isManager) {
     return [
       { items: [item.managerHome, item.requests] },
@@ -80,7 +95,9 @@ export const sidebarFooter: NavItem[] = [item.notifications, item.settings];
 
 // Phone tab bar: four main tabs, everything else under More
 export function mobileTabs({ isManager, isAssistantManager, isSystemAdmin }: NavAccess): { tabs: NavItem[]; more: NavItem[] } {
-  if (isSystemAdmin) return { tabs: [item.admin, item.settings], more: [] };
+  if (isSystemAdmin) {
+    return { tabs: [item.admin, item.adminBusinesses, item.adminPeople, item.adminActivity], more: [item.adminAnnounce, item.adminSystem, item.settings] };
+  }
   if (isManager) {
     return {
       tabs: [item.managerHome, { ...item.rotaBuilder, label: "Rota" }, item.requests, { ...item.employees, label: "Team" }],

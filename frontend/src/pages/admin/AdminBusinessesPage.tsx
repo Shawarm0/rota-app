@@ -1,0 +1,187 @@
+import { useState } from "react";
+import { useForm } from "react-hook-form";
+import { Link } from "react-router-dom";
+import { TopBar } from "../../components/layout/TopBar";
+import { Card } from "../../components/ui/Card";
+import { Button } from "../../components/ui/Button";
+import { Input } from "../../components/ui/Input";
+import { Modal } from "../../components/ui/Modal";
+import { Menu } from "../../components/ui/Menu";
+import { ListSkeleton } from "../../components/ui/Skeleton";
+import { compactFieldClass } from "../../components/ui/styles";
+import {
+  ActivityModal,
+  DeleteBusinessModal,
+  OwnerFields,
+  RenameBusinessModal,
+  type OwnerForm,
+} from "../../components/admin/AdminDialogs";
+import { footerClass, whenText } from "../../lib/adminFormat";
+import { useBusinesses, useCreateBusiness } from "../../hooks/useBusinesses";
+import { useCreateUser } from "../../hooks/useUsers";
+import { useSignInAs } from "../../hooks/useAdmin";
+import type { BusinessSummary } from "../../api/business.api";
+import { Plus, MapPin, UserPlus, History, Pencil, Trash2, LogIn, Search, ArrowRight } from "lucide-react";
+
+export function AdminBusinessesPage() {
+  const { data: businesses, isLoading } = useBusinesses();
+  const createBusiness = useCreateBusiness();
+  const createUser = useCreateUser();
+  const signInAs = useSignInAs();
+  const [search, setSearch] = useState("");
+  const [showNew, setShowNew] = useState(false);
+  const [ownerFor, setOwnerFor] = useState<BusinessSummary | null>(null);
+  const [activityFor, setActivityFor] = useState<BusinessSummary | null>(null);
+  const [renaming, setRenaming] = useState<BusinessSummary | null>(null);
+  const [deleting, setDeleting] = useState<BusinessSummary | null>(null);
+  const businessForm = useForm<OwnerForm>();
+  const ownerForm = useForm<OwnerForm>();
+
+  const shown = (businesses ?? []).filter((b) =>
+    `${b.name} ${b.users.map((o) => `${o.firstName} ${o.lastName} ${o.email}`).join(" ")} ${b.locations.map((l) => l.name).join(" ")}`
+      .toLowerCase()
+      .includes(search.toLowerCase()),
+  );
+
+  return (
+    <>
+      <TopBar
+        title="Businesses"
+        subtitle={businesses ? `${businesses.length} ${businesses.length === 1 ? "business" : "businesses"}` : undefined}
+        actions={
+          <Button onClick={() => setShowNew(true)}>
+            <Plus className="h-4 w-4" /> New business
+          </Button>
+        }
+      />
+      <div className="flex max-w-[1000px] flex-col gap-4 px-4 pb-10 pt-3 md:px-8 md:pt-0">
+        {(businesses?.length ?? 0) > 3 && (
+          <div className="relative max-w-[320px]">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-fg-3" />
+            <input
+              type="search"
+              aria-label="Search businesses"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search by business, owner or store"
+              className={`${compactFieldClass} w-full pl-8`}
+            />
+          </div>
+        )}
+        <Card padding={false} className="overflow-hidden">
+          {isLoading ? (
+            <ListSkeleton rows={3} />
+          ) : !shown.length ? (
+            <p className="px-5 py-5 text-sm text-fg-3">{businesses?.length ? "No businesses match." : "No businesses yet."}</p>
+          ) : (
+            <ul className="divide-y divide-line-soft">
+              {shown.map((b) => {
+                const owner = b.users.find((o) => o.active);
+                return (
+                  <li key={b.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-iris-soft text-sm font-semibold text-iris-ink">
+                        {b.name.slice(0, 2).toUpperCase()}
+                      </span>
+                      <div className="min-w-0">
+                        <Link to={`/admin/businesses/${b.id}`} className="text-[15px] font-semibold hover:underline">
+                          {b.name}
+                        </Link>
+                        <p className="text-[13px] text-fg-3">
+                          Owner: {b.users.length ? b.users.map((o) => `${o.firstName} ${o.lastName}`).join(", ") : "none"}
+                          {" · "}
+                          {b._count.users} {b._count.users === 1 ? "person" : "people"}
+                          {b.disabledCount > 0 && ` (${b.disabledCount} deactivated)`}
+                          {" · "}
+                          {b.lastActiveAt ? `Last used ${whenText(b.lastActiveAt)}` : "No one signed in"}
+                        </p>
+                        {b.locations.length > 0 && (
+                          <p className="mt-0.5 flex items-center gap-1 text-xs text-fg-3">
+                            <MapPin className="h-3 w-3" />
+                            {b.locations.map((l) => l.name).join(", ")}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Link
+                        to={`/admin/businesses/${b.id}`}
+                        className="inline-flex h-8 items-center gap-1.5 rounded-control border border-line bg-white px-3 text-sm font-medium hover:bg-canvas"
+                      >
+                        Manage <ArrowRight className="h-3.5 w-3.5" />
+                      </Link>
+                      <Menu
+                        label={`Options for ${b.name}`}
+                        items={[
+                          { label: "Open as the owner", icon: LogIn, onSelect: () => owner && signInAs.mutate(owner.id), hidden: !owner },
+                          { label: "Add owner", icon: UserPlus, onSelect: () => setOwnerFor(b) },
+                          { label: "Activity", icon: History, onSelect: () => setActivityFor(b) },
+                          { label: "Rename", icon: Pencil, onSelect: () => setRenaming(b) },
+                          { label: "Delete business", icon: Trash2, onSelect: () => setDeleting(b), danger: true },
+                        ]}
+                      />
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Card>
+      </div>
+
+      <Modal
+        open={showNew}
+        onClose={() => setShowNew(false)}
+        dirty={businessForm.formState.isDirty}
+        title="New business"
+        description="The owner can then add stores, store managers and staff"
+        footer={
+          <div className={footerClass}>
+            <Button variant="secondary" type="button" onClick={() => setShowNew(false)}>Cancel</Button>
+            <Button type="submit" form="admin-new-business" loading={createBusiness.isPending}>Create</Button>
+          </div>
+        }
+      >
+        <form
+          id="admin-new-business"
+          className="flex flex-col gap-4"
+          onSubmit={businessForm.handleSubmit(({ name, ...owner }) =>
+            createBusiness.mutate({ name: name ?? "", owner }, { onSuccess: () => { setShowNew(false); businessForm.reset(); } }),
+          )}
+        >
+          <Input id="businessName" label="Business name" {...businessForm.register("name", { required: true })} />
+          <p className="-mb-2 text-[13px] font-medium text-fg-2">Owner</p>
+          <OwnerFields register={businessForm.register} />
+        </form>
+      </Modal>
+
+      <Modal
+        open={!!ownerFor}
+        onClose={() => setOwnerFor(null)}
+        dirty={ownerForm.formState.isDirty}
+        title={`Add owner · ${ownerFor?.name ?? ""}`}
+        footer={
+          <div className={footerClass}>
+            <Button variant="secondary" type="button" onClick={() => setOwnerFor(null)}>Cancel</Button>
+            <Button type="submit" form="admin-add-owner" loading={createUser.isPending}>Add owner</Button>
+          </div>
+        }
+      >
+        <form
+          id="admin-add-owner"
+          className="flex flex-col gap-4"
+          onSubmit={ownerForm.handleSubmit(({ name: _name, ...data }) =>
+            ownerFor &&
+            createUser.mutate({ ...data, role: "OWNER", businessId: ownerFor.id }, { onSuccess: () => { setOwnerFor(null); ownerForm.reset(); } }),
+          )}
+        >
+          <OwnerFields register={ownerForm.register} />
+        </form>
+      </Modal>
+
+      <ActivityModal businessId={activityFor?.id ?? null} businessName={activityFor?.name ?? ""} onClose={() => setActivityFor(null)} />
+      <RenameBusinessModal business={renaming} onClose={() => setRenaming(null)} />
+      <DeleteBusinessModal business={deleting} onClose={() => setDeleting(null)} />
+    </>
+  );
+}

@@ -5,6 +5,16 @@ export interface TokenPayload {
   userId: string;
   role: string;
   businessId: string | null;
+  // The system admin who is signed in as this person, if any
+  imp?: string;
+}
+
+// How long a system admin can stay signed in as someone else before it ends by itself
+export const SIGN_IN_AS_HOURS = 4;
+
+// No refresh token: when it runs out the admin goes back to their own account
+export function signSignInAsToken(payload: TokenPayload & { imp: string }): string {
+  return jwt.sign(payload, env.JWT_SECRET, { expiresIn: `${SIGN_IN_AS_HOURS}h` });
 }
 
 export function signAccessToken(payload: TokenPayload): string {

@@ -1,0 +1,161 @@
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import * as adminApi from "../api/admin.api";
+import { toast } from "../components/ui/Toast";
+import { openSignInAs } from "../lib/openSignInAs";
+
+const errorText = (err: unknown, fallback: string) =>
+  (err as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message || fallback;
+
+// After any admin change, everything admin-wide and the people/business lists are refreshed
+function useRefresh() {
+  const qc = useQueryClient();
+  return () => {
+    qc.invalidateQueries({ queryKey: ["admin"] });
+    qc.invalidateQueries({ queryKey: ["users"] });
+    qc.invalidateQueries({ queryKey: ["businesses"] });
+  };
+}
+
+export function useAdminOverview() {
+  return useQuery({ queryKey: ["admin", "overview"], queryFn: adminApi.getOverview, refetchInterval: 60_000 });
+}
+
+export function useAdminActivity(filters: { businessId?: string; userId?: string; action?: string }) {
+  return useInfiniteQuery({
+    queryKey: ["admin", "activity", filters],
+    queryFn: ({ pageParam }) => adminApi.getActivity({ ...filters, before: pageParam || undefined, limit: 50 }),
+    initialPageParam: "",
+    getNextPageParam: (last) => (last.more ? last.items[last.items.length - 1]?.createdAt : undefined),
+  });
+}
+
+export function useActivityActions() {
+  return useQuery({ queryKey: ["admin", "activity-actions"], queryFn: adminApi.getActivityActions, staleTime: 300_000 });
+}
+
+export function useAdminBusiness(id: string | undefined) {
+  return useQuery({ queryKey: ["admin", "business", id], queryFn: () => adminApi.getBusiness(id!), enabled: !!id });
+}
+
+export function useAdminPerson(id: string | undefined) {
+  return useQuery({ queryKey: ["admin", "person", id], queryFn: () => adminApi.getPerson(id!), enabled: !!id });
+}
+
+export function useAdminSystem() {
+  return useQuery({ queryKey: ["admin", "system"], queryFn: adminApi.getSystem, refetchInterval: 30_000 });
+}
+
+export function useCreateStore() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: ({ businessId, name }: { businessId: string; name: string }) => adminApi.createStore(businessId, name),
+    onSuccess: (s) => {
+      refresh();
+      toast(`Added ${s.name}`, "success");
+    },
+    onError: (err) => toast(errorText(err, "Couldn't add the store"), "error"),
+  });
+}
+
+export function useRenameStore() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: ({ id, name }: { id: string; name: string }) => adminApi.renameStore(id, name),
+    onSuccess: (s) => {
+      refresh();
+      toast(`Renamed to ${s.name}`, "success");
+    },
+    onError: (err) => toast(errorText(err, "Couldn't rename the store"), "error"),
+  });
+}
+
+export function useDeleteStore() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: adminApi.deleteStore,
+    onSuccess: () => {
+      refresh();
+      toast("Store deleted", "success");
+    },
+    onError: (err) => toast(errorText(err, "Couldn't delete the store. Move its people and templates first."), "error"),
+  });
+}
+
+export function useSignOutBusiness() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: adminApi.signOutBusiness,
+    onSuccess: ({ sessions }) => {
+      refresh();
+      toast(sessions ? `Ended ${sessions} ${sessions === 1 ? "sign-in" : "sign-ins"}` : "No one was signed in", "success");
+    },
+    onError: (err) => toast(errorText(err, "Couldn't sign them out"), "error"),
+  });
+}
+
+export function useSetRole() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: ({ id, ...input }: { id: string; role: "OWNER" | "MANAGER" | "EMPLOYEE"; locationId?: string | null; isAssistantManager?: boolean }) =>
+      adminApi.setRole(id, input),
+    onSuccess: (p) => {
+      refresh();
+      toast(`Updated ${p.firstName} ${p.lastName}`, "success");
+    },
+    onError: (err) => toast(errorText(err, "Couldn't change their role"), "error"),
+  });
+}
+
+export function useEndSession() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: adminApi.endSession,
+    onSuccess: () => {
+      refresh();
+      toast("Signed out on that device", "success");
+    },
+    onError: (err) => toast(errorText(err, "Couldn't end that sign-in"), "error"),
+  });
+}
+
+export function useSignInAs() {
+  return useMutation({
+    mutationFn: openSignInAs,
+    onError: (err) => toast(errorText(err, "Couldn't sign in as them"), "error"),
+  });
+}
+
+export function useAudienceSize(audience: adminApi.Audience) {
+  return useQuery({ queryKey: ["admin", "audience", audience], queryFn: () => adminApi.audienceSize(audience) });
+}
+
+export function useAnnounce() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: adminApi.announce,
+    onSuccess: ({ count }) => {
+      refresh();
+      toast(`Sent to ${count} ${count === 1 ? "person" : "people"}`, "success");
+    },
+    onError: (err) => toast(errorText(err, "Couldn't send it"), "error"),
+  });
+}
+
+export function useCleanUp() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: adminApi.cleanUp,
+    onSuccess: ({ removed }) => {
+      refresh();
+      toast(removed ? `Removed ${removed}` : "Nothing to clear", "success");
+    },
+    onError: (err) => toast(errorText(err, "Couldn't clear them"), "error"),
+  });
+}
+
+export function useExportBusiness() {
+  return useMutation({
+    mutationFn: ({ id, name }: { id: string; name: string }) => adminApi.exportBusiness(id, name),
+    onError: (err) => toast(errorText(err, "Couldn't download the data"), "error"),
+  });
+}
