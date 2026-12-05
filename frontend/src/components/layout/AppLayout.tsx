@@ -21,7 +21,7 @@ export function AppLayout() {
   const userId = useAuthStore((s) => s.user?.id);
   const setUser = useAuthStore((s) => s.setUser);
   const role = useAuthStore((s) => s.user?.role);
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const isDesktop = useIsDesktop();
   const { canManageStaff } = usePermissions();
   // Screens with colours worked out in code redraw when the theme changes
@@ -98,7 +98,8 @@ export function AppLayout() {
 
   // The system admin only uses the admin screen and settings; nobody else can open the admin screen
   const isSystemAdmin = role === "SYSTEM_ADMIN";
-  if (isSystemAdmin && pathname !== "/admin" && pathname !== "/settings") return <Navigate to="/admin" replace />;
+  // Links meant for managers (e.g. a password request's ?reset=) carry on to the admin page
+  if (isSystemAdmin && pathname !== "/admin" && pathname !== "/settings") return <Navigate to={{ pathname: "/admin", search }} replace />;
   if (!isSystemAdmin && pathname === "/admin") return <Navigate to="/" replace />;
 
   return (

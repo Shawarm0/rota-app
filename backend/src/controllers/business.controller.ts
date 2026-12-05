@@ -19,6 +19,14 @@ export const createBusiness: RequestHandler = async (req, res, next) => {
   }
 };
 
+export const renameBusiness: RequestHandler = async (req, res, next) => {
+  try {
+    res.json(await businessService.renameBusiness(req.params.id as string, req.body.name));
+  } catch (err) {
+    next(err);
+  }
+};
+
 export const deleteBusiness: RequestHandler = async (req, res, next) => {
   try {
     const id = req.params.id as string;

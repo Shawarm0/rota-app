@@ -14,9 +14,10 @@ export function useCreateUser() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: userApi.createUser,
-    onSuccess: () => {
+    onSuccess: (_user, input) => {
       qc.invalidateQueries({ queryKey: ["users"] });
-      toast("Employee created", "success");
+      qc.invalidateQueries({ queryKey: ["businesses"] });
+      toast(input.role === "SYSTEM_ADMIN" ? "Admin added" : input.role === "OWNER" ? "Owner added" : "Employee created", "success");
     },
     onError: (err: any) => toast(err.response?.data?.error?.message || "Failed to create employee", "error"),
   });
@@ -68,6 +69,13 @@ export function useDeleteUser() {
       const msg = err.response?.data?.error?.message || "Failed to delete user";
       toast(msg, "error");
     },
+  });
+}
+
+export function useSignOutEverywhere() {
+  return useMutation({
+    mutationFn: userApi.signOutEverywhere,
+    onError: (err: any) => toast(err.response?.data?.error?.message || "Couldn't sign them out", "error"),
   });
 }
 

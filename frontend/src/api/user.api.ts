@@ -16,7 +16,7 @@ export async function createUser(input: {
   password: string;
   firstName: string;
   lastName: string;
-  role: "OWNER" | "MANAGER" | "EMPLOYEE";
+  role: "SYSTEM_ADMIN" | "OWNER" | "MANAGER" | "EMPLOYEE";
   businessId?: string;
   locationId?: string;
   categoryId?: string;
@@ -37,6 +37,12 @@ export async function disableUser(id: string) {
 
 export async function enableUser(id: string) {
   const { data } = await client.post(`/users/${id}/enable`);
+  return data;
+}
+
+// System admins: end every session they have, so each device has to sign in again
+export async function signOutEverywhere(id: string) {
+  const { data } = await client.post<{ sessions: number }>(`/users/${id}/sign-out`);
   return data;
 }
 

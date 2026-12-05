@@ -1,5 +1,7 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useForm, type UseFormRegister } from "react-hook-form";
+import { useSearchParams } from "react-router-dom";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { TopBar } from "../../components/layout/TopBar";
 import { Card, CardHeader } from "../../components/ui/Card";
 import { Avatar } from "../../components/ui/Avatar";
@@ -10,12 +12,17 @@ import { Modal } from "../../components/ui/Modal";
 import { Badge } from "../../components/ui/Badge";
 import { ListSkeleton } from "../../components/ui/Skeleton";
 import { PasswordField } from "../../components/ui/PasswordField";
+import { Menu } from "../../components/ui/Menu";
+import { toast } from "../../components/ui/Toast";
 import { confirmAction } from "../../lib/confirm";
-import { useUsers, useCreateUser, useDeleteUser } from "../../hooks/useUsers";
-import { useBusinesses, useCreateBusiness, useDeleteBusiness, useBusinessActivity, useDeleteBusinessActivity } from "../../hooks/useBusinesses";
+import { useUsers, useCreateUser, useDeleteUser, useDisableUser, useEnableUser, useResetPassword, useSignOutEverywhere } from "../../hooks/useUsers";
+import { useBusinesses, useCreateBusiness, useDeleteBusiness, useBusinessActivity, useDeleteBusinessActivity, useRenameBusiness } from "../../hooks/useBusinesses";
+import { useNotifications, useMarkRead } from "../../hooks/useNotifications";
+import { useAuthStore } from "../../stores/authStore";
 import type { BusinessSummary } from "../../api/business.api";
+import * as userApi from "../../api/user.api";
 import { describeActivity, formatActivityDate, formatActivityTime } from "../../lib/activity";
-import { Plus, Users, Trash2, Building2, Search, MapPin, UserPlus, History } from "lucide-react";
+import { Plus, Users, Trash2, Building2, Search, MapPin, UserPlus, History, KeyRound, Pencil, LogOut, UserX, UserCheck, ShieldCheck } from "lucide-react";
 import type { User } from "../../types";
 
 interface OwnerForm {
@@ -195,29 +202,193 @@ function DeleteBusinessModal({ business, onClose }: { business: BusinessSummary 
   );
 }
 
+const footerClass = "ml-auto flex gap-2";
+
+// "Today 14:05", "Yesterday 09:12", "3 Dec"
+function whenText(iso: string) {
+  const day = formatActivityDate(iso);
+  return day === "Today" || day === "Yesterday" ? `${day.toLowerCase()} ${formatActivityTime(iso)}` : day;
+}
+
+// A new password for someone, to send to them yourself (Rota has no email)
+function SetPasswordModal({ person, onClose, onDone }: { person: User | null; onClose: () => void; onDone?: (person: User) => void }) {
+  const resetPassword = useResetPassword();
+  const form = useForm<{ newPassword: string }>();
+  const close = () => {
+    form.reset();
+    onClose();
+  };
+  return (
+    <Modal
+      open={!!person}
+      onClose={close}
+      dirty={form.formState.isDirty}
+      title={person ? `New password for ${person.firstName} ${person.lastName}` : "New password"}
+      description={person?.email}
+      footer={
+        <div className={footerClass}>
+          <Button variant="secondary" type="button" onClick={close}>Cancel</Button>
+          <Button type="submit" form="admin-password-form" loading={resetPassword.isPending}>Set password</Button>
+        </div>
+      }
+    >
+      <form
+        id="admin-password-form"
+        className="flex flex-col gap-4"
+        onSubmit={form.handleSubmit(({ newPassword }) => {
+          if (!person) return;
+          resetPassword.mutate({ id: person.id, newPassword }, { onSuccess: () => { onDone?.(person); close(); } });
+        })}
+      >
+        <PasswordField
+          id="adminNewPassword"
+          label="New password"
+          autoComplete="new-password"
+          hint="Generate one and copy it, so you can send it to them. They'll use it next time they sign in."
+          error={form.formState.errors.newPassword?.message}
+          onGenerate={(pw) => form.setValue("newPassword", pw, { shouldValidate: true, shouldDirty: true })}
+          {...form.register("newPassword", { required: "Required", minLength: { value: 8, message: "At least 8 characters" } })}
+        />
+      </form>
+    </Modal>
+  );
+}
+
+// Name and email, e.g. to fix a typo that stops an owner signing in
+function EditPersonModal({ person, onClose }: { person: User | null; onClose: () => void }) {
+  const qc = useQueryClient();
+  const form = useForm<{ firstName: string; lastName: string; email: string }>();
+  useEffect(() => {
+    if (person) form.reset({ firstName: person.firstName, lastName: person.lastName, email: person.email });
+  }, [person, form]);
+  const save = useMutation({
+    mutationFn: (data: { firstName: string; lastName: string; email: string }) => userApi.updateUser(person!.id, data),
+    onSuccess: (u) => {
+      qc.invalidateQueries({ queryKey: ["users"] });
+      qc.invalidateQueries({ queryKey: ["businesses"] });
+      toast(`Saved ${u.firstName} ${u.lastName}`, "success");
+      onClose();
+    },
+    onError: (err: any) => toast(err.response?.data?.error?.message || "Couldn't save the changes", "error"),
+  });
+  const { errors } = form.formState;
+  return (
+    <Modal
+      open={!!person}
+      onClose={onClose}
+      dirty={form.formState.isDirty}
+      title={person ? `Edit ${person.firstName} ${person.lastName}` : "Edit"}
+      footer={
+        <div className={footerClass}>
+          <Button variant="secondary" type="button" onClick={onClose}>Cancel</Button>
+          <Button type="submit" form="admin-person-form" loading={save.isPending}>Save</Button>
+        </div>
+      }
+    >
+      <form id="admin-person-form" className="flex flex-col gap-4" onSubmit={form.handleSubmit((d) => save.mutate({ ...d, email: d.email.trim() }))}>
+        <div className="grid grid-cols-2 gap-3">
+          <Input id="editFirstName" label="First name" error={errors.firstName && "Required"} {...form.register("firstName", { required: true })} />
+          <Input id="editLastName" label="Last name" error={errors.lastName && "Required"} {...form.register("lastName", { required: true })} />
+        </div>
+        <Input id="editEmail" label="Email" type="email" error={errors.email && "Required"} {...form.register("email", { required: true })} />
+      </form>
+    </Modal>
+  );
+}
+
+function RenameBusinessModal({ business, onClose }: { business: BusinessSummary | null; onClose: () => void }) {
+  const rename = useRenameBusiness();
+  const form = useForm<{ name: string }>();
+  useEffect(() => {
+    if (business) form.reset({ name: business.name });
+  }, [business, form]);
+  return (
+    <Modal
+      open={!!business}
+      onClose={onClose}
+      dirty={form.formState.isDirty}
+      title={`Rename ${business?.name || "business"}`}
+      footer={
+        <div className={footerClass}>
+          <Button variant="secondary" type="button" onClick={onClose}>Cancel</Button>
+          <Button type="submit" form="admin-rename-form" loading={rename.isPending}>Rename</Button>
+        </div>
+      }
+    >
+      <form
+        id="admin-rename-form"
+        onSubmit={form.handleSubmit(({ name }) => business && rename.mutate({ businessId: business.id, name: name.trim() }, { onSuccess: onClose }))}
+      >
+        <Input id="renameBusiness" label="Business name" autoComplete="off" error={form.formState.errors.name && "Required"} {...form.register("name", { required: true, validate: (v) => !!v.trim() })} />
+      </form>
+    </Modal>
+  );
+}
+
 export function AdminPage() {
+  const qc = useQueryClient();
+  const me = useAuthStore((s) => s.user?.id);
   const { data: businesses, isLoading: businessesLoading } = useBusinesses();
   const { data: users, isLoading: usersLoading } = useUsers();
+  const { data: inbox } = useNotifications(1);
   const createBusiness = useCreateBusiness();
   const createUser = useCreateUser();
   const deleteUser = useDeleteUser();
+  const disableUser = useDisableUser();
+  const enableUser = useEnableUser();
+  const signOut = useSignOutEverywhere();
+  const markRead = useMarkRead();
   const [showNewBusiness, setShowNewBusiness] = useState(false);
+  const [showNewAdmin, setShowNewAdmin] = useState(false);
   const [ownerForBusiness, setOwnerForBusiness] = useState<string | null>(null);
   const [activityForBusiness, setActivityForBusiness] = useState<string | null>(null);
   const [businessToDelete, setBusinessToDelete] = useState<BusinessSummary | null>(null);
+  const [businessToRename, setBusinessToRename] = useState<BusinessSummary | null>(null);
+  const [passwordFor, setPasswordFor] = useState<User | null>(null);
+  const [editing, setEditing] = useState<User | null>(null);
   const [businessFilter, setBusinessFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"" | "deactivated">("");
   const [search, setSearch] = useState("");
   const businessForm = useForm<OwnerForm>();
   const ownerForm = useForm<OwnerForm>();
+  const adminForm = useForm<OwnerForm>();
+  const [params, setParams] = useSearchParams();
 
   const businessName = (id: string | null) => businesses?.find((b) => b.id === id)?.name ?? "—";
+  const admins = (users ?? []).filter((u) => u.role === "SYSTEM_ADMIN");
+  const everyone = (users ?? []).filter((u) => u.role !== "SYSTEM_ADMIN");
 
-  // Everyone except system admins, so any person can be found and permanently deleted
-  const people = (users ?? [])
-    .filter((u) => u.role !== "SYSTEM_ADMIN")
+  // Everyone except system admins, so any person can be found, fixed or permanently deleted
+  const people = everyone
     // A filter left on a business that has since been deleted shows everyone
     .filter((u) => !businessFilter || !businesses?.some((b) => b.id === businessFilter) || u.businessId === businessFilter)
+    .filter((u) => !statusFilter || !u.active)
     .filter((u) => `${u.firstName} ${u.lastName} ${u.email}`.toLowerCase().includes(search.toLowerCase()));
+
+  // Owners who can't sign in ask the system admin for a new password; one row per person, newest first
+  const requests = useMemo(() => {
+    const byPerson = new Map<string, { person: User; ids: string[]; at: string }>();
+    for (const n of inbox?.notifications ?? []) {
+      const id = n.data?.requestUserId;
+      if (n.read || n.data?.type !== "PASSWORD_RESET_REQUEST" || typeof id !== "string") continue;
+      const person = users?.find((u) => u.id === id);
+      if (!person) continue;
+      const row = byPerson.get(id);
+      if (row) row.ids.push(n.id);
+      else byPerson.set(id, { person, ids: [n.id], at: n.createdAt });
+    }
+    return [...byPerson.values()];
+  }, [inbox, users]);
+  const settle = (person: User) => requests.find((r) => r.person.id === person.id)?.ids.forEach((id) => markRead.mutate(id));
+
+  // A password request link (/manager/employees?reset=<id>) opens their new password straight away
+  useEffect(() => {
+    const id = params.get("reset");
+    if (!id || !users) return;
+    const person = users.find((u) => u.id === id);
+    if (person) setPasswordFor(person);
+    setParams({}, { replace: true });
+  }, [params, users, setParams]);
 
   const onCreateBusiness = ({ name, ...owner }: OwnerForm) => {
     createBusiness.mutate(
@@ -234,19 +405,65 @@ export function AdminPage() {
     );
   };
 
+  const onAddAdmin = ({ name: _name, ...data }: OwnerForm) => {
+    createUser.mutate({ ...data, role: "SYSTEM_ADMIN" }, { onSuccess: () => { setShowNewAdmin(false); adminForm.reset(); } });
+  };
+
   const onDelete = (user: User) => {
     confirmAction({
       title: `Delete ${user.firstName} ${user.lastName} for good?`,
       body: "Their holidays and notifications are removed and their shifts become open. This can't be undone.",
       confirmLabel: "Delete",
-    }).then((ok) => ok && deleteUser.mutate(user.id));
+    }).then((ok) => ok && deleteUser.mutate(user.id, { onSuccess: () => qc.invalidateQueries({ queryKey: ["businesses"] }) }));
   };
+
+  const refreshCounts = () => qc.invalidateQueries({ queryKey: ["businesses"] });
+  const reactivate = (user: User) => enableUser.mutate(user.id, { onSuccess: refreshCounts });
+  // Easy to undo, so no confirm: they're signed out at once and can't sign back in
+  const deactivate = (user: User) =>
+    disableUser.mutate(user.id, {
+      onSuccess: () => {
+        refreshCounts();
+        toast(`${user.firstName} ${user.lastName} deactivated`, "info", { action: { label: "Undo", onClick: () => reactivate(user) } });
+      },
+      onError: (err: any) => toast(err.response?.data?.error?.message || "Couldn't deactivate them", "error"),
+    });
+  const signOutEverywhere = (user: User) =>
+    confirmAction({
+      title: `Sign ${user.firstName} out of every device?`,
+      body: "Every phone and computer they're signed in on goes back to the sign-in page within a few minutes. Their password doesn't change.",
+      confirmLabel: "Sign out",
+    }).then(
+      (ok) =>
+        ok &&
+        signOut.mutate(user.id, {
+          onSuccess: ({ sessions }) => toast(sessions ? `${user.firstName} signed out of ${sessions} ${sessions === 1 ? "device" : "devices"}` : `${user.firstName} wasn't signed in anywhere`, "success"),
+        }),
+    );
+
+  const personMenu = (u: User, { admin = false } = {}) => (
+    <Menu
+      label={`Options for ${u.firstName} ${u.lastName}`}
+      items={[
+        { label: "Edit details", icon: Pencil, onSelect: () => setEditing(u), hidden: admin },
+        { label: "Reset password", icon: KeyRound, onSelect: () => setPasswordFor(u) },
+        { label: "Sign out of every device", icon: LogOut, onSelect: () => signOutEverywhere(u) },
+        { label: "Deactivate", icon: UserX, onSelect: () => deactivate(u), danger: true, hidden: !u.active },
+        { label: "Reactivate", icon: UserCheck, onSelect: () => reactivate(u), hidden: !!u.active },
+        { label: "Delete for good", icon: Trash2, onSelect: () => onDelete(u), danger: true, hidden: admin },
+      ]}
+    />
+  );
 
   return (
     <>
       <TopBar
         title="System admin"
-        subtitle={businesses ? `${businesses.length} ${businesses.length === 1 ? "business" : "businesses"}` : undefined}
+        subtitle={
+          businesses && users
+            ? `${businesses.length} ${businesses.length === 1 ? "business" : "businesses"} · ${everyone.length} ${everyone.length === 1 ? "person" : "people"}`
+            : undefined
+        }
         actions={
           <Button onClick={() => setShowNewBusiness(true)}>
             <Plus className="h-4 w-4" /> New business
@@ -254,6 +471,37 @@ export function AdminPage() {
         }
       />
       <div className="flex max-w-[1000px] flex-col gap-4 px-4 pb-10 pt-3 md:gap-5 md:px-8 md:pt-0">
+        {requests.length > 0 && (
+          <Card padding={false} className="overflow-hidden border-warn/40">
+            <CardHeader
+              title={<span className="flex items-center gap-2"><KeyRound className="h-4 w-4 text-warn" /> Can't sign in</span>}
+              subtitle="These owners asked for a new password"
+              divided
+            />
+            <ul className="divide-y divide-line-soft">
+              {requests.map(({ person, ids, at }) => (
+                <li key={person.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <Avatar firstName={person.firstName} lastName={person.lastName} />
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium">{person.firstName} {person.lastName}</p>
+                      <p className="truncate text-[13px] text-fg-3">
+                        {person.email} · {businessName(person.businessId)} · asked {whenText(at)}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <Button size="sm" variant="ghost" onClick={() => ids.forEach((id) => markRead.mutate(id))}>Dismiss</Button>
+                    <Button size="sm" onClick={() => setPasswordFor(person)}>
+                      <KeyRound className="h-4 w-4" /> Set a new password
+                    </Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
+
         <Card padding={false} className="overflow-hidden">
           <CardHeader title={<span className="flex items-center gap-2"><Building2 className="h-4 w-4 text-fg-3" /> Businesses</span>} divided />
           {businessesLoading ? (
@@ -274,6 +522,9 @@ export function AdminPage() {
                         Owner: {b.users.length ? b.users.map((o) => `${o.firstName} ${o.lastName}`).join(", ") : "none"}
                         {" · "}
                         {b._count.users} {b._count.users === 1 ? "person" : "people"}
+                        {b.disabledCount > 0 && ` (${b.disabledCount} deactivated)`}
+                        {" · "}
+                        {b.lastActiveAt ? `Last used ${whenText(b.lastActiveAt)}` : "No one signed in"}
                       </p>
                       {b.locations.length > 0 && (
                         <p className="mt-0.5 flex items-center gap-1 text-xs text-fg-3">
@@ -290,16 +541,13 @@ export function AdminPage() {
                     <Button size="sm" variant="secondary" onClick={() => setOwnerForBusiness(b.id)}>
                       <UserPlus className="h-4 w-4" /> Add owner
                     </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="h-8 w-8 px-0 hover:bg-bad-soft hover:text-bad"
-                      onClick={() => setBusinessToDelete(b)}
-                      title="Delete business"
-                      aria-label={`Delete ${b.name}`}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
+                    <Menu
+                      label={`Options for ${b.name}`}
+                      items={[
+                        { label: "Rename", icon: Pencil, onSelect: () => setBusinessToRename(b) },
+                        { label: "Delete business", icon: Trash2, onSelect: () => setBusinessToDelete(b), danger: true },
+                      ]}
+                    />
                   </div>
                 </li>
               ))}
@@ -326,6 +574,15 @@ export function AdminPage() {
                     ))}
                   </select>
                 )}
+                <select
+                  aria-label="Status"
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value as "" | "deactivated")}
+                  className={`${compactFieldClass} cursor-pointer`}
+                >
+                  <option value="">Everyone</option>
+                  <option value="deactivated">Deactivated</option>
+                </select>
                 <div className="relative">
                   <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-fg-3" />
                   <input
@@ -360,14 +617,52 @@ export function AdminPage() {
                   </div>
                   <div className="flex shrink-0 items-center gap-1.5">
                     <Badge variant={u.role === "OWNER" ? "purple" : u.role === "MANAGER" ? "blue" : "gray"}>{roleLabel(u)}</Badge>
-                    {!u.active && <Badge variant="red">Disabled</Badge>}
-                    <Button size="sm" variant="ghost" className="h-8 w-8 px-0 hover:bg-bad-soft hover:text-bad" onClick={() => onDelete(u)} title="Permanently delete" aria-label={`Delete ${u.firstName} ${u.lastName}`}>
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
+                    {!u.active && <Badge variant="red">Deactivated</Badge>}
+                    {personMenu(u)}
                   </div>
                 </li>
               ))}
             </ul>
+          )}
+        </Card>
+
+        <Card padding={false} className="overflow-hidden">
+          <CardHeader
+            title={<span className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-fg-3" /> Admins</span>}
+            subtitle="Can set up businesses and help anyone who's locked out"
+            divided
+            actions={
+              <Button size="sm" variant="secondary" onClick={() => setShowNewAdmin(true)}>
+                <UserPlus className="h-4 w-4" /> Add admin
+              </Button>
+            }
+          />
+          {usersLoading ? (
+            <ListSkeleton rows={1} />
+          ) : (
+            <ul className="divide-y divide-line-soft">
+              {admins.map((u) => (
+                <li key={u.id} className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <Avatar firstName={u.firstName} lastName={u.lastName} className={!u.active ? "opacity-50" : undefined} />
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium">{u.firstName} {u.lastName}</p>
+                      <p className="truncate text-[13px] text-fg-3">{u.email}</p>
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {u.id === me ? <Badge variant="blue">You</Badge> : !u.active && <Badge variant="red">Deactivated</Badge>}
+                    {/* Your own password is changed in Settings */}
+                    {u.id !== me && personMenu(u, { admin: true })}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          {!usersLoading && admins.length < 2 && (
+            <p className="border-t border-line-soft px-4 py-3 text-[13px] text-fg-3 sm:px-5">
+              You're the only admin. If you forget your password no one can reset it, so consider adding a second admin.
+            </p>
           )}
         </Card>
       </div>
@@ -394,6 +689,28 @@ export function AdminPage() {
           </div>
         </form>
       </Modal>
+
+      <Modal
+        open={showNewAdmin}
+        onClose={() => setShowNewAdmin(false)}
+        dirty={adminForm.formState.isDirty}
+        title="Add admin"
+        description="They can see and change every business, so only add people you trust"
+        footer={
+          <div className={footerClass}>
+            <Button variant="secondary" type="button" onClick={() => setShowNewAdmin(false)}>Cancel</Button>
+            <Button type="submit" form="admin-new-admin-form" loading={createUser.isPending}>Add admin</Button>
+          </div>
+        }
+      >
+        <form id="admin-new-admin-form" onSubmit={adminForm.handleSubmit(onAddAdmin)} className="flex flex-col gap-4">
+          <OwnerFields register={adminForm.register} />
+        </form>
+      </Modal>
+
+      <SetPasswordModal person={passwordFor} onClose={() => setPasswordFor(null)} onDone={settle} />
+      <EditPersonModal person={editing} onClose={() => setEditing(null)} />
+      <RenameBusinessModal business={businessToRename} onClose={() => setBusinessToRename(null)} />
       <ActivityModal
         businessId={activityForBusiness}
         businessName={businessName(activityForBusiness)}

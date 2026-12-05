@@ -3,8 +3,11 @@ import prisma from "../lib/db.js";
 import { hashPassword } from "../lib/password.js";
 import { AppError, ConflictError, NotFoundError } from "../lib/errors.js";
 
+// Sign-ins last 7 days and each use pushes the end back, so the latest end minus 7 days is when it was last used
+const SESSION_DAYS = 7;
+
 export async function listBusinesses() {
-  return prisma.business.findMany({
+  const businesses = await prisma.business.findMany({
     orderBy: { name: "asc" },
     select: {
       id: true,
@@ -18,6 +21,29 @@ export async function listBusinesses() {
       _count: { select: { users: true } },
     },
   });
+  const ids = businesses.map((b) => b.id);
+  const [disabled, sessions] = await Promise.all([
+    prisma.user.groupBy({ by: ["businessId"], where: { businessId: { in: ids }, active: false }, _count: { _all: true } }),
+    Promise.all(
+      ids.map((businessId) =>
+        prisma.session.findFirst({ where: { user: { businessId } }, orderBy: { expiresAt: "desc" }, select: { expiresAt: true } }),
+      ),
+    ),
+  ]);
+  return businesses.map((b, i) => {
+    const last = sessions[i]?.expiresAt;
+    return {
+      ...b,
+      disabledCount: disabled.find((d) => d.businessId === b.id)?._count._all ?? 0,
+      // When anyone in the business last used the app, or null if no one is signed in
+      lastActiveAt: last ? new Date(Math.min(Date.now(), last.getTime() - SESSION_DAYS * 86400000)).toISOString() : null,
+    };
+  });
+}
+
+export async function renameBusiness(id: string, name: string) {
+  await assertBusinessExists(id);
+  return prisma.business.update({ where: { id }, data: { name: name.trim() }, select: { id: true, name: true } });
 }
 
 // A new business always starts with an owner, who then sets up stores and staff

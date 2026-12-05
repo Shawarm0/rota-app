@@ -10,13 +10,13 @@ interface CreateUserInput {
   password: string;
   firstName: string;
   lastName: string;
-  role: "OWNER" | "MANAGER" | "EMPLOYEE";
+  role: "SYSTEM_ADMIN" | "OWNER" | "MANAGER" | "EMPLOYEE";
   businessId?: string;
   locationId?: string;
   categoryId?: string;
 }
 
-// The system admin sets up owners; the owner adds store managers; anyone who manages staff adds employees
+// The system admin sets up owners (and other admins); the owner adds store managers; anyone who manages staff adds employees
 export async function createUser(input: CreateUserInput, creatorRole: Role, creatorBusinessId: string | null) {
   if (input.role === "OWNER" && creatorRole !== "SYSTEM_ADMIN") {
     throw new ForbiddenError("Only system admins can create owners");
@@ -27,12 +27,17 @@ export async function createUser(input: CreateUserInput, creatorRole: Role, crea
   if (input.role === "EMPLOYEE" && creatorRole === "SYSTEM_ADMIN") {
     throw new ForbiddenError("Only managers can create employees");
   }
+  // Another system admin: no business or store
+  const isAdmin = input.role === "SYSTEM_ADMIN";
+  if (isAdmin && creatorRole !== "SYSTEM_ADMIN") {
+    throw new ForbiddenError("Only system admins can add admins");
+  }
 
-  const businessId = creatorRole === "SYSTEM_ADMIN" ? input.businessId : creatorBusinessId;
-  if (!businessId) {
+  const businessId = isAdmin ? null : creatorRole === "SYSTEM_ADMIN" ? input.businessId : creatorBusinessId;
+  if (!businessId && !isAdmin) {
     throw new AppError(400, "Business ID is required");
   }
-  await assertBelongsToBusiness(businessId, input.locationId, input.categoryId);
+  if (businessId) await assertBelongsToBusiness(businessId, input.locationId, input.categoryId);
   if (input.role === "MANAGER") await assertStoreHasNoManager(input.locationId);
 
   const passwordHash = await hashPassword(input.password);
@@ -45,8 +50,8 @@ export async function createUser(input: CreateUserInput, creatorRole: Role, crea
       lastName: input.lastName,
       role: input.role,
       businessId,
-      locationId: input.locationId || null,
-      categoryId: input.categoryId || null,
+      locationId: isAdmin ? null : input.locationId || null,
+      categoryId: isAdmin ? null : input.categoryId || null,
     },
     select: {
       id: true,
@@ -271,6 +276,11 @@ export async function deleteUser(id: string, callerRole: Role) {
     await tx.shift.updateMany({ where: { requestedById: id }, data: { requestedById: null } });
     await tx.user.delete({ where: { id } });
   });
+}
+
+export async function signOutEverywhere(id: string) {
+  const { count } = await prisma.session.deleteMany({ where: { userId: id } });
+  return { sessions: count };
 }
 
 export async function resetPassword(id: string, newPassword: string) {

@@ -25,6 +25,18 @@ export function useCreateBusiness() {
   });
 }
 
+export function useRenameBusiness() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ businessId, name }: { businessId: string; name: string }) => businessApi.renameBusiness(businessId, name),
+    onSuccess: (b) => {
+      qc.invalidateQueries({ queryKey: ["businesses"] });
+      toast(`Renamed to ${b.name}`, "success");
+    },
+    onError: (err: any) => toast(err.response?.data?.error?.message || "Couldn't rename the business", "error"),
+  });
+}
+
 export function useDeleteBusiness() {
   const qc = useQueryClient();
   return useMutation({

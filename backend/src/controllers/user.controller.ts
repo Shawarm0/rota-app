@@ -102,9 +102,19 @@ export const updateUser: RequestHandler = async (req, res, next) => {
 
 export const disableUser: RequestHandler = async (req, res, next) => {
   try {
+    if (param(req, "id") === req.user!.userId) throw new ForbiddenError("You can't disable your own account");
     await assertCanManageUser(req, param(req, "id"));
     const result = await userService.disableUser(param(req, "id"));
     res.json(result);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const signOutEverywhere: RequestHandler = async (req, res, next) => {
+  try {
+    await assertCanManageUser(req, param(req, "id"));
+    res.json(await userService.signOutEverywhere(param(req, "id")));
   } catch (err) {
     next(err);
   }
