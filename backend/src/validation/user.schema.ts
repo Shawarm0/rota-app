@@ -5,7 +5,7 @@ export const createUserSchema = z.object({
   password: z.string().min(8),
   firstName: z.string().min(1).max(100),
   lastName: z.string().min(1).max(100),
-  role: z.enum(["OWNER", "MANAGER", "EMPLOYEE"]),
+  role: z.enum(["SYSTEM_ADMIN", "OWNER", "MANAGER", "EMPLOYEE"]),
   businessId: z.string().optional(),
   locationId: z.string().optional(),
   categoryId: z.string().optional(),

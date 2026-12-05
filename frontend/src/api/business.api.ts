@@ -8,6 +8,10 @@ export interface BusinessSummary {
   locations: { id: string; name: string }[];
   users: { id: string; firstName: string; lastName: string; email: string; active: boolean }[];
   _count: { users: number };
+  // People who can't sign in
+  disabledCount: number;
+  // When anyone in the business last used Rota; null if no one is signed in
+  lastActiveAt: string | null;
 }
 
 export interface CreateBusinessInput {
@@ -22,6 +26,11 @@ export async function listBusinesses(): Promise<BusinessSummary[]> {
 
 export async function createBusiness(input: CreateBusinessInput) {
   const { data } = await client.post<{ id: string; name: string }>("/businesses", input);
+  return data;
+}
+
+export async function renameBusiness(businessId: string, name: string) {
+  const { data } = await client.patch<{ id: string; name: string }>(`/businesses/${businessId}`, { name });
   return data;
 }
 

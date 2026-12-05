@@ -10,6 +10,10 @@ export const createBusinessSchema = z.object({
   }),
 });
 
+export const renameBusinessSchema = z.object({
+  name: z.string().trim().min(1).max(100),
+});
+
 // The business's name, typed again to confirm the deletion. It can be empty, as older businesses may have a blank name.
 export const deleteBusinessSchema = z.object({
   name: z.string().trim().max(100),

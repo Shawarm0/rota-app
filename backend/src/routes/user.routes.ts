@@ -56,6 +56,14 @@ router.delete(
   userController.deleteUser,
 );
 
+// Ends every signed-in session (phone, laptop…); they sign in again with their password
+router.post(
+  "/:id/sign-out",
+  authorize("SYSTEM_ADMIN"),
+  auditLog("SIGN_OUT", "User"),
+  userController.signOutEverywhere,
+);
+
 router.post(
   "/:id/reset-password",
   authorize("MANAGER", "SYSTEM_ADMIN", "ASSISTANT_MANAGER"),
