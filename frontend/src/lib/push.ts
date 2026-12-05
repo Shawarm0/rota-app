@@ -1,4 +1,5 @@
 import * as notificationApi from "../api/notification.api";
+import { isSignedInAs } from "./signInAs";
 
 export type PushState = "unsupported" | "needs-install" | "denied" | "enabled" | "disabled";
 
@@ -17,6 +18,8 @@ function urlBase64ToUint8Array(base64: string) {
 }
 
 export async function getPushState(): Promise<PushState> {
+  // A "Sign in as" tab can't use this device's notifications
+  if (isSignedInAs()) return "unsupported";
   // iOS only exposes push to web apps launched from the home screen
   if (isIOS() && !isStandalone()) return "needs-install";
   if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
@@ -31,6 +34,7 @@ export async function getPushState(): Promise<PushState> {
 
 // Must be called from a user gesture (button tap) or iOS will refuse the permission prompt
 export async function enablePush(): Promise<PushState> {
+  if (isSignedInAs()) return "unsupported";
   const permission = await Notification.requestPermission();
   if (permission !== "granted") return permission === "denied" ? "denied" : "disabled";
 
@@ -64,6 +68,8 @@ export async function disablePush() {
 // expired without a proper sign-out (another user signing in on the same phone) and
 // subscriptions the server dropped.
 export async function syncPushSubscription() {
+  // Never in a "Sign in as" tab: it would move this device's notifications to the person being viewed
+  if (isSignedInAs()) return;
   if (!("serviceWorker" in navigator) || !("Notification" in window)) return;
   if (Notification.permission !== "granted") return;
 

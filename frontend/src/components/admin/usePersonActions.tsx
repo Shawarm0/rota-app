@@ -1,0 +1,118 @@
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "../ui/Toast";
+import { confirmAction } from "../../lib/confirm";
+import { useDeleteUser, useDisableUser, useEnableUser, useSignOutEverywhere } from "../../hooks/useUsers";
+import { useBusinesses } from "../../hooks/useBusinesses";
+import { useSignInAs } from "../../hooks/useAdmin";
+import { ChangeRoleModal, EditPersonModal, SetPasswordModal, type PersonBasics, type PersonLike } from "./AdminDialogs";
+import { Trash2, KeyRound, Pencil, LogOut, UserX, UserCheck, Eye, LogIn, BadgeCheck } from "lucide-react";
+
+// Everything an admin can do to a person, as menu items plus the dialogs they open.
+// Used by the people list, a business's page and a person's page.
+export function usePersonActions() {
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const { data: businesses } = useBusinesses();
+  const deleteUser = useDeleteUser();
+  const disableUser = useDisableUser();
+  const enableUser = useEnableUser();
+  const signOut = useSignOutEverywhere();
+  const signInAs = useSignInAs();
+  const [passwordFor, setPasswordFor] = useState<PersonLike | null>(null);
+  const [editing, setEditing] = useState<PersonLike | null>(null);
+  const [roleFor, setRoleFor] = useState<PersonLike | null>(null);
+  const [onPasswordSet, setOnPasswordSet] = useState<{ fn?: (p: PersonBasics) => void }>({});
+
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ["admin"] });
+    qc.invalidateQueries({ queryKey: ["businesses"] });
+  };
+  const reactivate = (u: PersonLike) => enableUser.mutate(u.id, { onSuccess: refresh });
+  // Easy to undo, so no confirm: they're signed out at once and can't sign back in
+  const deactivate = (u: PersonLike) =>
+    disableUser.mutate(u.id, {
+      onSuccess: () => {
+        refresh();
+        toast(`${u.firstName} ${u.lastName} deactivated`, "info", { action: { label: "Undo", onClick: () => reactivate(u) } });
+      },
+      onError: (err: any) => toast(err.response?.data?.error?.message || "Couldn't deactivate them", "error"),
+    });
+  const signOutEverywhere = (u: PersonLike) =>
+    confirmAction({
+      title: `Sign ${u.firstName} out of every device?`,
+      body: "Every phone and computer they're signed in on goes back to the sign-in page within a few minutes. Their password doesn't change.",
+      confirmLabel: "Sign out",
+    }).then(
+      (ok) =>
+        ok &&
+        signOut.mutate(u.id, {
+          onSuccess: ({ sessions }) => {
+            refresh();
+            toast(sessions ? `${u.firstName} signed out of ${sessions} ${sessions === 1 ? "device" : "devices"}` : `${u.firstName} wasn't signed in anywhere`, "success");
+          },
+        }),
+    );
+  const remove = (u: PersonLike, after?: () => void) =>
+    confirmAction({
+      title: `Delete ${u.firstName} ${u.lastName} for good?`,
+      body: "Their holidays and notifications are removed and their shifts become open. This can't be undone.",
+      confirmLabel: "Delete",
+    }).then(
+      (ok) =>
+        ok &&
+        deleteUser.mutate(u.id, {
+          onSuccess: () => {
+            refresh();
+            after?.();
+          },
+        }),
+    );
+
+  const items = (u: PersonLike, opts: { view?: boolean; afterDelete?: () => void } = {}) => {
+    const admin = u.role === "SYSTEM_ADMIN";
+    const active = u.active !== false;
+    return [
+      { label: "View everything", icon: Eye, onSelect: () => navigate(`/admin/people/${u.id}`), hidden: opts.view === false || admin },
+      { label: "Sign in as them", icon: LogIn, onSelect: () => signInAs.mutate(u.id), hidden: admin || !active },
+      { label: "Edit details", icon: Pencil, onSelect: () => setEditing(u), hidden: admin },
+      { label: "Change role or store", icon: BadgeCheck, onSelect: () => setRoleFor(u), hidden: admin },
+      { label: "Reset password", icon: KeyRound, onSelect: () => setPasswordFor(u) },
+      { label: "Sign out of every device", icon: LogOut, onSelect: () => signOutEverywhere(u) },
+      { label: "Deactivate", icon: UserX, onSelect: () => deactivate(u), danger: true, hidden: !active },
+      { label: "Reactivate", icon: UserCheck, onSelect: () => reactivate(u), hidden: active },
+      { label: "Delete for good", icon: Trash2, onSelect: () => remove(u, opts.afterDelete), danger: true, hidden: admin },
+    ];
+  };
+
+  const storesFor = (p: PersonLike | null) => businesses?.find((b) => b.id === p?.businessId)?.locations ?? [];
+  const dialogs = (
+    <>
+      <SetPasswordModal
+        person={passwordFor}
+        onClose={() => setPasswordFor(null)}
+        onDone={(p) => {
+          refresh();
+          onPasswordSet.fn?.(p);
+        }}
+      />
+      <EditPersonModal person={editing} onClose={() => setEditing(null)} />
+      <ChangeRoleModal person={roleFor} stores={storesFor(roleFor)} onClose={() => setRoleFor(null)} />
+    </>
+  );
+
+  return {
+    items,
+    dialogs,
+    signInAs: (u: PersonLike) => signInAs.mutate(u.id),
+    signingIn: signInAs.isPending,
+    // Opens "Reset password"; `then` runs once it's set (e.g. to clear a password request)
+    resetPassword: (u: PersonLike, then?: (p: PersonBasics) => void) => {
+      setOnPasswordSet({ fn: then });
+      setPasswordFor(u);
+    },
+    changeRole: setRoleFor,
+    edit: setEditing,
+  };
+}

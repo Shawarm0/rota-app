@@ -2,6 +2,7 @@ import { RequestHandler } from "express";
 import * as notificationService from "../services/notification.service.js";
 import * as pushService from "../services/push.service.js";
 import { param } from "../lib/params.js";
+import { ForbiddenError } from "../lib/errors.js";
 
 export const getNotifications: RequestHandler = async (req, res, next) => {
   try {
@@ -47,6 +48,8 @@ export const getPushPublicKey: RequestHandler = (_req, res) => {
 
 export const subscribePush: RequestHandler = async (req, res, next) => {
   try {
+    // A system admin signed in as someone must not move this device's notifications to them
+    if (req.user!.impersonatorId) throw new ForbiddenError("Phone notifications can't be turned on while signed in as someone else");
     await pushService.subscribe(req.user!.userId, req.body);
     res.status(201).json({ message: "Subscribed" });
   } catch (err) {

@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { User } from "../types";
+import { endSignInAs, isSignedInAs, saveSignInAsUser, signedInAs } from "../lib/signInAs";
 
 interface AuthState {
   user: User | null;
@@ -16,6 +17,8 @@ interface AuthState {
 // Read the saved session before the first render, so opening a link (or refreshing) on any page
 // lands on that page instead of bouncing through sign-in to home
 function savedSession() {
+  // A tab a system admin opened with "Sign in as" uses that person's session, kept in this tab only
+  if (signedInAs) return { user: signedInAs.user, accessToken: signedInAs.accessToken, refreshToken: null, isAuthenticated: true };
   try {
     const accessToken = localStorage.getItem("accessToken");
     const refreshToken = localStorage.getItem("refreshToken");
@@ -46,11 +49,14 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
 
   setUser: (user) => {
-    localStorage.setItem("user", JSON.stringify(user));
+    if (isSignedInAs()) saveSignInAsUser(user);
+    else localStorage.setItem("user", JSON.stringify(user));
     set({ user });
   },
 
   logout: () => {
+    // Signing out of a "Sign in as" tab goes back to the admin; the admin's own sign-in is untouched
+    if (isSignedInAs()) return endSignInAs();
     localStorage.removeItem("accessToken");
     localStorage.removeItem("refreshToken");
     localStorage.removeItem("user");
@@ -58,6 +64,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
 
   hydrate: () => {
+    if (isSignedInAs()) return;
     const accessToken = localStorage.getItem("accessToken");
     const refreshToken = localStorage.getItem("refreshToken");
     const userStr = localStorage.getItem("user");

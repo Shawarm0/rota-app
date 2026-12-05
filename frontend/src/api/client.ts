@@ -1,6 +1,7 @@
 import axios from "axios";
 import { useAuthStore } from "../stores/authStore";
 import { API_URL } from "../lib/constants";
+import { endSignInAs, isSignedInAs } from "../lib/signInAs";
 
 const client = axios.create({
   baseURL: `${API_URL}/api/v1`,
@@ -53,6 +54,11 @@ client.interceptors.response.use(
       isRefreshing = true;
 
       const refreshToken = useAuthStore.getState().refreshToken;
+      // "Sign in as" has no refresh token: when it runs out, go back to the admin
+      if (!refreshToken && isSignedInAs()) {
+        endSignInAs();
+        return Promise.reject(error);
+      }
       if (!refreshToken) {
         useAuthStore.getState().logout();
         window.location.href = "/login";

@@ -81,5 +81,45 @@ export function describeActivity(log: ActivityEntry) {
       detail: `${d.when}${approved ? "" : " · now open for cover"}`,
     };
   }
-  return { summary: `${log.action.toLowerCase()} ${log.entity.toLowerCase()}`, detail: null };
+  // System admin actions
+  const name = typeof d?.name === "string" ? d.name : null;
+  const roleWords: Record<string, string> = { OWNER: "an owner", MANAGER: "a store manager", EMPLOYEE: "an employee" };
+  if (log.action === "SIGN_IN_AS") return { summary: `signed in as ${name ?? "someone"}`, detail: null };
+  if (log.action === "UPDATE_ROLE" && name) {
+    return { summary: `made ${name} ${roleWords[String(d?.role)] ?? "a new role"}`, detail: typeof d?.store === "string" ? d.store : null };
+  }
+  if (log.action === "END_SESSION") return { summary: `ended one of ${name ?? "someone"}'s sign-ins`, detail: null };
+  if (log.action === "ANNOUNCE") {
+    const count = Number(d?.count ?? 0);
+    return { summary: `sent an announcement to ${count} ${count === 1 ? "person" : "people"}`, detail: typeof d?.title === "string" ? d.title : null };
+  }
+  if (log.action === "EXPORT") return { summary: `downloaded ${d?.business ?? "a business"}'s data`, detail: null };
+  if (log.action === "SIGN_OUT" && log.entity === "Business") {
+    return { summary: `signed everyone at ${d?.business ?? "a business"} out`, detail: `${Number(d?.sessions ?? 0)} sign-ins ended` };
+  }
+  if (log.action === "SIGN_OUT") return { summary: "signed someone out of every device", detail: null };
+  if (log.action === "CLEAN_UP") {
+    return { summary: d?.what === "sessions" ? "cleared out old sign-ins" : "cleared out old notifications", detail: `${Number(d?.removed ?? 0)} removed` };
+  }
+  if (log.entity === "Location" && name) {
+    if (log.action === "CREATE") return { summary: `added the store ${name}`, detail: null };
+    if (log.action === "UPDATE") return { summary: d?.from ? `renamed ${d.from} to ${name}` : `changed the store ${name}`, detail: null };
+    if (log.action === "DELETE") return { summary: `deleted the store ${name}`, detail: null };
+  }
+
+  // Anything else, in plain words: "added a person", "changed a rota"
+  const verbs: Record<string, string> = { CREATE: "added", UPDATE: "changed", DELETE: "deleted", PUBLISH: "published", APPROVE: "approved", REJECT: "declined" };
+  const nouns: Record<string, string> = {
+    User: "a person",
+    Location: "a store",
+    Rota: "a rota",
+    Shift: "a shift",
+    HolidayRequest: "a holiday",
+    Business: "a business",
+    Category: "a colour group",
+    ShiftTemplate: "a template",
+    Notification: "a notification",
+  };
+  const verb = verbs[log.action] ?? log.action.toLowerCase().replace(/_/g, " ");
+  return { summary: `${verb} ${nouns[log.entity] ?? log.entity.toLowerCase()}`, detail: null };
 }

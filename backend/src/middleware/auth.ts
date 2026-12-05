@@ -2,6 +2,7 @@ import { RequestHandler } from "express";
 import { verifyAccessToken } from "../lib/jwt.js";
 import { UnauthorizedError } from "../lib/errors.js";
 import prisma from "../lib/db.js";
+import { auditContext } from "./auditLog.js";
 
 export const authenticate: RequestHandler = (req, _res, next) => {
   const header = req.headers.authorization;
@@ -10,19 +11,25 @@ export const authenticate: RequestHandler = (req, _res, next) => {
   }
 
   let userId: string;
+  let imp: string | undefined;
   try {
-    userId = verifyAccessToken(header.slice(7)).userId;
+    ({ userId, imp } = verifyAccessToken(header.slice(7)));
   } catch {
     throw new UnauthorizedError("Invalid or expired token");
   }
 
-  // Checked against the database on every request so disabled accounts and role changes apply straight away
-  prisma.user
-    .findUnique({ where: { id: userId }, select: { role: true, businessId: true, active: true } })
-    .then((user) => {
+  // Checked against the database on every request so disabled accounts and role changes apply straight away.
+  // "Sign in as" also needs the admin behind it to still be an active system admin.
+  Promise.all([
+    prisma.user.findUnique({ where: { id: userId }, select: { role: true, businessId: true, active: true } }),
+    imp ? prisma.user.findUnique({ where: { id: imp }, select: { role: true, active: true } }) : null,
+  ])
+    .then(([user, admin]) => {
       if (!user || !user.active) return next(new UnauthorizedError("Account not found or disabled"));
-      req.user = { userId, role: user.role, businessId: user.businessId };
-      next();
+      if (imp && (!admin || !admin.active || admin.role !== "SYSTEM_ADMIN")) return next(new UnauthorizedError("Signed in as someone else by an admin who no longer can"));
+      req.user = { userId, role: user.role, businessId: user.businessId, ...(imp && { impersonatorId: imp }) };
+      if (imp) auditContext.run({ impersonatedBy: imp }, () => next());
+      else next();
     })
     .catch(next);
 };

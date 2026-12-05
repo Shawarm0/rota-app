@@ -16,6 +16,8 @@ import { AdditionalShiftModal } from "../shifts/AdditionalShiftModal";
 import { useStoreView } from "../../hooks/useStoreView";
 import { LOCKS_KEY, useStoreViewState } from "../../lib/storeView";
 import { useNewVersion } from "../../hooks/useNewVersion";
+import { signedInAs } from "../../lib/signInAs";
+import { SignedInAsBanner } from "./SignedInAsBanner";
 
 export function AppLayout() {
   const userId = useAuthStore((s) => s.user?.id);
@@ -96,21 +98,24 @@ export function AppLayout() {
     window.scrollTo(0, 0);
   }, [pathname]);
 
-  // The system admin only uses the admin screen and settings; nobody else can open the admin screen
+  // The system admin uses the admin screens and settings (and "Sign in as" for everything else);
+  // nobody else can open the admin screens
   const isSystemAdmin = role === "SYSTEM_ADMIN";
-  // Links meant for managers (e.g. a password request's ?reset=) carry on to the admin page
-  if (isSystemAdmin && pathname !== "/admin" && pathname !== "/settings") return <Navigate to={{ pathname: "/admin", search }} replace />;
-  if (!isSystemAdmin && pathname === "/admin") return <Navigate to="/" replace />;
+  const onAdminScreen = pathname === "/admin" || pathname.startsWith("/admin/");
+  // Links meant for managers (e.g. a password request's ?reset=) carry on to the admin overview
+  if (isSystemAdmin && !onAdminScreen && pathname !== "/settings") return <Navigate to={{ pathname: "/admin", search }} replace />;
+  if (!isSystemAdmin && onAdminScreen) return <Navigate to="/" replace />;
 
   return (
     <div className="min-h-screen bg-canvas md:flex">
       {isDesktop && <Sidebar />}
       {/* On phones the page scrolls behind the tab bar, so leave room for it at the bottom */}
       <main className="min-w-0 flex-1 pb-[calc(env(safe-area-inset-bottom)+92px)] md:pb-0">
-        {!isSystemAdmin && <PushPrompt />}
+        {!isSystemAdmin && !signedInAs && <PushPrompt />}
         <Outlet key={themeVersion} />
       </main>
       {!isDesktop && <BottomNav />}
+      {signedInAs && <SignedInAsBanner />}
       {!isSystemAdmin && <CommandPalette />}
       {canManageStaff && <PersonPanel />}
       {canManageStaff && (

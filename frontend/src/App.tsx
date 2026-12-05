@@ -21,6 +21,13 @@ import { ReportsPage } from "./pages/manager/ReportsPage";
 import { ShiftsToCoverPage } from "./pages/manager/ShiftsToCoverPage";
 import { ShiftTemplatesPage } from "./pages/manager/ShiftTemplatesPage";
 import { AdminPage } from "./pages/admin/AdminPage";
+import { AdminBusinessesPage } from "./pages/admin/AdminBusinessesPage";
+import { AdminBusinessPage } from "./pages/admin/AdminBusinessPage";
+import { AdminPeoplePage } from "./pages/admin/AdminPeoplePage";
+import { AdminPersonPage } from "./pages/admin/AdminPersonPage";
+import { AdminActivityPage } from "./pages/admin/AdminActivityPage";
+import { AdminAnnouncePage } from "./pages/admin/AdminAnnouncePage";
+import { AdminSystemPage } from "./pages/admin/AdminSystemPage";
 import { RequestsPage } from "./pages/manager/RequestsPage";
 import { HomeRedirect } from "./components/auth/HomeRedirect";
 
@@ -61,6 +68,13 @@ function AppRoutes() {
           <Route path="/manager/shift-templates" element={<ShiftTemplatesPage />} />
           <Route path="/requests" element={<RequestsPage />} />
           <Route path="/admin" element={<AdminPage />} />
+          <Route path="/admin/businesses" element={<AdminBusinessesPage />} />
+          <Route path="/admin/businesses/:id" element={<AdminBusinessPage />} />
+          <Route path="/admin/people" element={<AdminPeoplePage />} />
+          <Route path="/admin/people/:id" element={<AdminPersonPage />} />
+          <Route path="/admin/activity" element={<AdminActivityPage />} />
+          <Route path="/admin/announce" element={<AdminAnnouncePage />} />
+          <Route path="/admin/system" element={<AdminSystemPage />} />
         </Route>
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
