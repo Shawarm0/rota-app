@@ -2,19 +2,6 @@
 
 A full-stack Progressive Web App for managing employee work rotas (schedules). Built for small businesses to handle shift scheduling, holiday requests, shift swaps, and team management across Manager and Employee roles.
 
-## Live Demo
-
-**https://gfrsoftware.app**
-
-### Demo Accounts
-
-| Role | Email | Password |
-|------|-------|----------|
-| Manager | `demo-manager@demo.app` | `demoapp123` |
-| Employee | `employee1@demo.app` | `demoapp123` |
-| Employee | `employee2@demo.app` | `demoapp123` |
-| Employee | `employee3@demo.app` | `demoapp123` |
-
 ## Features
 
 ### Manager
