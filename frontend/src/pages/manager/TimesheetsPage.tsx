@@ -86,6 +86,7 @@ export function TimesheetsPage() {
   const [exporting, setExporting] = useState(false);
   const [exportRange, setExportRange] = useState<"week" | "lastWeek" | "month" | "lastMonth">("week");
   const [exportFormat, setExportFormat] = useState<"summary" | "detail">("summary");
+  const [exportFile, setExportFile] = useState<"csv" | "pdf">("csv");
   const [downloading, setDownloading] = useState(false);
 
   const showPay = !!data?.showPay;
@@ -194,7 +195,7 @@ export function TimesheetsPage() {
     }[exportRange];
     setDownloading(true);
     try {
-      const { waiting } = await timeApi.exportPayroll(range[0], range[1], stores, exportFormat);
+      const { waiting } = await timeApi.exportPayroll(range[0], range[1], stores, exportFormat, exportFile);
       setExporting(false);
       toast(
         waiting ? `Downloaded. ${waiting} ${waiting === 1 ? "entry isn't" : "entries aren't"} approved yet, so ${waiting === 1 ? "it's" : "they're"} not included.` : "Downloaded",
@@ -460,7 +461,7 @@ export function TimesheetsPage() {
         open={exporting}
         onClose={() => setExporting(false)}
         title="Export for payroll"
-        description="Approved hours as a spreadsheet (CSV) you can open in Excel or upload to your payroll software"
+        description="Approved hours as a spreadsheet for Excel or your payroll software, or as a PDF to print and sign off"
         footer={
           <div className="ml-auto flex gap-2">
             <Button variant="secondary" onClick={() => setExporting(false)}>Cancel</Button>
@@ -481,6 +482,18 @@ export function TimesheetsPage() {
             </select>
           </label>
           <div className="flex flex-col gap-1.5">
+            <span className="text-[13px] font-medium text-fg-2">File</span>
+            <Segmented<"csv" | "pdf">
+              label="File"
+              value={exportFile}
+              onChange={setExportFile}
+              options={[
+                { value: "csv", label: "Spreadsheet (CSV)" },
+                { value: "pdf", label: "PDF" },
+              ]}
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
             <span className="text-[13px] font-medium text-fg-2">What's in it</span>
             <Segmented<"summary" | "detail">
               label="What's in it"
@@ -493,6 +506,7 @@ export function TimesheetsPage() {
             />
           </div>
           <p className="text-[13px] text-fg-3">
+            {exportFile === "pdf" && exportFormat === "detail" ? "Each person's total, then every shift. " : ""}
             {showPay ? "Includes hourly rates and pay." : "Hours only. The owner's export includes pay."} Hours waiting for approval aren't included.
           </p>
         </div>

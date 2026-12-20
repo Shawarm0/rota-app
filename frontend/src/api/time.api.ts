@@ -230,9 +230,12 @@ export async function deleteEntry(id: string) {
 }
 
 // Downloads approved hours as a CSV; says how many entries were left out because they're not approved yet
-export async function exportPayroll(from: string, to: string, stores: string[] | undefined, format: "summary" | "detail") {
-  const res = await client.get("/time/export", { params: { from, to, stores: stores?.join(",") || undefined, format }, responseType: "blob" });
-  const name = /filename="([^"]+)"/.exec(String(res.headers["content-disposition"] ?? ""))?.[1] ?? `payroll-${from}-to-${to}.csv`;
+export async function exportPayroll(from: string, to: string, stores: string[] | undefined, format: "summary" | "detail", file: "csv" | "pdf" = "csv") {
+  const res = await client.get("/time/export", {
+    params: { from, to, stores: stores?.join(",") || undefined, format, file: file === "pdf" ? "pdf" : undefined },
+    responseType: "blob",
+  });
+  const name = /filename="([^"]+)"/.exec(String(res.headers["content-disposition"] ?? ""))?.[1] ?? `payroll-${from}-to-${to}.${file}`;
   const url = URL.createObjectURL(res.data as Blob);
   const a = document.createElement("a");
   a.href = url;

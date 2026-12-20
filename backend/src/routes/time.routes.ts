@@ -182,7 +182,7 @@ timeRoutes.delete(
     res.status(204).end();
   }),
 );
-// Approved hours as a CSV for payroll
+// Approved hours for payroll, as a CSV (default) or a PDF (?file=pdf)
 timeRoutes.get(
   "/export",
   authorize("MANAGER"),
@@ -190,6 +190,16 @@ timeRoutes.get(
   handle(async (req, res) => {
     const { from, to } = range(req.query);
     const format = req.query.format === "detail" ? "detail" : "summary";
+    // A printable PDF, laid out like the hours report
+    if (req.query.file === "pdf") {
+      const { pdf, waiting, filename } = await time.exportPdf(req, from, to, storeList(req.query.stores), format);
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+      res.setHeader("X-Waiting-Approval", String(waiting));
+      res.setHeader("Access-Control-Expose-Headers", "Content-Disposition, X-Waiting-Approval");
+      res.send(pdf);
+      return;
+    }
     const { csv, waiting, filename } = await time.exportCsv(req, from, to, storeList(req.query.stores), format);
     res.setHeader("Content-Type", "text/csv; charset=utf-8");
     res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
