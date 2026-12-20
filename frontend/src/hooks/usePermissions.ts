@@ -9,6 +9,8 @@ export function usePermissions() {
   const isStoreManager = user?.role === "MANAGER";
   const isAssistantManager = user?.role === "EMPLOYEE" && Boolean(user.isAssistantManager);
   const homeStore = user?.location ?? null;
+  // Staff work across every site: employees belong to no site, and any manager looks after them
+  const sharedStaff = !!user?.business?.sharedStaff;
 
   // Stores this person can change; null means every store. Comes from /auth/me, with a fallback
   // until that has loaded.
@@ -57,7 +59,8 @@ export function usePermissions() {
     // Category names: the owner for every store, a store manager for their own store only
     canSeeCategoryNames: isOwner || isStoreManager,
     seesCategoryNamesFor: (storeId: string | null | undefined) =>
-      isOwner || (isStoreManager && !!storeId && storeId === homeStore?.id),
+      isOwner || (isStoreManager && (sharedStaff || (!!storeId && storeId === homeStore?.id))),
+    sharedStaff,
     homeStore,
     // A store-based assistant manager who also works elsewhere views one store's calendar at a time
     calendarStores: isAssistantManager && homeStore ? (user?.calendarStores ?? [homeStore]) : null,

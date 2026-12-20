@@ -22,7 +22,7 @@ export const listHolidayRequests: RequestHandler = async (req, res, next) => {
   try {
     const status = req.query.status as string | undefined;
     if (await canManageStaff(req)) {
-      const requests = await holidayService.listHolidayRequests(req.user!.businessId!, status, await getVisibleStoreIds(req));
+      const requests = await holidayService.listHolidayRequests(req.user!.businessId!, status, await getVisibleStoreIds(req), (await getAccess(req)).sharedStaff);
       const access = await getAccess(req);
       // Store managers can see other stores' leave but only decide their own stores'
       res.json(
@@ -70,6 +70,7 @@ export const getApprovedHolidays: RequestHandler = async (req, res, next) => {
         from as string | undefined,
         to as string | undefined,
         await getVisibleStoreIds(req),
+        (await getAccess(req)).sharedStaff,
       );
       res.json(holidays);
     } else {

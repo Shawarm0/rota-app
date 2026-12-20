@@ -4,6 +4,9 @@ import clsx from "clsx";
 import { Card, CardHeader } from "../ui/Card";
 import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
+import { Switch } from "../ui/Switch";
+import { confirmAction } from "../../lib/confirm";
+import { term } from "../../lib/terms";
 import { toast } from "../ui/Toast";
 import client from "../../api/client";
 import { useAuthStore } from "../../stores/authStore";
@@ -42,6 +45,37 @@ export function PlaceWordCard() {
     onError: (err) => toast(errorText(err, "Couldn't save that"), "error"),
   });
 
+  // Staff who work across every site instead of belonging to one
+  const shared = !!business?.sharedStaff;
+  const setShared = useMutation({
+    mutationFn: async (on: boolean) => {
+      const { data } = await client.patch("/business/shared-staff", { sharedStaff: on });
+      return data as { business: NonNullable<typeof business>; freed: number; approved: number };
+    },
+    onSuccess: ({ business: b, freed, approved }, on) => {
+      useAuthStore.getState().setUser({ ...useAuthStore.getState().user!, business: b });
+      toast(
+        on
+          ? `Staff now work across every ${term.store}.${freed ? ` ${freed} ${freed === 1 ? "employee" : "employees"} no longer ${freed === 1 ? "has" : "have"} a home ${term.store}.` : ""}${approved ? ` ${approved} waiting ${approved === 1 ? "request was" : "requests were"} approved.` : ""}`
+          : `Staff belong to one ${term.store} again. Give each person a home ${term.store} on Employees.`,
+        "success",
+      );
+    },
+    onError: (err) => toast(errorText(err, "Couldn't change that"), "error"),
+  });
+  const toggleShared = async (on: boolean) => {
+    if (
+      on &&
+      !(await confirmAction({
+        title: `Staff work across every ${term.store}?`,
+        body: `Employees stop belonging to one ${term.store}: their home ${term.store} and "also works at" are cleared, and any ${term.store}'s rota can include them without asking. Managers and assistant managers keep the ${term.store} they look after. Categories you add become business-wide.`,
+        confirmLabel: "Turn on",
+      }))
+    )
+      return;
+    setShared.mutate(on);
+  };
+
   const sample = picked ?? current;
   return (
     <Card padding={false} id="business" className="scroll-mt-6">
@@ -79,6 +113,19 @@ export function PlaceWordCard() {
             Save
           </Button>
         </div>
+      </div>
+      <div className="border-t border-line-soft px-4 py-4 sm:px-5">
+        <Switch
+          checked={shared}
+          disabled={setShared.isPending}
+          onChange={toggleShared}
+          label={`Staff work across every ${term.store}`}
+          description={
+            shared
+              ? `Employees belong to the business, not one ${term.store}. Any ${term.store}'s rota can include them, with no approval needed.`
+              : `Off: each employee has a home ${term.store}, and working at another needs their manager's OK. Turn on if people move between ${term.stores}, like a building firm's sites.`
+          }
+        />
       </div>
     </Card>
   );

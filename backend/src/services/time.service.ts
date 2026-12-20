@@ -5,7 +5,7 @@ import { getAccess } from "../middleware/authorize.js";
 import { shiftsAtStores, type Store } from "../lib/storeScope.js";
 import { UNDO_CLOCK_OUT_MINUTES, addDays, londonParts, shiftMinutes, toMinutes, workedMinutes } from "../lib/clock.js";
 import { payFor, rateOn, ratesFor, salariedOn, salaryFor, salaryTexts } from "./pay.service.js";
-import { DEFAULT_CLOCK_RADIUS, judgeClockIn } from "../lib/geo.js";
+import { DEFAULT_CLOCK_RADIUS, distanceMetres, judgeClockIn } from "../lib/geo.js";
 import { findStoreManagerIds } from "./recipients.service.js";
 import { sendPush } from "./push.service.js";
 import { renderPayrollPdf, renderPersonPdf } from "./payrollPdf.service.js";
@@ -107,6 +107,19 @@ export async function current(userId: string, businessId: string | null) {
   return { open, shifts: fenced, done: recent.filter((e) => londonParts(e.clockIn).date === todayDate()) };
 }
 
+// The site whose clock-in area contains this position (the nearest, if areas overlap)
+async function siteAt(businessId: string, position: Position) {
+  const sites = await prisma.location.findMany({
+    where: { businessId, latitude: { not: null }, longitude: { not: null } },
+    select: { id: true, latitude: true, longitude: true, clockRadiusMeters: true },
+  });
+  const inside = sites
+    .map((s) => ({ id: s.id, d: distanceMetres(position, { latitude: s.latitude!, longitude: s.longitude! }), r: s.clockRadiusMeters ?? DEFAULT_CLOCK_RADIUS }))
+    .filter((s) => s.d <= s.r + Math.min(position.accuracy ?? 0, 100))
+    .sort((a, b) => a.d - b.d);
+  return inside[0]?.id ?? null;
+}
+
 export async function clockIn(userId: string, businessId: string | null, shiftId?: string | null, position?: Position | null) {
   if (await prisma.timeEntry.findFirst({ where: { userId, status: "OPEN" }, select: { id: true } })) {
     throw new AppError(409, "You're already clocked in");
@@ -122,7 +135,9 @@ export async function clockIn(userId: string, businessId: string | null, shiftId
     shift = (await todaysShifts(userId)).sort((a, b) => Math.abs(toMinutes(a.startTime) - now) - Math.abs(toMinutes(b.startTime) - now))[0] ?? null;
   }
   const home = await prisma.user.findUnique({ where: { id: userId }, select: { locationId: true } });
-  const locationId = shift && businessId ? await storeOfShift(shift, businessId) : home?.locationId ?? null;
+  let locationId = shift && businessId ? await storeOfShift(shift, businessId) : home?.locationId ?? null;
+  // No shift and no home site (staff shared across sites): the site whose clock-in area they're in
+  if (!locationId && !shift && businessId && position) locationId = await siteAt(businessId, position);
   // Stores with a location only let people clock in nearby
   const fence = await fenceOf(locationId);
   const clockInDistanceM = fence ? checkDistance(fence, position) : null;
@@ -271,7 +286,12 @@ export async function timesheet(req: Request, from: string, to: string, storeIds
         user: { businessId },
         // An hour either side of the range covers the gap between UTC and UK time
         clockIn: { gte: new Date(dayStart(from).getTime() - 3_600_000), lt: new Date(dayStart(addDays(to, 1)).getTime() + 3_600_000) },
-        OR: [{ locationId: { in: ids } }, { locationId: null, user: { locationId: { in: ids } } }],
+        OR: [
+          { locationId: { in: ids } },
+          { locationId: null, user: { locationId: { in: ids } } },
+          // Looking at every store: hours with no store at all (e.g. shared staff clocking in off-rota), so a manager can set one
+          ...(storeIds?.length ? [] : [{ locationId: null, user: { locationId: null } }]),
+        ],
       },
       orderBy: { clockIn: "asc" },
       select: { ...entrySelect, user: { select: { id: true, firstName: true, lastName: true, email: true } } },
@@ -301,7 +321,12 @@ export async function timesheet(req: Request, from: string, to: string, storeIds
           businessId,
           payRates: { some: { salaryPence: { not: null } } },
           // Someone deactivated (left) only if they worked here in the period
-          OR: [{ active: true, locationId: { in: ids } }, { id: { in: [...new Set([...inRange.map((e) => e.userId), ...shifts.map((s) => s.userId!)])] } }],
+          OR: [
+            { active: true, locationId: { in: ids } },
+            // Every store: salaried people based nowhere in particular (staff shared across sites)
+            ...(storeIds?.length ? [] : [{ active: true, locationId: null }]),
+            { id: { in: [...new Set([...inRange.map((e) => e.userId), ...shifts.map((s) => s.userId!)])] } },
+          ],
         },
         select: { id: true, firstName: true, lastName: true, email: true, location: { select: { name: true } } },
       })

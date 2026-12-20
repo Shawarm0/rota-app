@@ -120,7 +120,7 @@ export function RotaBuilderPage() {
   const { data: rotas } = useRotas();
   const { data: allEmployees } = useUsers(STAFF_ROLES);
   const { data: locations } = useLocations();
-  const { canEditStoreId, storeOptions, homeStore } = usePermissions();
+  const { canEditStoreId, storeOptions, homeStore, sharedStaff } = usePermissions();
   const isDesktop = useIsDesktop();
   const [selectedRotaId, setSelectedRotaId] = useState<string | null>(null);
   const { data: selectedRota, isLoading: rotaLoading } = useRota(selectedRotaId);
@@ -282,13 +282,15 @@ export function RotaBuilderPage() {
   // The store's staff, people who also work there, and anyone already on this rota (so no shift is hidden)
   const employees = useMemo(() => {
     if (!allEmployees) return [];
+    // Shared staff: employees belong to every site, not one (managers and assistant managers still have theirs)
+    const shared = (e: User) => sharedStaff && e.role === "EMPLOYEE" && !e.isAssistantManager;
     const storeId = selectedRota?.locationId;
     if (!storeId) return allEmployees;
     const onRota = new Set(localShifts.map((s) => s.userId));
     return allEmployees
-      .filter((e) => e.locationId === storeId || e.workStores?.some((w) => w.locationId === storeId) || onRota.has(e.id))
-      .sort((a, b) => Number(a.locationId !== storeId) - Number(b.locationId !== storeId));
-  }, [allEmployees, selectedRota?.locationId, localShifts]);
+      .filter((e) => shared(e) || e.locationId === storeId || e.workStores?.some((w) => w.locationId === storeId) || onRota.has(e.id))
+      .sort((a, b) => Number(!shared(a) && a.locationId !== storeId) - Number(!shared(b) && b.locationId !== storeId));
+  }, [allEmployees, selectedRota?.locationId, localShifts, sharedStaff]);
 
   const days = useMemo(() => {
     if (!selectedRota) return [];
@@ -713,7 +715,8 @@ export function RotaBuilderPage() {
 
   const isDraft = selectedRota?.status === "DRAFT";
   const editable = !!selectedRota && isDraft && !rotaLoading;
-  const visiting = (emp: User) => !!selectedRota?.locationId && emp.locationId !== selectedRota.locationId;
+  const visiting = (emp: User) =>
+    !!selectedRota?.locationId && !(sharedStaff && emp.role === "EMPLOYEE" && !emp.isAssistantManager) && emp.locationId !== selectedRota.locationId;
   const rotaTitle = selectedRota ? formatRange(selectedRota.startDate, selectedRota.endDate) : "Rota builder";
   const busy = syncShifts.isPending || publishRota.isPending || !!publishing;
   const keepMyEdits = () => {

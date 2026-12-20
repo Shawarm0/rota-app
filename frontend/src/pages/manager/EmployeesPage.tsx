@@ -86,7 +86,7 @@ function FilterSelect({ value, onChange, options, label }: { value: string; onCh
 
 export function EmployeesPage() {
   const currentUser = useAuthStore((s) => s.user);
-  const { isOwner, isStoreManager, isAssistantManager, storeOptions, canEditStoreId, canSeeCategoryNames, seesCategoryNamesFor, homeStore } =
+  const { isOwner, isStoreManager, isAssistantManager, storeOptions, canEditStoreId, canSeeCategoryNames, seesCategoryNamesFor, homeStore, sharedStaff } =
     usePermissions();
   const { data: users, isLoading } = useUsers(STAFF_ROLES);
   const { data: locations } = useLocations();
@@ -177,7 +177,8 @@ export function EmployeesPage() {
       {
         ...data,
         role: "EMPLOYEE",
-        locationId: data.locationId || undefined,
+        // Shared staff belong to no site
+        locationId: sharedStaff ? undefined : data.locationId || undefined,
         categoryId: seesCategoryNamesFor(data.locationId) ? data.categoryId || undefined : undefined,
       },
       {
@@ -192,14 +193,17 @@ export function EmployeesPage() {
   // Staff can only be placed at stores this person runs
   const locationOptions = storeOptions(locations, "id");
 
-  // Categories belong to one store, so only that store's are offered
-  const categoryOptionsFor = (storeId: string) => [
-    { value: "", label: "No category" },
-    ...(categories?.filter((c) => c.locationId === storeId).map((c) => ({ value: c.id, label: c.name })) || []),
-  ];
   const multiStore = (locations?.length ?? 0) > 1;
   const categoryLabel = (c: { name: string; location?: { name: string } | null }) =>
-    isOwner && multiStore && c.location ? `${c.name} · ${c.location.name}` : c.name;
+    (isOwner || sharedStaff) && multiStore && c.location ? `${c.name} · ${c.location.name}` : c.name;
+  // Categories belong to one store, so only that store's are offered (plus business-wide ones, which
+  // is all of them when staff are shared across sites)
+  const categoryOptionsFor = (storeId: string) => [
+    { value: "", label: "No category" },
+    ...(categories?.filter((c) => sharedStaff || !c.locationId || c.locationId === storeId).map((c) => ({ value: c.id, label: categoryLabel(c) })) || []),
+  ];
+  // Shared staff: plain employees belong to no site (managers and assistant managers still look after one)
+  const sitelessRole = (role: string | undefined, assistant: boolean | undefined) => sharedStaff && (role ?? "EMPLOYEE") === "EMPLOYEE" && !assistant;
   const createStore = watch("locationId");
 
   // Deactivating is easy to undo: it's one tap back
@@ -223,10 +227,13 @@ export function EmployeesPage() {
     if (isOwner) return true;
     if (user.id === currentUser?.id || user.role !== "EMPLOYEE") return false;
     if (isAssistantManager && user.isAssistantManager) return false;
+    // Shared staff belong to the whole business
+    if (sharedStaff && !user.isAssistantManager) return true;
     return canEditStoreId(user.locationId);
   };
   const editAccess = editForm.watch("access");
   const editStore = editForm.watch("locationId");
+  const editSiteless = sitelessRole(editAccess === "MANAGER" ? "MANAGER" : "EMPLOYEE", editAccess === "ASSISTANT");
 
   const storeFilter = sharedStore ?? "";
 
@@ -236,9 +243,11 @@ export function EmployeesPage() {
   const filteredUsers = users?.filter(
     (u) =>
       `${u.firstName} ${u.lastName}`.toLowerCase().includes(filter.toLowerCase()) &&
-      matchesFilter(u.locationId, storeFilter) &&
-      // On "all stores" with some open in other tabs, people based at those stay in those tabs
-      (storeFilter || inScope(u.locationId)) &&
+      // Shared staff show whichever store is picked: they work at all of them
+      (sitelessRole(u.role, u.isAssistantManager) ||
+        (matchesFilter(u.locationId, storeFilter) &&
+          // On "all stores" with some open in other tabs, people based at those stay in those tabs
+          (storeFilter || inScope(u.locationId)))) &&
       matchesFilter(u.categoryId, categoryFilter),
   );
   const isFiltering = Boolean(filter || storeFilter || categoryFilter);
@@ -248,7 +257,8 @@ export function EmployeesPage() {
   // uncategorised, then other stores.
   const groups: { key: string; rank: number; name: string; color?: string; users: User[] }[] = [];
   for (const user of filteredUsers ?? []) {
-    const otherStore = homeStore && user.locationId !== homeStore.id;
+    // Shared staff aren't at "another store": they're everyone's
+    const otherStore = homeStore && user.locationId !== homeStore.id && !sitelessRole(user.role, user.isAssistantManager);
     const group = user.category?.name
       ? { key: user.category.id, rank: 0, name: categoryLabel(user.category), color: user.category.color }
       : otherStore
@@ -456,8 +466,12 @@ export function EmployeesPage() {
             onGenerate={(pw) => setValue("password", pw, { shouldValidate: true })}
             {...register("password", { required: "Required", minLength: { value: 8, message: "At least 8 characters" } })}
           />
-          <div className={clsx("grid gap-3", seesCategoryNamesFor(createStore) && "grid-cols-2")}>
-            <Select id="locationId" label={`Home ${term.store}`} options={locationOptions} {...register("locationId")} />
+          <div className={clsx("grid gap-3", seesCategoryNamesFor(createStore) && !sharedStaff && "grid-cols-2")}>
+            {sharedStaff ? (
+              <p className="text-[13px] text-fg-3">They can be put on any {term.store}'s rota.</p>
+            ) : (
+              <Select id="locationId" label={`Home ${term.store}`} options={locationOptions} {...register("locationId")} />
+            )}
             {seesCategoryNamesFor(createStore) && <Select id="categoryId" label="Category" options={categoryOptionsFor(createStore)} {...register("categoryId")} />}
           </div>
         </form>
@@ -489,7 +503,8 @@ export function EmployeesPage() {
                     firstName: data.firstName,
                     lastName: data.lastName,
                     email: data.email,
-                    locationId: data.locationId || null,
+                    // Shared staff: plain employees belong to no site
+                    locationId: editSiteless ? null : data.locationId || null,
                     // Only the store's manager or the owner sets categories
                     ...(seesCategoryNamesFor(data.locationId) ? { categoryId: data.categoryId || null } : {}),
                     // The owner sets the role; store managers can only make someone an assistant manager
@@ -507,7 +522,7 @@ export function EmployeesPage() {
                       : isStoreManager
                         ? { isAssistantManager: data.access === "ASSISTANT" }
                         : {}),
-                    ...(isOwner || isStoreManager ? { workStoreIds: workStoreIds.filter((id) => id !== data.locationId) } : {}),
+                    ...(isOwner || isStoreManager ? { workStoreIds: editSiteless ? [] : workStoreIds.filter((id) => id !== data.locationId) } : {}),
                   },
                 },
                 { onSuccess: () => setEditingUser(null) },
@@ -525,11 +540,20 @@ export function EmployeesPage() {
           </Section>
 
           <Section title="Where they work">
-            <div className={clsx("grid gap-3", seesCategoryNamesFor(editStore) && "grid-cols-2")}>
-              <Select id="editLocationId" label={`Home ${term.store}`} options={locationOptions} {...editForm.register("locationId")} />
+            <div className={clsx("grid gap-3", seesCategoryNamesFor(editStore) && !editSiteless && "grid-cols-2")}>
+              {editSiteless ? (
+                <p className="text-[13px] text-fg-3">They work across every {term.store}, so any {term.store}'s rota can include them.</p>
+              ) : (
+                <Select
+                  id="editLocationId"
+                  label={sharedStaff ? `${term.Store} they look after` : `Home ${term.store}`}
+                  options={locationOptions}
+                  {...editForm.register("locationId")}
+                />
+              )}
               {seesCategoryNamesFor(editStore) && <Select id="editCategoryId" label="Category" options={categoryOptionsFor(editStore)} {...editForm.register("categoryId")} />}
             </div>
-            {(isOwner || isStoreManager) && (locations?.filter((l) => l.id !== editStore).length ?? 0) > 0 && (
+            {(isOwner || isStoreManager) && !sharedStaff && (locations?.filter((l) => l.id !== editStore).length ?? 0) > 0 && (
               <div>
                 <span className="block text-[13px] font-medium text-fg-2">Also works at</span>
                 <span className="mb-2 block text-[12px] text-fg-3">Those {term.stores} can put them on rotas. Shifts there need their home manager's OK.</span>
@@ -705,7 +729,8 @@ export function EmployeesPage() {
                 onClick={() => {
                   if (newCategoryName.trim()) {
                     createCategory.mutate(
-                      { name: newCategoryName.trim(), color: newCategoryColor, locationId: newCategoryStore || categoryStores[0]?.id },
+                      // Shared staff: categories are business-wide
+                      { name: newCategoryName.trim(), color: newCategoryColor, locationId: sharedStaff ? undefined : newCategoryStore || categoryStores[0]?.id },
                       { onSuccess: () => setNewCategoryName("") },
                     );
                   }
@@ -715,7 +740,7 @@ export function EmployeesPage() {
                 Add
               </Button>
             </div>
-            {isOwner && multiStore && (
+            {isOwner && multiStore && !sharedStaff && (
               <Select
                 id="newCategoryStore"
                 options={categoryStores.map((l) => ({ value: l.id, label: l.name }))}
@@ -727,7 +752,7 @@ export function EmployeesPage() {
           </div>
           {categories && categories.length > 0 ? (
             <div className="divide-y divide-line-soft">
-              {categories.filter((cat) => allowsId(cat.locationId)).map((cat) => (
+              {categories.filter((cat) => !cat.locationId || allowsId(cat.locationId)).map((cat) => (
                 <CategoryRow
                   key={cat.id}
                   category={cat}

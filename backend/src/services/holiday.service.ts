@@ -308,10 +308,14 @@ export async function deleteHoliday(requestId: string) {
   await prisma.holidayRequest.delete({ where: { id: requestId } });
 }
 
-export async function listHolidayRequests(businessId: string, status?: string, locationIds?: string[] | null) {
+// People based at these stores (and every employee, when staff are shared across sites)
+const homeOrShared = (locationIds: string[] | null | undefined, sharedStaff: boolean) =>
+  !locationIds ? {} : sharedStaff ? { OR: [{ locationId: { in: locationIds } }, { role: "EMPLOYEE" as const }] } : { locationId: { in: locationIds } };
+
+export async function listHolidayRequests(businessId: string, status?: string, locationIds?: string[] | null, sharedStaff = false) {
   return prisma.holidayRequest.findMany({
     where: {
-      user: { businessId, ...(locationIds ? { locationId: { in: locationIds } } : {}) },
+      user: { businessId, ...homeOrShared(locationIds, sharedStaff) },
       ...(status ? { status: status as any } : {}),
     },
     include: {
@@ -342,10 +346,10 @@ export async function getApprovedHolidays(userId: string, from?: string, to?: st
   });
 }
 
-export async function getBusinessHolidays(businessId: string, from?: string, to?: string, locationIds?: string[] | null) {
+export async function getBusinessHolidays(businessId: string, from?: string, to?: string, locationIds?: string[] | null, sharedStaff = false) {
   return prisma.holidayRequest.findMany({
     where: {
-      user: { businessId, ...(locationIds ? { locationId: { in: locationIds } } : {}) },
+      user: { businessId, ...homeOrShared(locationIds, sharedStaff) },
       status: { in: ["PENDING", "APPROVED"] },
       ...(from || to
         ? {

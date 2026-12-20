@@ -65,7 +65,7 @@ export interface User {
   active?: boolean;
   phone?: string | null;
   // Their business, and what it calls its places of work (null means "store") (from /auth/me)
-  business?: { id: string; name: string; placeWord: string | null; placeWordPlural: string | null } | null;
+  business?: { id: string; name: string; placeWord: string | null; placeWordPlural: string | null; sharedStaff?: boolean } | null;
   // Phone alert groups they've switched off (from /auth/me)
   mutedAlerts?: string[];
   // Their own sidebar: page paths in order, and pages hidden; null is the normal layout (from /auth/me)

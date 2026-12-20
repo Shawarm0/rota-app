@@ -19,6 +19,8 @@ export interface Access {
   // Stores whose calendar this person may look at; null means every store. A store-based assistant
   // manager also gets the stores they work at, one at a time and read-only.
   calendarStores: Store[] | null;
+  // The business's staff work across every site (employees belong to no site)
+  sharedStaff: boolean;
 }
 
 const accessCache = new WeakMap<Request, Promise<Access>>();
@@ -32,14 +34,16 @@ async function loadAccess(req: Request): Promise<Access> {
       location: { select: { id: true, name: true } },
       storeAccess: { select: { canEdit: true, location: { select: { id: true, name: true } } } },
       workStores: { select: { location: { select: { id: true, name: true } } } },
+      business: { select: { sharedStaff: true } },
     },
   });
+  const sharedStaff = !!user?.business?.sharedStaff;
   const role = user?.role ?? req.user!.role;
   const homeStore = user?.location ?? null;
   const isAssistantManager = role === "EMPLOYEE" && Boolean(user?.isAssistantManager);
 
   if (role === "SYSTEM_ADMIN" || role === "OWNER") {
-    return { role, isAssistantManager, homeStore, editableStores: null, visibleStores: null, calendarStores: null };
+    return { role, isAssistantManager, homeStore, editableStores: null, visibleStores: null, calendarStores: null, sharedStaff };
   }
   if (role === "MANAGER") {
     // Store managers run their own store, and only see or edit other stores the owner has granted
@@ -53,6 +57,7 @@ async function loadAccess(req: Request): Promise<Access> {
       editableStores: [...home, ...extra.filter((a) => a.canEdit).map((a) => a.location)],
       visibleStores,
       calendarStores: visibleStores,
+      sharedStaff,
     };
   }
   if (isAssistantManager) {
@@ -66,9 +71,10 @@ async function loadAccess(req: Request): Promise<Access> {
       editableStores: stores,
       visibleStores: stores,
       calendarStores: homeStore ? [homeStore, ...worksAt] : null,
+      sharedStaff,
     };
   }
-  return { role, isAssistantManager, homeStore, editableStores: [], visibleStores: [], calendarStores: [] };
+  return { role, isAssistantManager, homeStore, editableStores: [], visibleStores: [], calendarStores: [], sharedStaff };
 }
 
 // Looked up once per request rather than stored in the token, so changes apply immediately
@@ -123,12 +129,14 @@ export async function assertUserAtStore(req: Request, userId: string) {
   const access = await getAccess(req);
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { locationId: true, businessId: true, workStores: { select: { locationId: true } } },
+    select: { locationId: true, businessId: true, role: true, workStores: { select: { locationId: true } } },
   });
   if (!user || (req.user!.role !== "SYSTEM_ADMIN" && user.businessId !== req.user!.businessId)) {
     throw new ForbiddenError("You can't manage this person");
   }
   if (access.editableStores === null) return;
+  // Staff shared across sites can go on any site's rota
+  if (access.sharedStaff && user.role === "EMPLOYEE") return;
   const stores = [user.locationId, ...user.workStores.map((w) => w.locationId)];
   if (!access.editableStores.some((s) => stores.includes(s.id))) {
     const names = access.editableStores.map((s) => s.name).join(" or ");
@@ -153,6 +161,8 @@ export function canManageTarget(access: Access, actor: { userId: string; busines
   if (access.role === "OWNER") return true;
   if (target.id === actor.userId || target.role !== "EMPLOYEE") return false;
   if (access.role === "EMPLOYEE" && (!access.isAssistantManager || target.isAssistantManager)) return false;
+  // Shared staff belong to the whole business, so any manager (or assistant manager) looks after them
+  if (access.sharedStaff && !target.isAssistantManager) return true;
   return access.editableStores === null || access.editableStores.some((s) => s.id === target.locationId);
 }
 
@@ -182,6 +192,8 @@ export async function getVisibleStores(req: Request) {
 // Everyone else (and anyone looking at another store's staff) sees no category.
 export function categoryVisibility(access: Access, staffLocationId: string | null): "full" | "colour" | "none" {
   if (access.role === "OWNER" || access.role === "SYSTEM_ADMIN") return "full";
+  // Shared staff: categories (trades, teams) are business-wide
+  if (access.sharedStaff) return access.role === "MANAGER" ? "full" : access.isAssistantManager ? "colour" : "none";
   if (access.role === "MANAGER") return staffLocationId && staffLocationId === access.homeStore?.id ? "full" : "none";
   if (access.isAssistantManager && (access.editableStores === null || access.editableStores.some((s) => s.id === staffLocationId))) {
     return "colour";
