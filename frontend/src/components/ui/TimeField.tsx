@@ -36,6 +36,14 @@ export function TimeField({ id, label, value, onChange, error, placeholder = "HH
   const list = useRef<HTMLDivElement>(null);
   // Whether the last thing they did was type (Enter keeps what they typed) or move through the list
   const typed = useRef(false);
+  // How the list should follow the highlight: centred when it opens or they type, just kept in view for the
+  // arrow keys, and not at all for the mouse (scrolling under the pointer would highlight the next time,
+  // which would scroll again, and so on)
+  const follow = useRef<"center" | "nearest" | null>("center");
+  const highlight = (i: number | ((i: number) => number), how: "center" | "nearest" | null) => {
+    follow.current = how;
+    setActive(i);
+  };
 
   useEffect(() => setDraft(value), [value]);
 
@@ -46,9 +54,13 @@ export function TimeField({ id, label, value, onChange, error, placeholder = "HH
     return Math.min(47, h * 2 + (m >= 45 ? 2 : m >= 15 ? 1 : 0));
   };
   useEffect(() => {
-    if (!open || active < 0) return;
+    if (!open || active < 0 || !follow.current) return;
     const el = list.current?.querySelector<HTMLElement>(`[data-i="${active}"]`);
-    if (el && list.current) list.current.scrollTop = el.offsetTop - list.current.clientHeight / 2 + el.offsetHeight / 2;
+    const box = list.current;
+    if (!el || !box) return;
+    if (follow.current === "center") box.scrollTop = el.offsetTop - box.clientHeight / 2 + el.offsetHeight / 2;
+    else if (el.offsetTop < box.scrollTop) box.scrollTop = el.offsetTop;
+    else if (el.offsetTop + el.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = el.offsetTop + el.offsetHeight - box.clientHeight;
   }, [open, active]);
 
   const commit = (t: string | null) => {
@@ -65,7 +77,7 @@ export function TimeField({ id, label, value, onChange, error, placeholder = "HH
 
   const show = () => {
     typed.current = false;
-    setActive(nearest(parseTime(draft) || value));
+    highlight(nearest(parseTime(draft) || value), "center");
     setOpen(true);
   };
 
@@ -97,7 +109,7 @@ export function TimeField({ id, label, value, onChange, error, placeholder = "HH
             setInvalid(false);
             setOpen(true);
             const t = parseTime(e.target.value);
-            if (t) setActive(nearest(t));
+            if (t) highlight(nearest(t), "center");
           }}
           onBlur={() => {
             commit(parseTime(draft));
@@ -108,7 +120,7 @@ export function TimeField({ id, label, value, onChange, error, placeholder = "HH
               e.preventDefault();
               typed.current = false;
               setOpen(true);
-              setActive((i) => Math.min(47, Math.max(0, (i < 0 ? nearest(value) : i) + (e.key === "ArrowDown" ? 1 : -1))));
+              highlight((i) => Math.min(47, Math.max(0, (i < 0 ? nearest(value) : i) + (e.key === "ArrowDown" ? 1 : -1))), "nearest");
             } else if (e.key === "Enter") {
               // Enter picks the time but doesn't submit the form underneath
               if (open) e.preventDefault();
@@ -134,7 +146,7 @@ export function TimeField({ id, label, value, onChange, error, placeholder = "HH
               role="option"
               aria-selected={t === value}
               onMouseDown={(e) => e.preventDefault()}
-              onMouseEnter={() => setActive(i)}
+              onMouseEnter={() => highlight(i, null)}
               onClick={() => {
                 commit(t);
                 setOpen(false);

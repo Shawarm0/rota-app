@@ -129,6 +129,12 @@ timeRoutes.post(
 timeRoutes.post("/break/start", handle(async (req, res) => res.json(await time.startBreak(req.user!.userId))));
 timeRoutes.post("/break/end", handle(async (req, res) => res.json(await time.endBreak(req.user!.userId))));
 timeRoutes.post("/clock-out", handle(async (req, res) => res.json(await time.clockOut(req.user!.userId))));
+timeRoutes.post(
+  "/undo-clock-out",
+  validate(clockInSchema),
+  auditLog("UNDO_CLOCK_OUT", "TimeEntry"),
+  handle(async (req, res) => res.json(await time.undoClockOut(req.user!.userId, req.body.position))),
+);
 timeRoutes.get(
   "/mine",
   handle(async (req, res) => {

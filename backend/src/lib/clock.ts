@@ -33,6 +33,9 @@ export function workedMinutes(entry: { clockIn: Date; clockOut: Date | null; bre
   return Math.max(0, Math.round((end.getTime() - entry.clockIn.getTime()) / 60_000) - entry.breakMinutes);
 }
 
+// How long after clocking out someone can undo it themselves
+export const UNDO_CLOCK_OUT_MINUTES = 30;
+
 export const isDate = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
 export const addDays = (date: string, n: number) => {
