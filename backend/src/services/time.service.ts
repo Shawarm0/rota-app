@@ -4,7 +4,7 @@ import { AppError, ForbiddenError, NotFoundError } from "../lib/errors.js";
 import { getAccess } from "../middleware/authorize.js";
 import { shiftsAtStores, type Store } from "../lib/storeScope.js";
 import { UNDO_CLOCK_OUT_MINUTES, addDays, londonParts, shiftMinutes, toMinutes, workedMinutes } from "../lib/clock.js";
-import { payFor, rateOn, ratesFor } from "./pay.service.js";
+import { payFor, rateOn, ratesFor, salariedOn, salaryFor, salaryTexts } from "./pay.service.js";
 import { DEFAULT_CLOCK_RADIUS, judgeClockIn } from "../lib/geo.js";
 import { findStoreManagerIds } from "./recipients.service.js";
 import { sendPush } from "./push.service.js";
@@ -262,7 +262,7 @@ function checkTimes(clockIn: Date, clockOut: Date | null, breakMinutes: number) 
 export async function timesheet(req: Request, from: string, to: string, storeIds?: string[]) {
   const businessId = req.user!.businessId;
   const stores = (await allowedStores(req)).filter((s) => !storeIds?.length || storeIds.includes(s.id));
-  if (!businessId || !stores.length) return { stores, showPay: false, entries: [], shifts: [] };
+  if (!businessId || !stores.length) return { stores, showPay: false, entries: [], shifts: [], salaries: [] };
   const ids = stores.map((s) => s.id);
   const [entries, shifts] = await Promise.all([
     prisma.timeEntry.findMany({
@@ -292,20 +292,55 @@ export async function timesheet(req: Request, from: string, to: string, storeIds
     return d >= from && d <= to;
   });
   const showPay = req.user!.role === "OWNER";
-  const rates = showPay ? await ratesFor([...new Set([...inRange.map((e) => e.userId), ...shifts.map((s) => s.userId!)])]) : null;
+  // Salaried people are paid for the period whether or not they worked: everyone based at these stores,
+  // plus anyone salaried who worked or was on the rota here
+  const salariedPeople = showPay
+    ? await prisma.user.findMany({
+        where: {
+          businessId,
+          payRates: { some: { salaryPence: { not: null } } },
+          // Someone deactivated (left) only if they worked here in the period
+          OR: [{ active: true, locationId: { in: ids } }, { id: { in: [...new Set([...inRange.map((e) => e.userId), ...shifts.map((s) => s.userId!)])] } }],
+        },
+        select: { id: true, firstName: true, lastName: true, email: true, location: { select: { name: true } } },
+      })
+    : [];
+  const rates = showPay
+    ? await ratesFor([...new Set([...inRange.map((e) => e.userId), ...shifts.map((s) => s.userId!), ...salariedPeople.map((u) => u.id)])])
+    : null;
+  const salaries = salariedPeople
+    .map((u) => ({
+      user: { id: u.id, firstName: u.firstName, lastName: u.lastName, email: u.email },
+      pence: salaryFor(rates?.get(u.id), from, to),
+      salary: salaryTexts(rates?.get(u.id), from, to).join(", then "),
+      store: u.location?.name ?? null,
+    }))
+    // Nothing owed for the period (e.g. salaried only from later on), or left and not working here
+    .filter((s) => s.pence > 0);
   return {
     stores,
     showPay,
-    entries: inRange.map((e) => ({
-      ...e,
-      workedMinutes: workedMinutes(e),
-      pencePerHour: rates ? rateOn(rates.get(e.userId), londonParts(e.clockIn).date) : null,
-    })),
-    shifts: shifts.map((s) => ({
-      ...s,
-      minutes: shiftMinutes(s.startTime, s.endTime),
-      pencePerHour: rates ? rateOn(rates.get(s.userId!), s.date.toISOString().slice(0, 10)) : null,
-    })),
+    entries: inRange.map((e) => {
+      const date = londonParts(e.clockIn).date;
+      return {
+        ...e,
+        workedMinutes: workedMinutes(e),
+        pencePerHour: rates ? rateOn(rates.get(e.userId), date) : null,
+        // Paid by salary that day, so these hours cost nothing extra
+        salaried: rates ? salariedOn(rates.get(e.userId), date) : false,
+      };
+    }),
+    shifts: shifts.map((s) => {
+      const date = s.date.toISOString().slice(0, 10);
+      return {
+        ...s,
+        minutes: shiftMinutes(s.startTime, s.endTime),
+        pencePerHour: rates ? rateOn(rates.get(s.userId!), date) : null,
+        salaried: rates ? salariedOn(rates.get(s.userId!), date) : false,
+      };
+    }),
+    // Owners only: salary owed for the period, per salaried person
+    salaries,
   };
 }
 
@@ -407,27 +442,59 @@ async function payrollData(req: Request, from: string, to: string, storeIds: str
   const sheet = await timesheet(req, from, to, storeIds);
   const entries = personId ? sheet.entries.filter((e) => e.userId === personId) : sheet.entries;
   const approved = entries.filter((e) => e.status === "APPROVED");
-  const people = new Map<string, { name: string; email: string; stores: Set<string>; shifts: number; minutes: number; pence: number; rates: Set<number>; noRate: boolean }>();
-  for (const e of approved) {
-    const p = people.get(e.userId) ?? {
-      name: `${e.user.firstName} ${e.user.lastName}`,
-      email: e.user.email,
+  type Person = {
+    name: string;
+    email: string;
+    stores: Set<string>;
+    shifts: number;
+    minutes: number;
+    // Hourly pay plus salary
+    pence: number;
+    rates: Set<number>;
+    noRate: boolean;
+    // Salary owed for the period, and what it is ("£2,000 a month")
+    salaryPence: number;
+    salary: string | null;
+  };
+  const people = new Map<string, Person>();
+  const personFor = (u: { id: string; firstName: string; lastName: string; email: string }) => {
+    const p = people.get(u.id) ?? {
+      name: `${u.firstName} ${u.lastName}`,
+      email: u.email,
       stores: new Set<string>(),
       shifts: 0,
       minutes: 0,
       pence: 0,
       rates: new Set<number>(),
       noRate: false,
+      salaryPence: 0,
+      salary: null,
     };
+    people.set(u.id, p);
+    return p;
+  };
+  for (const e of approved) {
+    const p = personFor(e.user);
     if (e.location) p.stores.add(e.location.name);
     p.shifts += 1;
     p.minutes += e.workedMinutes;
+    // Salaried that day: the hours are covered by the salary
+    if (e.salaried) continue;
     if (e.pencePerHour === null) p.noRate = true;
     else {
       p.rates.add(e.pencePerHour);
       p.pence += payFor(e.workedMinutes, e.pencePerHour);
     }
-    people.set(e.userId, p);
+  }
+  // Salaries are paid whatever the hours, so salaried people are in even with none approved
+  for (const s of sheet.salaries) {
+    if (personId && s.user.id !== personId) continue;
+    const p = personFor(s.user);
+    // No hours here: show the store they're based at
+    if (!p.stores.size && s.store) p.stores.add(s.store);
+    p.salaryPence = s.pence;
+    p.salary = s.salary;
+    p.pence += s.pence;
   }
   const allStores = !storeIds?.length;
   return {
@@ -467,14 +534,31 @@ export async function exportCsv(req: Request, from: string, to: string, storeIds
         hhmm(e.clockOut),
         e.breakMinutes,
         hours(e.workedMinutes),
-        ...(pay ? [e.pencePerHour === null ? "" : pounds(e.pencePerHour), e.pencePerHour === null ? "" : pounds(payFor(e.workedMinutes, e.pencePerHour))] : []),
+        ...(pay
+          ? e.salaried
+            ? ["Salaried", ""]
+            : [e.pencePerHour === null ? "" : pounds(e.pencePerHour), e.pencePerHour === null ? "" : pounds(payFor(e.workedMinutes, e.pencePerHour))]
+          : []),
         e.note ?? "",
       ]),
+      // A line per salary, so the pay column adds up to the total
+      ...(pay
+        ? data.people
+            .filter((p) => p.salaryPence)
+            .map((p) => [`${from} to ${to}`, p.name, p.email, [...p.stores].join("; "), "", "", "", "", "", "", "", pounds(p.salaryPence), `Salary: ${p.salary}`])
+        : []),
     ];
   } else {
     rows = [
       ["Employee", "Email", "Stores", "Shifts", "Paid hours", ...(pay ? ["Gross pay (GBP)", "Note"] : [])],
-      ...data.people.map((p) => [p.name, p.email, [...p.stores].join("; "), p.shifts, hours(p.minutes), ...(pay ? [pounds(p.pence), p.noRate ? "Some hours have no pay rate" : ""] : [])]),
+      ...data.people.map((p) => [
+        p.name,
+        p.email,
+        [...p.stores].join("; "),
+        p.shifts,
+        hours(p.minutes),
+        ...(pay ? [pounds(p.pence), [p.salary && `Salary: ${p.salary}`, p.noRate && "Some hours have no pay rate"].filter(Boolean).join(". ")] : []),
+      ]),
     ];
   }
   return { csv: toCsv(rows), waiting: data.waiting, filename: `payroll-${person ? person.slug : data.fileStores}-${from}-to-${to}-${format}.csv` };
@@ -497,7 +581,8 @@ export async function exportPdf(req: Request, from: string, to: string, storeIds
     breakMinutes: e.breakMinutes,
     minutes: e.workedMinutes,
     rate: data.showPay ? e.pencePerHour : null,
-    pence: data.showPay && e.pencePerHour !== null ? payFor(e.workedMinutes, e.pencePerHour) : null,
+    salaried: data.showPay && e.salaried,
+    pence: data.showPay && !e.salaried && e.pencePerHour !== null ? payFor(e.workedMinutes, e.pencePerHour) : null,
     changed: !!e.editedById || e.clockOutUndone,
   }));
   // One person: their hours and pay together, every shift listed
@@ -514,6 +599,8 @@ export async function exportPdf(req: Request, from: string, to: string, storeIds
       name: person.name,
       rates: summary ? [...summary.rates] : [],
       noRate: summary?.noRate ?? false,
+      salary: summary?.salary ?? null,
+      salaryPence: summary?.salaryPence ?? 0,
       shifts: shiftRows,
     });
     return { pdf, waiting: data.waiting, filename: `hours-${person.slug}-${from}-to-${to}.pdf` };
@@ -526,7 +613,7 @@ export async function exportPdf(req: Request, from: string, to: string, storeIds
     to,
     showPay: data.showPay,
     waiting: data.waiting,
-    people: data.people.map((p) => ({ name: p.name, stores: [...p.stores], shifts: p.shifts, minutes: p.minutes, pence: p.pence, rates: [...p.rates], noRate: p.noRate })),
+    people: data.people.map((p) => ({ name: p.name, stores: [...p.stores], shifts: p.shifts, minutes: p.minutes, pence: p.pence, rates: [...p.rates], noRate: p.noRate, salary: p.salary })),
     shifts: format === "detail" ? shiftRows : null,
   });
   return { pdf, waiting: data.waiting, filename: `payroll-${data.fileStores}-${from}-to-${to}.pdf` };

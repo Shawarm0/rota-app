@@ -49,19 +49,25 @@ export async function getTeamAvailability(from: string, to: string) {
 
 // ---------- Pay
 
+export type SalaryPeriod = "WEEK" | "MONTH" | "YEAR";
+
+// Either an hourly rate, or a salary paid the same whatever the hours
 export interface PayRateRow {
   id: string;
-  pencePerHour: number;
+  pencePerHour: number | null;
+  salaryPence: number | null;
+  salaryPeriod: SalaryPeriod | null;
   effectiveFrom: string;
 }
+export type NewPay = { pencePerHour: number } | { salaryPence: number; salaryPeriod: SalaryPeriod };
 
 export async function getRates() {
   const { data } = await client.get<{ userId: string; rates: PayRateRow[] }[]>("/pay/rates");
   return data;
 }
 
-export async function setRate(userId: string, pencePerHour: number, effectiveFrom: string) {
-  const { data } = await client.put<PayRateRow>(`/pay/rates/${userId}`, { pencePerHour, effectiveFrom });
+export async function setRate(userId: string, pay: NewPay, effectiveFrom: string) {
+  const { data } = await client.put<PayRateRow>(`/pay/rates/${userId}`, { ...pay, effectiveFrom });
   return data;
 }
 
@@ -189,6 +195,8 @@ export interface SheetEntry extends TimeEntry {
   workedMinutes: number;
   // Owners only
   pencePerHour: number | null;
+  // Paid by salary that day, so the hours cost nothing extra
+  salaried: boolean;
 }
 
 export interface SheetShift extends EntryShift {
@@ -196,6 +204,7 @@ export interface SheetShift extends EntryShift {
   user: Person;
   minutes: number;
   pencePerHour: number | null;
+  salaried: boolean;
 }
 
 export interface Timesheet {
@@ -203,6 +212,8 @@ export interface Timesheet {
   showPay: boolean;
   entries: SheetEntry[];
   shifts: SheetShift[];
+  // Owners only: salary for the period per salaried person, e.g. salary "£2,000 a month"
+  salaries: { user: Person; pence: number; salary: string; store: string | null }[];
 }
 
 export async function getTimesheet(from: string, to: string, stores?: string[]) {

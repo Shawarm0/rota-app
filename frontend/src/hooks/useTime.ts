@@ -67,13 +67,12 @@ export function usePayRates(enabled = true) {
 export function useSetRate() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ userId, pencePerHour, effectiveFrom }: { userId: string; pencePerHour: number; effectiveFrom: string }) =>
-      timeApi.setRate(userId, pencePerHour, effectiveFrom),
+    mutationFn: ({ userId, pay, effectiveFrom }: { userId: string; pay: timeApi.NewPay; effectiveFrom: string }) => timeApi.setRate(userId, pay, effectiveFrom),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["payRates"] });
       qc.invalidateQueries({ queryKey: ["labourCost"] });
       qc.invalidateQueries({ queryKey: ["timesheet"] });
-      toast("Pay rate saved", "success");
+      toast("Pay saved", "success");
     },
     onError: (err) => toast(errorText(err, "Couldn't save the pay rate"), "error"),
   });

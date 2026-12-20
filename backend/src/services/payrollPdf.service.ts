@@ -11,6 +11,8 @@ export interface PayrollPerson {
   // Hourly rates used (pence); several when pay changed during the period
   rates: number[];
   noRate: boolean;
+  // Their salary, e.g. "£2,000 a month"; its pay is in pence
+  salary?: string | null;
 }
 
 export interface PayrollShift {
@@ -23,6 +25,8 @@ export interface PayrollShift {
   minutes: number;
   // Hourly rate in pence (owners only)
   rate?: number | null;
+  // Covered by their salary
+  salaried?: boolean;
   pence: number | null;
   // Times changed by a manager, or a clock-out undone
   changed: boolean;
@@ -43,11 +47,16 @@ export interface PayrollPdf {
 }
 
 const money = (pence: number) => `£${(pence / 100).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const rateText = (p: PayrollPerson) => {
-  if (!p.rates.length) return "No rate";
-  const lo = Math.min(...p.rates);
-  const hi = Math.max(...p.rates);
-  return lo === hi ? money(lo) : `${money(lo)}–${money(hi)}`;
+// "£12.21", "£12.21–£12.71", "£2,000 a month", or both when they changed from one to the other
+const rateText = (p: Pick<PayrollPerson, "rates" | "salary">) => {
+  const parts: string[] = [];
+  if (p.rates.length) {
+    const lo = Math.min(...p.rates);
+    const hi = Math.max(...p.rates);
+    parts.push(lo === hi ? money(lo) : `${money(lo)}–${money(hi)}`);
+  }
+  if (p.salary) parts.push(p.salary);
+  return parts.join(" + ") || "No rate";
 };
 const dayText = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 
@@ -76,7 +85,7 @@ export function renderPayrollPdf(r: PayrollPdf): Promise<Buffer> {
   sectionTitle(
     doc,
     r.showPay ? "Pay by person" : "Hours by person",
-    `Approved hours only. Paid hours are clocked time less breaks.${noRate ? " Hours with no pay rate aren't in gross pay." : ""}`,
+    `Approved hours only. Paid hours are clocked time less breaks.${r.showPay && r.people.some((p) => p.salary) ? " Salaries are paid for the period whatever the hours." : ""}${noRate ? " Hours with no pay rate aren't in gross pay." : ""}`,
   );
   if (!r.people.length) {
     doc.font("Body").fontSize(10).fillColor(COLOURS.muted).text("No approved hours in this period.");
@@ -98,12 +107,12 @@ export function renderPayrollPdf(r: PayrollPdf): Promise<Buffer> {
         { label: "Stores", grow: true },
         { label: "Shifts", align: "right" },
         { label: "Paid hrs", align: "right" },
-        ...(r.showPay ? [{ label: "Hourly rate", align: "right" as const }, { label: "Gross pay", align: "right" as const }] : []),
+        ...(r.showPay ? [{ label: "Pay rate", align: "right" as const }, { label: "Gross pay", align: "right" as const }] : []),
       ],
       rows,
       totals,
     );
-    drawTable(doc, pageWidth, columns, rows, totals, (col, cell) => (col.label === "Hourly rate" && cell === "No rate" ? COLOURS.bad : undefined));
+    drawTable(doc, pageWidth, columns, rows, totals, (col, cell) => (col.label === "Pay rate" && cell === "No rate" ? COLOURS.bad : undefined));
   }
 
   if (r.shifts) {
@@ -122,7 +131,7 @@ export function renderPayrollPdf(r: PayrollPdf): Promise<Buffer> {
         `${s.clocked}${s.changed ? " *" : ""}`,
         s.breakMinutes ? `${s.breakMinutes}m` : "—",
         hours(s.minutes / 60),
-        ...(r.showPay ? [s.pence === null ? "—" : money(s.pence)] : []),
+        ...(r.showPay ? [s.salaried ? "Salary" : s.pence === null ? "—" : money(s.pence)] : []),
       ]);
       const columns = sizeColumns(
         doc,
@@ -173,6 +182,9 @@ export interface PersonPdf {
   name: string;
   rates: number[];
   noRate: boolean;
+  salary: string | null;
+  // Salary owed for the period
+  salaryPence: number;
   shifts: PayrollShift[];
 }
 
@@ -188,14 +200,14 @@ export function renderPersonPdf(r: PersonPdf): Promise<Buffer> {
   });
 
   const minutes = r.shifts.reduce((m, s) => m + s.minutes, 0);
-  const pence = r.shifts.reduce((m, s) => m + (s.pence ?? 0), 0);
+  const pence = r.shifts.reduce((m, s) => m + (s.pence ?? 0), 0) + r.salaryPence;
   const rotaShifts = r.shifts.filter((s) => s.rota).length;
-  const rate = rateText({ name: r.name, stores: [], shifts: 0, minutes, pence, rates: r.rates, noRate: r.noRate });
+  const rate = rateText(r);
   drawCards(doc, pageWidth, [
     { label: "Paid hours", value: hours(minutes / 60) },
     ...(r.showPay
       ? [
-          { label: "Hourly rate", value: rate, colour: rate === "No rate" ? COLOURS.bad : undefined },
+          { label: r.salary ? (r.rates.length ? "Pay" : "Salary") : "Hourly rate", value: rate, colour: rate === "No rate" ? COLOURS.bad : undefined },
           { label: "Gross pay", value: r.noRate && !pence ? "—" : money(pence) },
         ]
       : []),
@@ -213,11 +225,13 @@ export function renderPersonPdf(r: PersonPdf): Promise<Buffer> {
   const changed = r.shifts.some((s) => s.changed);
   const notes = [
     "Approved hours only. Paid hours are clocked time less breaks.",
+    r.showPay && r.salary ? "The salary is paid for the period whatever the hours." : "",
     r.showPay && r.noRate ? "Hours with no pay rate aren't in gross pay." : "",
     changed ? "* Times changed by a manager, or a clock-out undone." : "",
   ].filter(Boolean);
   sectionTitle(doc, "Shifts worked", notes.join(" "));
-  if (!r.shifts.length) {
+  const salaryLine = r.showPay && r.salaryPence > 0;
+  if (!r.shifts.length && !salaryLine) {
     doc.font("Body").fontSize(10).fillColor(COLOURS.muted).text("No approved hours in this period.");
     doc.moveDown(1);
   } else {
@@ -229,8 +243,10 @@ export function renderPersonPdf(r: PersonPdf): Promise<Buffer> {
       `${s.clocked}${s.changed ? " *" : ""}`,
       s.breakMinutes ? `${s.breakMinutes}m` : "—",
       hours(s.minutes / 60),
-      ...(r.showPay ? [s.rate == null ? "No rate" : money(s.rate), s.pence === null ? "—" : money(s.pence)] : []),
+      ...(r.showPay ? (s.salaried ? ["Salary", "—"] : [s.rate == null ? "No rate" : money(s.rate), s.pence === null ? "—" : money(s.pence)]) : []),
     ]);
+    // The salary for the period, as its own line so the pay column adds up
+    if (salaryLine) rows.push(["Salary", ...(multiStore ? [""] : []), "", "", "", "", r.salary ?? "", money(r.salaryPence)]);
     const totals = ["Total", ...(multiStore ? [""] : []), "", "", "", hours(minutes / 60), ...(r.showPay ? ["", money(pence)] : [])];
     // Pay adds two columns, so the text gets a little smaller
     const style = r.showPay || multiStore ? { fontSize: 8.5, padding: 6 } : {};
