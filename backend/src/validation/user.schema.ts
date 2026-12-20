@@ -46,4 +46,13 @@ export const updateProfileSchema = z.object({
     .nullable()
     .optional(),
   mutedAlerts: z.array(z.enum(["ROTA", "COVER", "SWAP", "HOLIDAY", "STAFF", "ACCOUNT"])).max(6).optional(),
+  // Their sidebar: pages (by path) in order, and pages hidden. null puts it back to normal.
+  navLayout: z
+    .object({
+      order: z.array(z.string().regex(/^\/[a-z0-9/-]*$/).max(80)).max(60),
+      hidden: z.array(z.string().regex(/^\/[a-z0-9/-]*$/).max(80)).max(60),
+    })
+    .strict()
+    .nullable()
+    .optional(),
 });

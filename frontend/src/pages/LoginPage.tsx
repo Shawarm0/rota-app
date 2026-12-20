@@ -11,6 +11,7 @@ import { Input } from "../components/ui/Input";
 import { BrandMark } from "../components/layout/BrandMark";
 import { useLogin } from "../hooks/useAuth";
 import { useAuthStore } from "../stores/authStore";
+import { term } from "../lib/terms";
 
 interface LoginForm {
   email: string;
@@ -61,7 +62,7 @@ export function LoginPage() {
               </div>
             ))}
           </div>
-          <h2 className="max-w-md text-[32px] font-semibold leading-[38px] tracking-[-0.03em]">Rotas, shifts and holidays for every store.</h2>
+          <h2 className="max-w-md text-[32px] font-semibold leading-[38px] tracking-[-0.03em]">Rotas, shifts and holidays for every {term.store}.</h2>
           <p className="mt-3 max-w-md text-[15px] text-sidebar-fg">Build the rota, cover gaps and approve time off, from the shop floor or the office.</p>
         </div>
         <p className="text-[13px] text-sidebar-label">© {new Date().getFullYear()} Rota</p>

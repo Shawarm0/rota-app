@@ -22,6 +22,7 @@ import { useCreateUser } from "../../hooks/useUsers";
 import { useSignInAs } from "../../hooks/useAdmin";
 import type { BusinessSummary } from "../../api/business.api";
 import { Plus, MapPin, UserPlus, History, Pencil, Trash2, LogIn, Search, ArrowRight } from "lucide-react";
+import { term } from "../../lib/terms";
 
 export function AdminBusinessesPage() {
   const { data: businesses, isLoading } = useBusinesses();
@@ -63,7 +64,7 @@ export function AdminBusinessesPage() {
               aria-label="Search businesses"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by business, owner or store"
+              placeholder={`Search by business, owner or ${term.store}`}
               className={`${compactFieldClass} w-full pl-8`}
             />
           </div>
@@ -134,7 +135,7 @@ export function AdminBusinessesPage() {
         onClose={() => setShowNew(false)}
         dirty={businessForm.formState.isDirty}
         title="New business"
-        description="The owner can then add stores, store managers and staff"
+        description={`The owner can then add ${term.stores}, ${term.store} managers and staff`}
         footer={
           <div className={footerClass}>
             <Button variant="secondary" type="button" onClick={() => setShowNew(false)}>Cancel</Button>

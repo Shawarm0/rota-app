@@ -1,5 +1,6 @@
 import clsx from "clsx";
 import { COMMANDS, type Access, type CommandDef } from "../../lib/search/commands";
+import { term } from "../../lib/terms";
 
 // The cheat sheet search shows for "?": what you can type, and how
 export function SearchHelp({ access, onTry, mod, example }: { access: Access; onTry: (text: string) => void; mod: string; example: (text: string) => string }) {
@@ -16,7 +17,7 @@ export function SearchHelp({ access, onTry, mod, example }: { access: Access; on
         <h3 className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-fg-3">How it works</h3>
         <ul className="space-y-1.5 text-fg-2">
           <li>
-            <span className="font-medium text-fg">Find:</span> type a name, day, rota, store, template or screen and press <Key>↵</Key>.
+            <span className="font-medium text-fg">Find:</span> type a name, day, rota, {term.store}, template or screen and press <Key>↵</Key>.
           </li>
           <li>
             <span className="font-medium text-fg">Ask:</span> {chip("on fri")} {chip("off today")} {chip("hours nov")} {chip("next")} answer right here.
@@ -35,7 +36,7 @@ export function SearchHelp({ access, onTry, mod, example }: { access: Access; on
           {access.canManageStaff && access.multiStore && (
             <>
               <dt><Key>#</Key></dt>
-              <dd>Stores only, e.g. {chip("#orm")}</dd>
+              <dd>{term.Stores} only, e.g. {chip("#orm")}</dd>
             </>
           )}
           <dt><Key>/</Key></dt>
@@ -72,7 +73,7 @@ export function SearchHelp({ access, onTry, mod, example }: { access: Access; on
         if (!list.length) return null;
         return (
           <section key={g}>
-            <h3 className="mb-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-fg-3">{g}</h3>
+            <h3 className="mb-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-fg-3">{g === "Stores" ? term.Stores : g}</h3>
             <div className="divide-y divide-line-soft">
               {list.map((c) => (
                 <div key={c.id} className="flex items-start gap-3 py-2">

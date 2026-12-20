@@ -34,7 +34,10 @@ export function BottomNav() {
   const counts = useNavCounts();
   const logoutMutation = useLogout();
   const { pathname } = useLocation();
-  const { tabs, more } = mobileTabs({ isManager, isAssistantManager, isSystemAdmin });
+  const { tabs, more: allMore } = mobileTabs({ isManager, isAssistantManager, isSystemAdmin });
+  // Pages they've hidden from their sidebar are left out of More too (Settings always stays)
+  const hidden = new Set(user?.navLayout?.hidden ?? []);
+  const more = allMore.filter((i) => i.to === "/settings" || !hidden.has(i.to));
   const moreActive = more.some((i) => pathname.startsWith(i.to));
 
   useEffect(() => setMoreOpen(false), [pathname]);
@@ -52,7 +55,7 @@ export function BottomNav() {
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-line-strong" aria-hidden="true" />
             {user && (
               <div className="mb-3 flex items-center gap-3 rounded-card bg-canvas px-3 py-3">
-                <Avatar firstName={user.firstName} lastName={user.lastName} size="lg" self />
+                <Avatar userId={user.id} firstName={user.firstName} lastName={user.lastName} size="lg" self />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[15px] font-semibold">
                     {user.firstName} {user.lastName}

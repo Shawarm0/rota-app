@@ -21,6 +21,7 @@ import {
   Timer,
   type LucideIcon,
 } from "lucide-react";
+import { term } from "./terms";
 
 export interface NavItem {
   to: string;
@@ -123,7 +124,7 @@ export function mobileTabs({ isManager, isAssistantManager, isSystemAdmin }: Nav
 // How the signed-in person's role is shown under their name
 export function roleLabel(role: string | undefined, isAssistantManager: boolean) {
   if (role === "OWNER") return "Owner";
-  if (role === "MANAGER") return "Store manager";
+  if (role === "MANAGER") return `${term.Store} manager`;
   if (role === "SYSTEM_ADMIN") return "System admin";
   return isAssistantManager ? "Assistant manager" : "Team member";
 }
@@ -136,4 +137,18 @@ export function allNavItems(access: NavAccess): NavItem[] {
     seen.add(i.to);
     return true;
   });
+}
+
+// Someone's own sidebar: each group's pages in their order (pages they haven't placed, e.g. new ones,
+// keep their usual place after those they have), with hidden pages marked
+export function applyNavLayout(groups: NavGroup[], layout: { order: string[]; hidden: string[] } | null | undefined) {
+  const hidden = new Set(layout?.hidden ?? []);
+  const rank = new Map((layout?.order ?? []).map((to, i) => [to, i]));
+  return groups.map((g) => ({
+    ...g,
+    items: g.items
+      .map((it, i) => ({ it, key: rank.get(it.to) ?? 1000 + i }))
+      .sort((a, b) => a.key - b.key)
+      .map(({ it }) => ({ ...it, hidden: hidden.has(it.to) })),
+  }));
 }

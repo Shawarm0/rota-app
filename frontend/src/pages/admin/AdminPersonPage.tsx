@@ -13,6 +13,7 @@ import { ActivityList } from "../../components/admin/AdminParts";
 import { roleBadge, roleText, whenText } from "../../lib/adminFormat";
 import { useAdminPerson, useEndSession } from "../../hooks/useAdmin";
 import { ArrowLeft, LogIn, Monitor, CalendarDays, Sun, History, BadgeCheck } from "lucide-react";
+import { term } from "../../lib/terms";
 
 const dayText = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 
@@ -65,7 +66,7 @@ export function AdminPersonPage() {
         }
         title={
           <span className="flex items-center gap-3">
-            <Avatar firstName={p.firstName} lastName={p.lastName} className={!p.active ? "opacity-50" : undefined} />
+            <Avatar userId={p.id} firstName={p.firstName} lastName={p.lastName} className={!p.active ? "opacity-50" : undefined} />
             {p.firstName} {p.lastName}
           </span>
         }
@@ -98,7 +99,7 @@ export function AdminPersonPage() {
             actions={
               p.role !== "SYSTEM_ADMIN" && (
                 <Button size="sm" variant="secondary" onClick={() => actions.changeRole(p)}>
-                  <BadgeCheck className="h-4 w-4" /> Change role or store
+                  <BadgeCheck className="h-4 w-4" /> Change role or {term.store}
                 </Button>
               )
             }
@@ -107,7 +108,7 @@ export function AdminPersonPage() {
             <Row label="Email">{p.email}</Row>
             <Row label="Phone">{p.phone || <span className="text-fg-3">Not shared</span>}</Row>
             <Row label="Business">{p.business ? <Link to={`/admin/businesses/${p.business.id}`} className="hover:underline">{p.business.name}</Link> : "—"}</Row>
-            <Row label="Home store">{p.location?.name ?? <span className="text-fg-3">None</span>}</Row>
+            <Row label={`Home ${term.store}`}>{p.location?.name ?? <span className="text-fg-3">None</span>}</Row>
             {p.workStores.length > 0 && <Row label="Also works at">{p.workStores.map((w) => w.location.name).join(", ")}</Row>}
             {p.storeAccess.length > 0 && (
               <Row label="Manages too">{p.storeAccess.map((a) => `${a.location.name}${a.canEdit ? "" : " (view only)"}`).join(", ")}</Row>

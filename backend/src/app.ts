@@ -22,10 +22,12 @@ import dashboardRoutes from "./routes/dashboard.routes.js";
 import locationRoutes from "./routes/location.routes.js";
 import categoryRoutes from "./routes/category.routes.js";
 import businessRoutes from "./routes/business.routes.js";
+import myBusinessRoutes from "./routes/myBusiness.routes.js";
 import adminRoutes from "./routes/admin.routes.js";
 import { availabilityRoutes, payRoutes, timeRoutes } from "./routes/time.routes.js";
 import shiftTemplateRoutes from "./routes/shiftTemplate.routes.js";
 import calendarRoutes from "./routes/calendar.routes.js";
+import { photoRoutes, publicPhotoRoutes } from "./routes/photo.routes.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -36,6 +38,8 @@ app.use(cookieParser());
 // Saving a rota sends every shift in it, which can pass the default 100kb
 app.use(express.json({ limit: "1mb" }));
 app.use(pinoHttp({ logger, autoLogging: { ignore: (req: IncomingMessage) => req.url === "/api/v1/health" } }));
+// Profile pictures load in lists of people; each is fetched once and cached, so they skip the rate limit
+app.use("/api/v1/photos/file", publicPhotoRoutes);
 app.use("/api", generalLimiter);
 
 app.use("/api/v1/health", healthRoutes);
@@ -49,12 +53,14 @@ app.use("/api/v1/dashboard", dashboardRoutes);
 app.use("/api/v1/locations", locationRoutes);
 app.use("/api/v1/categories", categoryRoutes);
 app.use("/api/v1/businesses", businessRoutes);
+app.use("/api/v1/business", myBusinessRoutes);
 app.use("/api/v1/admin", adminRoutes);
 app.use("/api/v1/availability", availabilityRoutes);
 app.use("/api/v1/pay", payRoutes);
 app.use("/api/v1/time", timeRoutes);
 app.use("/api/v1/shift-templates", shiftTemplateRoutes);
 app.use("/api/v1/calendar", calendarRoutes);
+app.use("/api/v1/photos", photoRoutes);
 
 app.use(errorHandler);
 

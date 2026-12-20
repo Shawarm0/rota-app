@@ -27,8 +27,8 @@ export function signRefreshToken(payload: TokenPayload): string {
   return jwt.sign(payload, env.JWT_REFRESH_SECRET, { expiresIn: "7d", jwtid: randomUUID() });
 }
 
-export function verifyAccessToken(token: string): TokenPayload {
-  return jwt.verify(token, env.JWT_SECRET) as TokenPayload;
+export function verifyAccessToken(token: string): TokenPayload & { iat?: number } {
+  return jwt.verify(token, env.JWT_SECRET) as TokenPayload & { iat?: number };
 }
 
 export function verifyRefreshToken(token: string): TokenPayload {

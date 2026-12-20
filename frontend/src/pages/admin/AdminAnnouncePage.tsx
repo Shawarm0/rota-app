@@ -10,11 +10,12 @@ import { formatActivityDate, formatActivityTime } from "../../lib/activity";
 import { useAdminActivity, useAnnounce, useAudienceSize } from "../../hooks/useAdmin";
 import { useBusinesses } from "../../hooks/useBusinesses";
 import { Megaphone, Send } from "lucide-react";
+import { term } from "../../lib/terms";
 
 type Role = "OWNER" | "MANAGER" | "EMPLOYEE";
 const ROLES: { value: Role; label: string }[] = [
   { value: "OWNER", label: "Owners" },
-  { value: "MANAGER", label: "Store managers" },
+  { value: "MANAGER", label: `${term.Store} managers` },
   { value: "EMPLOYEE", label: "Employees" },
 ];
 
@@ -69,7 +70,7 @@ export function AdminAnnouncePage() {
 
   return (
     <>
-      <TopBar title="Announcements" subtitle="Message everyone, a business, a store or just its managers" />
+      <TopBar title="Announcements" subtitle={`Message everyone, a business, ${term.aStore} or just its managers`} />
       <div className="flex max-w-[1000px] flex-col gap-4 px-4 pb-10 pt-3 md:gap-5 md:px-8 md:pt-0">
         <Card padding={false} className="overflow-hidden">
           <CardHeader title={<span className="flex items-center gap-2"><Megaphone className="h-4 w-4 text-fg-3" /> New announcement</span>} divided />
@@ -90,8 +91,8 @@ export function AdminAnnouncePage() {
                 ))}
               </select>
               {businessId && stores.length > 0 && (
-                <select aria-label="Store" value={locationId} onChange={(e) => setLocationId(e.target.value)} className={`${compactFieldClass} cursor-pointer`}>
-                  <option value="">Every store</option>
+                <select aria-label={term.Store} value={locationId} onChange={(e) => setLocationId(e.target.value)} className={`${compactFieldClass} cursor-pointer`}>
+                  <option value="">Every {term.store}</option>
                   {stores.map((s) => (
                     <option key={s.id} value={s.id}>{s.name}</option>
                   ))}

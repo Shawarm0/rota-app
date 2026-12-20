@@ -8,6 +8,7 @@ import { confirmAction } from "../../lib/confirm";
 import { StatGrid, StatTile } from "../../components/admin/AdminParts";
 import { useAdminSystem, useCleanUp } from "../../hooks/useAdmin";
 import { Activity, Database, Wrench } from "lucide-react";
+import { term } from "../../lib/terms";
 
 const uptimeText = (s: number) => {
   const d = Math.floor(s / 86400);
@@ -95,7 +96,7 @@ export function AdminSystemPage() {
               <CardHeader title={<span className="flex items-center gap-2"><Database className="h-4 w-4 text-fg-3" /> What's stored</span>} divided />
               <div className="p-4 sm:p-5">
                 <StatGrid>
-                  <StatTile label="Businesses" value={s.counts.businesses} hint={`${s.counts.stores} stores`} />
+                  <StatTile label="Businesses" value={s.counts.businesses} hint={`${s.counts.stores} ${term.stores}`} />
                   <StatTile label="People" value={s.counts.people} />
                   <StatTile label="Rotas" value={s.counts.rotas} hint={`${s.counts.shifts.toLocaleString()} shifts`} />
                   <StatTile label="Holiday requests" value={s.counts.holidays} />

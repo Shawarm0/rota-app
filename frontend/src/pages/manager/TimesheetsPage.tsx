@@ -26,6 +26,7 @@ import { useUsers } from "../../hooks/useUsers";
 import * as timeApi from "../../api/time.api";
 import type { SheetEntry, SheetShift } from "../../api/time.api";
 import { Check, ChevronLeft, ChevronRight, Download, FileText, Pencil, Plus, Timer, Trash2 } from "lucide-react";
+import { term } from "../../lib/terms";
 
 const timeOf = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 const localDate = (iso: string) => toDateString(new Date(iso));
@@ -330,7 +331,7 @@ export function TimesheetsPage() {
                   return (
                     <li key={r.key} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-5">
                       <div className="flex min-w-[170px] flex-1 items-center gap-3">
-                        <Avatar firstName={r.person.firstName} lastName={r.person.lastName} size="sm" />
+                        <Avatar userId={r.person.id} firstName={r.person.firstName} lastName={r.person.lastName} size="sm" />
                         <div className="min-w-0">
                           <p className="text-sm font-medium">{r.person.firstName} {r.person.lastName}</p>
                           <p className="tnum text-[13px] text-fg-3">{r.shift ? `Rota ${r.shift.startTime}–${r.shift.endTime}` : "Not on the rota"}</p>
@@ -471,7 +472,7 @@ export function TimesheetsPage() {
                 </label>
                 {(data?.stores.length ?? 0) > 1 && (
                   <label className="flex flex-col gap-1.5">
-                    <span className="text-[13px] font-medium text-fg-2">Store</span>
+                    <span className="text-[13px] font-medium text-fg-2">{term.Store}</span>
                     <select value={form.locationId} onChange={(e) => setForm({ ...form, locationId: e.target.value })} className={`${compactFieldClass} h-[38px] cursor-pointer`}>
                       {data?.stores.map((s) => (
                         <option key={s.id} value={s.id}>{s.name}</option>

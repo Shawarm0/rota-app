@@ -4,6 +4,7 @@ import prisma from "../lib/db.js";
 import { ForbiddenError, NotFoundError, AppError } from "../lib/errors.js";
 import { getAccess } from "../middleware/authorize.js";
 import { sendPush } from "./push.service.js";
+import { term } from "../lib/terms.js";
 
 // Shifts given to someone from another store need their home store manager's approval, unless the person
 // assigning them can already manage that home store (the owner, or a manager with edit access to it).
@@ -78,7 +79,7 @@ export async function requestApprovalsIfNeeded(req: Request, where: Prisma.Shift
   const notifications = [];
   for (const group of groups.values()) {
     const { user, rota, location } = group[0];
-    const store = location || rota.location?.name || "another store";
+    const store = location || rota.location?.name || `another ${term.store}`;
     const dates = group.length === 1 ? shortDate(group[0].date) : `${shortDate(group[0].date)} – ${shortDate(group[group.length - 1].date)}`;
     const body = `${requester?.firstName} ${requester?.lastName} at ${store} wants ${user!.firstName} ${user!.lastName} for ${group.length} shift${group.length > 1 ? "s" : ""} (${dates}). Approve or reject it on your dashboard.`;
     for (const approverId of await homeStoreApprovers(rota.businessId, user!.location!.id)) {
@@ -144,10 +145,10 @@ export async function decideApproval(req: Request, shiftId: string, approve: boo
   if (!shift || shift.rota.businessId !== req.user!.businessId) throw new NotFoundError("Shift");
   if (shift.crossStoreStatus !== "PENDING" || !shift.user) throw new AppError(400, "This request has already been dealt with");
   if (!(await canApproveFor(req, shift.user.locationId))) {
-    throw new ForbiddenError("Only their home store's manager can decide this");
+    throw new ForbiddenError(`Only their home ${term.store}'s manager can decide this`);
   }
 
-  const store = shift.location || shift.rota.location?.name || "another store";
+  const store = shift.location || shift.rota.location?.name || `another ${term.store}`;
   const when = `${shortDate(shift.date)}, ${shift.startTime}–${shift.endTime} at ${store}`;
   const name = `${shift.user.firstName} ${shift.user.lastName}`;
   const notifications = [];

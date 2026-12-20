@@ -50,6 +50,9 @@ enum SwapStatus {
 model Business {
   id         String     @id @default(cuid())
   name       String
+  // What the business calls its places of work ("site", "branch"...); null means "store"
+  placeWord       String?
+  placeWordPlural String?
   createdAt  DateTime   @default(now())
   updatedAt  DateTime   @updatedAt
   users      User[]
@@ -124,6 +127,8 @@ model User {
   role         Role
   isAssistantManager Boolean @default(false)
   active       Boolean   @default(true)
+  // "Sign out of every device": sign-ins from before this stop working
+  signedOutAt  DateTime?
   businessId   String?
   business     Business? @relation(fields: [businessId], references: [id])
   locationId   String?
@@ -136,6 +141,8 @@ model User {
   calendarToken String?  @unique
   // Alert groups they've switched off for their phone (ROTA, COVER, SWAP, HOLIDAY, STAFF, ACCOUNT)
   mutedAlerts  String[]  @default([])
+  // Their own sidebar: page order and pages hidden, e.g. { "order": ["/manager", ...], "hidden": ["/manager/reports"] }
+  navLayout    Json?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
@@ -156,6 +163,7 @@ model User {
   @@index([businessId])
   @@index([locationId])
   @@index([categoryId])
+  photo            UserPhoto?
 }
 
 model Session {
@@ -397,4 +405,15 @@ model TimeEntry {
   @@index([userId, clockIn])
   @@index([locationId, clockIn])
   @@index([shiftId])
+}
+
+// A profile picture: a small square image (resized in the browser). The key is random and changes with
+// each upload, so the picture's link can be public and cached for good.
+model UserPhoto {
+  userId      String   @id
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  key         String   @unique
+  data        Bytes
+  contentType String
+  updatedAt   DateTime @updatedAt
 }

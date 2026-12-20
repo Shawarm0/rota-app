@@ -59,7 +59,7 @@ export function TopBar({ title, subtitle, eyebrow, actions }: TopBarProps) {
             )}
             {user && (
               <Link to="/settings" aria-label="Settings">
-                <Avatar firstName={user.firstName} lastName={user.lastName} size="lg" self />
+                <Avatar userId={user.id} firstName={user.firstName} lastName={user.lastName} size="lg" self />
               </Link>
             )}
           </div>

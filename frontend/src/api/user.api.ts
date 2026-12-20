@@ -1,5 +1,5 @@
 import client from "./client";
-import type { User } from "../types";
+import type { User, NavLayout } from "../types";
 
 export async function listUsers(role?: string): Promise<User[]> {
   const { data } = await client.get<User[]>("/users", { params: { role } });
@@ -60,8 +60,14 @@ export async function changePassword(currentPassword: string, newPassword: strin
   return data;
 }
 
-export async function updateProfile(input: { firstName?: string; lastName?: string; phone?: string | null; mutedAlerts?: string[] }) {
-  const { data } = await client.patch<Pick<User, "id" | "firstName" | "lastName" | "phone" | "mutedAlerts">>("/users/me", input);
+export async function updateProfile(input: {
+  firstName?: string;
+  lastName?: string;
+  phone?: string | null;
+  mutedAlerts?: string[];
+  navLayout?: NavLayout | null;
+}) {
+  const { data } = await client.patch<Pick<User, "id" | "firstName" | "lastName" | "phone" | "mutedAlerts" | "navLayout">>("/users/me", input);
   return data;
 }
 

@@ -3,6 +3,7 @@ import { Role } from "@prisma/client";
 import prisma from "../lib/db.js";
 import { ForbiddenError } from "../lib/errors.js";
 import type { Store } from "../lib/storeScope.js";
+import { term } from "../lib/terms.js";
 
 // Assistant managers are employees with a flag, so they're authorised separately from roles
 export type Permission = Role | "ASSISTANT_MANAGER";
@@ -113,7 +114,7 @@ export async function assertCanEditStore(req: Request, store: string | null) {
   const access = await getAccess(req);
   if (!canEditStoreName(access, store)) {
     const names = access.editableStores?.map((s) => s.name).join(" or ");
-    throw new ForbiddenError(names ? `You can only change shifts at ${names}` : "You can't change shifts at this store");
+    throw new ForbiddenError(names ? `You can only change shifts at ${names}` : `You can't change shifts at this ${term.store}`);
   }
 }
 
@@ -131,7 +132,7 @@ export async function assertUserAtStore(req: Request, userId: string) {
   const stores = [user.locationId, ...user.workStores.map((w) => w.locationId)];
   if (!access.editableStores.some((s) => stores.includes(s.id))) {
     const names = access.editableStores.map((s) => s.name).join(" or ");
-    throw new ForbiddenError(names ? `You can only manage staff at ${names}` : "You can't manage staff at this store");
+    throw new ForbiddenError(names ? `You can only manage staff at ${names}` : `You can't manage staff at this ${term.store}`);
   }
 }
 

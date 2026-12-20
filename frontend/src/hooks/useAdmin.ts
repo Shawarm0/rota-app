@@ -2,6 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import * as adminApi from "../api/admin.api";
 import { toast } from "../components/ui/Toast";
 import { openSignInAs } from "../lib/openSignInAs";
+import { term } from "../lib/terms";
 
 const errorText = (err: unknown, fallback: string) =>
   (err as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message || fallback;
@@ -53,7 +54,7 @@ export function useCreateStore() {
       refresh();
       toast(`Added ${s.name}`, "success");
     },
-    onError: (err) => toast(errorText(err, "Couldn't add the store"), "error"),
+    onError: (err) => toast(errorText(err, `Couldn't add the ${term.store}`), "error"),
   });
 }
 
@@ -65,7 +66,7 @@ export function useRenameStore() {
       refresh();
       toast(`Renamed to ${s.name}`, "success");
     },
-    onError: (err) => toast(errorText(err, "Couldn't rename the store"), "error"),
+    onError: (err) => toast(errorText(err, `Couldn't rename the ${term.store}`), "error"),
   });
 }
 
@@ -75,9 +76,9 @@ export function useDeleteStore() {
     mutationFn: adminApi.deleteStore,
     onSuccess: () => {
       refresh();
-      toast("Store deleted", "success");
+      toast(`${term.Store} deleted`, "success");
     },
-    onError: (err) => toast(errorText(err, "Couldn't delete the store. Move its people and templates first."), "error"),
+    onError: (err) => toast(errorText(err, `Couldn't delete the ${term.store}. Move its people and templates first.`), "error"),
   });
 }
 

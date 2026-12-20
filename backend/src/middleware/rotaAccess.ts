@@ -2,6 +2,7 @@ import { Request } from "express";
 import prisma from "../lib/db.js";
 import { ForbiddenError, NotFoundError } from "../lib/errors.js";
 import { canEditStoreName, getAccess } from "./authorize.js";
+import { term } from "../lib/terms.js";
 
 // Rotas for a store can only be built by the owner or someone who runs that store.
 // Rotas with no store are the owner's.
@@ -9,7 +10,7 @@ export async function assertCanUseStore(req: Request, locationId: string | null 
   const access = await getAccess(req);
   if (locationId) {
     const store = await prisma.location.findFirst({ where: { id: locationId, businessId: req.user!.businessId! } });
-    if (!store) throw new ForbiddenError("Unknown store");
+    if (!store) throw new ForbiddenError(`Unknown ${term.store}`);
   }
   if (access.editableStores === null) return;
   if (!locationId || !access.editableStores.some((s) => s.id === locationId)) {
@@ -33,6 +34,6 @@ export async function assertShiftsAtEditableStores(req: Request, rotaStore: stri
   const access = await getAccess(req);
   const outside = shifts.map((s) => s.location || rotaStore).find((store) => !canEditStoreName(access, store));
   if (outside !== undefined) {
-    throw new ForbiddenError(`You can't add shifts at ${outside ?? "a shift with no store"}`);
+    throw new ForbiddenError(`You can't add shifts at ${outside ?? `a shift with no ${term.store}`}`);
   }
 }

@@ -1,5 +1,6 @@
 import prisma from "../lib/db.js";
 import { ConflictError, NotFoundError } from "../lib/errors.js";
+import { term } from "../lib/terms.js";
 
 const categoryInclude = {
   location: { select: { id: true, name: true } },
@@ -11,7 +12,7 @@ export async function createCategory(businessId: string, locationId: string, nam
   if (!location) throw new NotFoundError("Location");
 
   const existing = await prisma.category.findUnique({ where: { locationId_name: { locationId, name } } });
-  if (existing) throw new ConflictError("This store already has a category with this name");
+  if (existing) throw new ConflictError(`This ${term.store} already has a category with this name`);
 
   return prisma.category.create({
     data: { name, color, businessId, locationId },
@@ -41,7 +42,7 @@ export async function updateCategory(id: string, data: { name?: string; color?: 
   if (data.name && data.name !== category.name) {
     const duplicate = await prisma.category.findFirst({ where: { locationId: category.locationId, name: data.name } });
     if (duplicate && duplicate.id !== id) {
-      throw new ConflictError("This store already has a category with this name");
+      throw new ConflictError(`This ${term.store} already has a category with this name`);
     }
   }
 

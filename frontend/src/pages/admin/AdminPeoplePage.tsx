@@ -12,6 +12,7 @@ import { roleBadge, roleText } from "../../lib/adminFormat";
 import { useUsers } from "../../hooks/useUsers";
 import { useBusinesses } from "../../hooks/useBusinesses";
 import { Search } from "lucide-react";
+import { term } from "../../lib/terms";
 
 // Everyone in every business, with every action an admin can take on them
 export function AdminPeoplePage() {
@@ -59,7 +60,7 @@ export function AdminPeoplePage() {
           <select aria-label="Role" value={role} onChange={(e) => setRole(e.target.value)} className={`${compactFieldClass} cursor-pointer`}>
             <option value="">Every role</option>
             <option value="OWNER">Owners</option>
-            <option value="MANAGER">Store managers</option>
+            <option value="MANAGER">{term.Store} managers</option>
             <option value="ASSISTANT">Assistant managers</option>
             <option value="EMPLOYEE">Employees</option>
           </select>
@@ -80,7 +81,7 @@ export function AdminPeoplePage() {
               {people.map((u) => (
                 <li key={u.id} className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
                   <div className="flex min-w-0 items-center gap-3">
-                    <Avatar firstName={u.firstName} lastName={u.lastName} className={!u.active ? "opacity-50" : undefined} />
+                    <Avatar userId={u.id} firstName={u.firstName} lastName={u.lastName} className={!u.active ? "opacity-50" : undefined} />
                     <div className="min-w-0">
                       <Link to={`/admin/people/${u.id}`} className="text-sm font-medium hover:underline">
                         {u.firstName} {u.lastName}
