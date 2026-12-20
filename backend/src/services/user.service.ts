@@ -280,8 +280,13 @@ export async function deleteUser(id: string, callerRole: Role) {
   });
 }
 
+// Ends every sign-in straight away: their saved sign-ins go, and any device still holding a token
+// from before now is turned away on its next request (including an admin signed in as them)
 export async function signOutEverywhere(id: string) {
-  const { count } = await prisma.session.deleteMany({ where: { userId: id } });
+  const [{ count }] = await prisma.$transaction([
+    prisma.session.deleteMany({ where: { userId: id } }),
+    prisma.user.update({ where: { id }, data: { signedOutAt: new Date() } }),
+  ]);
   return { sessions: count };
 }
 

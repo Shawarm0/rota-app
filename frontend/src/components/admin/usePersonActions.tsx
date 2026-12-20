@@ -46,7 +46,7 @@ export function usePersonActions() {
   const signOutEverywhere = (u: PersonLike) =>
     confirmAction({
       title: `Sign ${u.firstName} out of every device?`,
-      body: "Every phone and computer they're signed in on goes back to the sign-in page within a few minutes. Their password doesn't change.",
+      body: "Every phone and computer they're signed in on stops working straight away and goes back to the sign-in page, usually within a minute. Their password doesn't change.",
       confirmLabel: "Sign out",
     }).then(
       (ok) =>
@@ -54,7 +54,7 @@ export function usePersonActions() {
         signOut.mutate(u.id, {
           onSuccess: ({ sessions }) => {
             refresh();
-            toast(sessions ? `${u.firstName} signed out of ${sessions} ${sessions === 1 ? "device" : "devices"}` : `${u.firstName} wasn't signed in anywhere`, "success");
+            toast(sessions ? `${u.firstName} signed out of ${sessions} ${sessions === 1 ? "device" : "devices"}` : `${u.firstName} signed out everywhere`, "success");
           },
         }),
     );

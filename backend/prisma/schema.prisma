@@ -127,6 +127,8 @@ model User {
   role         Role
   isAssistantManager Boolean @default(false)
   active       Boolean   @default(true)
+  // "Sign out of every device": sign-ins from before this stop working
+  signedOutAt  DateTime?
   businessId   String?
   business     Business? @relation(fields: [businessId], references: [id])
   locationId   String?
