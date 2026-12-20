@@ -29,7 +29,7 @@ import { addDays, toDateString, formatShortDate, formatRange, fromDateString, ge
 import { formatHours, partOfDay, shiftHours, toHours } from "../../lib/time";
 import { SHIFT_CHIP_COLORS, PENDING_CHIP_COLORS } from "../../lib/constants";
 import { AlertTriangle, CalendarPlus, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, Copy, Plus, RotateCcw, Send, Target, Trash2, Undo2 } from "lucide-react";
-import type { Shift, ShiftStatus, User } from "../../types";
+import type { Rota, Shift, ShiftStatus, User } from "../../types";
 import clsx from "clsx";
 import { PersonLink } from "../../components/people/PersonLink";
 import { useStoreView } from "../../hooks/useStoreView";
@@ -71,6 +71,9 @@ interface RotaWarning {
 // Monday = 0
 const weekdayIndex = (d: Date) => (d.getDay() + 6) % 7;
 
+const errorMessage = (err: unknown) =>
+  (err as { response?: { data?: { error?: { message?: string } } } }).response?.data?.error?.message || "Couldn't reach the server";
+
 let nextLocalId = 1;
 function genLocalId() {
   return `local-${nextLocalId++}`;
@@ -89,6 +92,10 @@ function serverShiftsToLocal(shifts: Shift[]): LocalShift[] {
     crossStoreStatus: s.crossStoreStatus,
   }));
 }
+
+// Every save gives the shifts new ids, so together they identify a saved version of the rota
+const versionOf = (shifts: Shift[]) => shifts.map((s) => s.id).sort().join(",");
+const idsIn = (version: string) => version.split(",").filter(Boolean);
 
 const hoursOf = (shifts: LocalShift[]) => shifts.reduce((h, s) => h + shiftHours(s.startTime, s.endTime), 0);
 const byStart = (a: LocalShift, b: LocalShift) => toHours(a.startTime) - toHours(b.startTime);
@@ -134,7 +141,8 @@ export function RotaBuilderPage() {
 
   const [localShifts, setLocalShifts] = useState<LocalShift[]>([]);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
-  const [serverSnapshotKey, setServerSnapshotKey] = useState<string | null>(null);
+  // The saved version these edits started from
+  const [editBase, setEditBase] = useState<{ rotaId: string; version: string } | null>(null);
   // Earlier versions of the draft, newest last, for Undo
   const [history, setHistory] = useState<LocalShift[][]>([]);
   // Drafts save themselves. Why the last save was refused, if it was (kept until the next change or Retry).
@@ -143,37 +151,43 @@ export function RotaBuilderPage() {
   const version = useRef(0);
   // Which rota the unsaved changes belong to
   const dirtyRota = useRef<string | null>(null);
-  // After our own save the server's copy matches ours: take its new shift ids without reloading (keeps Undo)
-  const adoptServer = useRef(false);
+  // The save on its way, if any: leaving the rota waits for it, as it gives the shifts new ids
+  const saving = useRef<{ rotaId: string; request: Promise<Shift[]> } | null>(null);
+
+  const serverVersion = selectedRota?.shifts ? versionOf(selectedRota.shifts) : null;
+  const sameRota = !!selectedRota && editBase?.rotaId === selectedRota.id;
+  const editing = hasUnsavedChanges || !!editingShift;
+
+  const loadSavedShifts = useCallback((rotaId: string, shifts: Shift[]) => {
+    setLocalShifts(serverShiftsToLocal(shifts));
+    setHasUnsavedChanges(false);
+    setEditBase({ rotaId, version: versionOf(shifts) });
+    setHistory([]);
+    setSaveError(null);
+  }, []);
 
   useEffect(() => {
     if (!selectedRota?.shifts) {
       setLocalShifts([]);
       setHasUnsavedChanges(false);
-      setServerSnapshotKey(null);
+      setEditBase(null);
       setHistory([]);
       return;
     }
-    const key = selectedRota.shifts.map((s) => s.id).sort().join(",");
-    if (key !== serverSnapshotKey && adoptServer.current) {
-      adoptServer.current = false;
-      setServerSnapshotKey(key);
-      // The server keeps other stores' approvals for visiting staff; show them on our copy
-      const pending = new Map(selectedRota.shifts.map((s) => [`${s.userId}|${toDateString(new Date(s.date))}|${s.startTime}|${s.endTime}`, s.crossStoreStatus]));
-      setLocalShifts((ls) => ls.map((s) => ({ ...s, crossStoreStatus: pending.get(`${s.userId}|${s.date}|${s.startTime}|${s.endTime}`) ?? s.crossStoreStatus })));
-      return;
-    }
-    if (key !== serverSnapshotKey) {
-      setLocalShifts(serverShiftsToLocal(selectedRota.shifts));
-      setHasUnsavedChanges(false);
-      setServerSnapshotKey(key);
-      setHistory([]);
-    }
-  }, [selectedRota?.shifts, serverSnapshotKey]);
+    if (sameRota && (editBase?.version === serverVersion || editing)) return;
+    loadSavedShifts(selectedRota.id, selectedRota.shifts);
+  }, [selectedRota, serverVersion, editBase, sameRota, editing, loadSavedShifts]);
+
+  // Someone else saved this rota while there are edits here. Nothing is saved or replaced until this person chooses.
+  const changedElsewhere = hasUnsavedChanges && sameRota && editBase?.version !== serverVersion && !syncShifts.isPending;
+
+  // The draft as it is now, for anything that has been waiting on a question or a download
+  const draft = useRef(localShifts);
+  draft.current = localShifts;
 
   // Every change to the draft goes through here, so it can be undone
   const change = (next: LocalShift[]) => {
-    setHistory((h) => [...h.slice(-49), localShifts]);
+    setHistory((h) => [...h.slice(-49), draft.current]);
     setLocalShifts(next);
     setHasUnsavedChanges(true);
     version.current++;
@@ -209,6 +223,8 @@ export function RotaBuilderPage() {
 
   const autoPicked = useRef(false);
   const [publishAfterLoad, setPublishAfterLoad] = useState<string | null>(null);
+  // Confirmed, and waiting for the last changes to save
+  const [publishing, setPublishing] = useState<string | null>(null);
   // Links from search: ?rota=<id> opens that rota, ?new=1 starts a new one
   const [params, setParams] = useSearchParams();
   const { setStore } = useStoreView("rota");
@@ -398,7 +414,7 @@ export function RotaBuilderPage() {
         toast(`${label} has no shifts to copy`, "info");
         return;
       }
-      change([...localShifts, ...copied]);
+      change([...draft.current, ...copied]);
       undoToast(`Copied ${copied.length} shifts from ${label}`);
     } catch {
       toast("Couldn't copy that rota", "error");
@@ -512,51 +528,62 @@ export function RotaBuilderPage() {
       status: s.status,
     }));
 
+  const basedOn = () => (editBase?.rotaId === selectedRotaId ? idsIn(editBase!.version) : undefined);
+
   // Save the draft now (it also saves itself a moment after each change)
   const saveDraft = () => {
-    if (!selectedRotaId || dirtyRota.current !== selectedRotaId || syncShifts.isPending) return;
+    if (!selectedRotaId || dirtyRota.current !== selectedRotaId || syncShifts.isPending || changedElsewhere) return;
+    const rotaId = selectedRotaId;
     const sent = version.current;
-    syncShifts.mutate(
-      { rotaId: selectedRotaId, shifts: shiftsPayload(), quiet: true },
+    const request = syncShifts.mutateAsync(
+      { rotaId, shifts: shiftsPayload(), basedOn: basedOn(), quiet: true },
       {
-        onSuccess: () => {
-          adoptServer.current = true;
+        onSuccess: (saved) => {
+          if (latest.current.rotaId !== rotaId) return;
+          setEditBase({ rotaId, version: versionOf(saved) });
           setSaveError(null);
+          // The server keeps other stores' approvals for visiting staff; show them on our copy
+          const pending = new Map(saved.map((s) => [`${s.userId}|${toDateString(new Date(s.date))}|${s.startTime}|${s.endTime}`, s.crossStoreStatus]));
+          setLocalShifts((ls) => ls.map((s) => ({ ...s, crossStoreStatus: pending.get(`${s.userId}|${s.date}|${s.startTime}|${s.endTime}`) ?? s.crossStoreStatus })));
           // Changes made while it was saving are saved next
           if (version.current === sent) setHasUnsavedChanges(false);
         },
         onError: (err: unknown) => {
-          const e = err as { response?: { data?: { error?: { message?: string } } } };
-          setSaveError(e.response?.data?.error?.message || "Couldn't reach the server");
+          if (latest.current.rotaId === rotaId) setSaveError(errorMessage(err));
         },
       },
     );
+    request.catch(() => {});
+    saving.current = { rotaId, request };
   };
   const saveRef = useRef(saveDraft);
   saveRef.current = saveDraft;
   useEffect(() => {
-    if (!hasUnsavedChanges || saveError || syncShifts.isPending || selectedRota?.status !== "DRAFT") return;
+    if (!hasUnsavedChanges || saveError || syncShifts.isPending || changedElsewhere || selectedRota?.status !== "DRAFT") return;
     const t = setTimeout(() => saveRef.current(), 1200);
     return () => clearTimeout(t);
-  }, [localShifts, hasUnsavedChanges, saveError, syncShifts.isPending, selectedRota?.status]);
+  }, [localShifts, hasUnsavedChanges, saveError, syncShifts.isPending, changedElsewhere, selectedRota?.status]);
 
   // Switching rota or leaving the page saves what's left first
-  const latest = useRef<{ rotaId: string | null; shifts: ReturnType<typeof shiftsPayload>; dirty: boolean }>({ rotaId: null, shifts: [], dirty: false });
+  const latest = useRef<{ rotaId: string | null; shifts: ReturnType<typeof shiftsPayload>; basedOn?: string[]; dirty: boolean }>({ rotaId: null, shifts: [], dirty: false });
   useEffect(() => {
-    latest.current = { rotaId: selectedRotaId, shifts: shiftsPayload(), dirty: hasUnsavedChanges && dirtyRota.current === selectedRotaId };
+    latest.current = { rotaId: selectedRotaId, shifts: shiftsPayload(), basedOn: basedOn(), dirty: hasUnsavedChanges && dirtyRota.current === selectedRotaId };
   });
   useEffect(
     () => () => {
       const l = latest.current;
       if (!l.dirty || !l.rotaId) return;
       const rotaId = l.rotaId;
-      rotaApi
-        .syncShifts(rotaId, l.shifts)
-        .then(() => {
+      // A save still on its way gives the shifts new ids, so these changes follow on from that one
+      const before = saving.current?.rotaId === rotaId ? saving.current.request.then((saved) => saved.map((s) => s.id), () => l.basedOn) : Promise.resolve(l.basedOn);
+      before
+        .then((ids) => rotaApi.syncShifts(rotaId, l.shifts, ids))
+        .then((saved) => {
+          qc.setQueryData<Rota>(["rota", rotaId], (rota) => rota && { ...rota, shifts: saved });
           qc.invalidateQueries({ queryKey: ["rota", rotaId] });
           qc.invalidateQueries({ queryKey: ["rotas"] });
         })
-        .catch(() => toast("Couldn't save your last changes to that rota", "error"));
+        .catch((err) => toast(`Your last changes to that rota weren't saved: ${errorMessage(err)}`, "error"));
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [selectedRotaId],
@@ -607,35 +634,32 @@ export function RotaBuilderPage() {
       ),
     });
     if (!ok) return;
-    if (hasUnsavedChanges) {
-      syncShifts.mutate(
-        { rotaId: selectedRotaId, shifts: shiftsPayload(), quiet: true },
-        {
-          onSuccess: () => {
-            setHasUnsavedChanges(false);
-            setServerSnapshotKey(null);
-            publishRota.mutate(selectedRotaId);
-          },
-          onError: (err: unknown) => {
-            const e = err as { response?: { data?: { error?: { message?: string } } } };
-            const msg = e.response?.data?.error?.message || "Couldn't reach the server";
-            setSaveError(msg);
-            toast(`Not published: ${msg}`, "error");
-          },
-        },
-      );
-    } else {
-      publishRota.mutate(selectedRotaId);
-    }
+    setSaveError(null);
+    setPublishing(selectedRotaId);
   };
+
+  // Publish once everything is saved. The draft may have saved itself, or changed elsewhere, while the summary was open.
+  useEffect(() => {
+    if (!publishing) return;
+    if (publishing === selectedRotaId && !saveError && !changedElsewhere && hasUnsavedChanges) {
+      if (!syncShifts.isPending) saveRef.current();
+      return;
+    }
+    setPublishing(null);
+    if (publishing !== selectedRotaId) return;
+    const problem = changedElsewhere ? "someone else has changed this rota" : saveError;
+    if (problem) toast(`Not published: ${problem}`, "error");
+    else publishRota.mutate(publishing);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [publishing, selectedRotaId, hasUnsavedChanges, saveError, changedElsewhere, syncShifts.isPending]);
 
   useEffect(() => {
     if (!publishAfterLoad || rotaLoading || selectedRota?.id !== publishAfterLoad || !selectedRota.shifts) return;
-    if (selectedRota.shifts.map((s) => s.id).sort().join(",") !== serverSnapshotKey) return;
+    if (!sameRota || editBase?.version !== serverVersion) return;
     setPublishAfterLoad(null);
     if (selectedRota.status === "DRAFT") handlePublish();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [publishAfterLoad, rotaLoading, selectedRota, serverSnapshotKey]);
+  }, [publishAfterLoad, rotaLoading, selectedRota, sameRota, editBase, serverVersion]);
 
   const handleDeleteRota = async () => {
     const ok = await confirmAction({
@@ -672,19 +696,24 @@ export function RotaBuilderPage() {
   const editable = !!selectedRota && isDraft && !rotaLoading;
   const visiting = (emp: User) => !!selectedRota?.locationId && emp.locationId !== selectedRota.locationId;
   const rotaTitle = selectedRota ? formatRange(selectedRota.startDate, selectedRota.endDate) : "Rota builder";
-  const busy = syncShifts.isPending || publishRota.isPending;
+  const busy = syncShifts.isPending || publishRota.isPending || !!publishing;
+  const keepMyEdits = () => {
+    if (!selectedRota || serverVersion === null) return;
+    setEditBase({ rotaId: selectedRota.id, version: serverVersion });
+    setSaveError(null);
+  };
 
   const saveActions = editable && (
     <>
       <Button variant="ghost" onClick={undo} disabled={!history.length} title="Undo (Ctrl+Z)" aria-label="Undo">
         <Undo2 className="h-4 w-4" /> Undo
       </Button>
-      {saveError && (
+      {saveError && !changedElsewhere && (
         <Button variant="secondary" onClick={() => setSaveError(null)} title={saveError}>
           <RotateCcw className="h-4 w-4" /> Retry saving
         </Button>
       )}
-      <Button onClick={handlePublish} disabled={busy} loading={publishRota.isPending}>
+      <Button onClick={handlePublish} disabled={busy || changedElsewhere} loading={publishRota.isPending || !!publishing}>
         <Send className="h-4 w-4" /> Publish rota
       </Button>
     </>
@@ -692,7 +721,13 @@ export function RotaBuilderPage() {
 
   const statusPill = selectedRota &&
     (isDraft ? (
-      saveError ? (
+      changedElsewhere ? (
+        // Phones have no room for it beside the rota picker, and the bar at the bottom says it there
+        <span className="hidden items-center gap-1.5 rounded-full bg-warn-soft px-2.5 py-0.5 text-xs font-medium text-warn-ink sm:inline-flex">
+          <AlertTriangle className="h-3 w-3" />
+          Draft · changed elsewhere
+        </span>
+      ) : saveError ? (
         <span title={saveError} className="inline-flex items-center gap-1.5 rounded-full bg-bad-soft px-2.5 py-0.5 text-xs font-medium text-bad">
           <AlertTriangle className="h-3 w-3" />
           Draft · not saved
@@ -811,7 +846,24 @@ export function RotaBuilderPage() {
           </div>
         )}
 
-        {editable && saveError && (
+        {editable && changedElsewhere && (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-warn-line bg-warn-soft px-4 py-3 sm:px-5">
+            <div className="min-w-0 flex-1 basis-64 text-[13px] text-warn-ink">
+              <p className="font-semibold">Someone else has changed this rota</p>
+              <p className="mt-0.5">Your latest changes are still here but not saved. If you keep them, they replace the other version.</p>
+            </div>
+            <div className="flex gap-2">
+              <Button variant="secondary" size="sm" onClick={() => loadSavedShifts(selectedRota.id, selectedRota.shifts ?? [])}>
+                Discard mine
+              </Button>
+              <Button size="sm" onClick={keepMyEdits}>
+                Keep my edits
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {editable && saveError && !changedElsewhere && (
           <div role="alert" className="flex items-start gap-3 rounded-card border border-bad-line bg-bad-soft px-4 py-3 text-[13px] text-bad sm:px-5">
             <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
             <div className="min-w-0 flex-1">
@@ -1052,8 +1104,8 @@ export function RotaBuilderPage() {
       {editable && !isDesktop && (
         <div className="fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+76px)] z-40 flex items-center gap-2 rounded-card bg-ink py-2 pl-4 pr-2 text-white shadow-float">
           <span className="flex flex-1 items-center gap-2 text-[13px] font-medium">
-            <span className={clsx("h-[7px] w-[7px] rounded-full", saveError ? "bg-bad" : hasUnsavedChanges ? "animate-pulse bg-warn-light" : "bg-ok-bright")} />
-            {saveError ? "Not saved" : hasUnsavedChanges ? "Saving…" : "All changes saved"}
+            <span className={clsx("h-[7px] w-[7px] rounded-full", changedElsewhere || saveError ? "bg-bad" : hasUnsavedChanges ? "animate-pulse bg-warn-light" : "bg-ok-bright")} />
+            {changedElsewhere ? "Changed elsewhere" : saveError ? "Not saved" : hasUnsavedChanges ? "Saving…" : "All changes saved"}
           </span>
           <button
             onClick={undo}
@@ -1063,12 +1115,12 @@ export function RotaBuilderPage() {
           >
             <Undo2 className="h-4 w-4" />
           </button>
-          {saveError && (
+          {saveError && !changedElsewhere && (
             <button onClick={() => setSaveError(null)} className="h-9 rounded-[10px] bg-ink-2 px-3.5 text-[13px] font-medium">
               Retry
             </button>
           )}
-          <button onClick={handlePublish} disabled={busy} className="h-9 rounded-[10px] bg-iris px-3.5 text-[13px] font-semibold disabled:opacity-50">
+          <button onClick={handlePublish} disabled={busy || changedElsewhere} className="h-9 rounded-[10px] bg-iris px-3.5 text-[13px] font-semibold disabled:opacity-50">
             Publish
           </button>
         </div>

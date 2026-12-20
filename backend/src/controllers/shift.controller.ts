@@ -162,7 +162,7 @@ export const syncShifts: RequestHandler = async (req, res, next) => {
     const current = new Set((await shiftService.getRotaShifts(rota.id)).map((s) => s.userId));
     const added = new Set((req.body.shifts as { userId?: string | null }[]).map((s) => s.userId).filter((id): id is string => !!id && !current.has(id)));
     for (const userId of added) await assertUserAtStore(req, userId);
-    await shiftService.syncShifts(param(req, "rotaId"), req.body.shifts);
+    await shiftService.syncShifts(param(req, "rotaId"), req.body.shifts, req.body.basedOn);
     await crossStore.requestApprovalsIfNeeded(req, { rotaId: param(req, "rotaId") });
     res.json(await shiftService.getRotaShifts(param(req, "rotaId")));
   } catch (err) {

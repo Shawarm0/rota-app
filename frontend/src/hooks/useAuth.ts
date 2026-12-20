@@ -19,8 +19,8 @@ export function useLogin() {
       // Home sends each person to their own start page
       navigate("/");
     },
-    onError: () => {
-      toast("Invalid email or password", "error");
+    onError: (err: any) => {
+      toast(err.response?.data?.error?.message || "Couldn't sign in. Check your connection and try again.", "error");
     },
   });
 }

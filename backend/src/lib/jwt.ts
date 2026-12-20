@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import jwt from "jsonwebtoken";
 import { env } from "../config/env.js";
 
@@ -21,8 +22,9 @@ export function signAccessToken(payload: TokenPayload): string {
   return jwt.sign(payload, env.JWT_SECRET, { expiresIn: "15m" });
 }
 
+// The random id keeps tokens unique: without it, two signed for someone in the same second are identical
 export function signRefreshToken(payload: TokenPayload): string {
-  return jwt.sign(payload, env.JWT_REFRESH_SECRET, { expiresIn: "7d" });
+  return jwt.sign(payload, env.JWT_REFRESH_SECRET, { expiresIn: "7d", jwtid: randomUUID() });
 }
 
 export function verifyAccessToken(token: string): TokenPayload {

@@ -25,17 +25,22 @@ async function main() {
     create: { id: "loc-mall-store", name: "Mall Store", businessId: business.id },
   });
 
-  await prisma.user.upsert({
-    where: { email: "admin@rota.app" },
-    update: {},
-    create: {
-      email: "admin@rota.app",
-      passwordHash: hash,
-      firstName: "System",
-      lastName: "Admin",
-      role: "SYSTEM_ADMIN",
-    },
-  });
+  // This repo is public, so the system admin never gets the demo password
+  const adminPassword = process.env.SEED_ADMIN_PASSWORD;
+  if (adminPassword && adminPassword.length < 12) throw new Error("SEED_ADMIN_PASSWORD must be at least 12 characters");
+  if (adminPassword) {
+    await prisma.user.upsert({
+      where: { email: "admin@rota.app" },
+      update: {},
+      create: {
+        email: "admin@rota.app",
+        passwordHash: await hashPassword(adminPassword),
+        firstName: "System",
+        lastName: "Admin",
+        role: "SYSTEM_ADMIN",
+      },
+    });
+  }
 
   await prisma.user.upsert({
     where: { email: "manager@rota.app" },
@@ -69,7 +74,8 @@ async function main() {
     });
   }
 
-  console.log("Seed completed. All users have password: password123");
+  console.log("Seed completed. The demo owner and employees have password: password123");
+  if (!adminPassword) console.log("No system admin created. Set SEED_ADMIN_PASSWORD to create admin@rota.app.");
   console.log("Locations: High Street, Mall Store");
 }
 

@@ -32,9 +32,10 @@ const app = express();
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(cors({ origin: env.CORS_ORIGIN, credentials: true }));
 app.use(cookieParser());
-app.use(express.json());
+// Saving a rota sends every shift in it, which can pass the default 100kb
+app.use(express.json({ limit: "1mb" }));
 app.use(pinoHttp({ logger, autoLogging: { ignore: (req: IncomingMessage) => req.url === "/api/v1/health" } }));
-app.use(generalLimiter);
+app.use("/api", generalLimiter);
 
 app.use("/api/v1/health", healthRoutes);
 app.use("/api/v1/auth", authRoutes);

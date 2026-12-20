@@ -13,6 +13,8 @@ const envSchema = z.object({
     .string()
     .transform((v) => v === "true")
     .default("true"),
+  // Set by Railway on everything it runs
+  RAILWAY_ENVIRONMENT_ID: z.string().optional(),
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
 });
 

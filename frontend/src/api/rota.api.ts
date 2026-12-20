@@ -1,5 +1,5 @@
 import client from "./client";
-import type { Rota } from "../types";
+import type { Rota, Shift } from "../types";
 
 export async function listRotas(status?: string): Promise<Rota[]> {
   const { data } = await client.get<Rota[]>("/rotas", { params: { status } });
@@ -35,7 +35,8 @@ export async function copyRota(id: string, newStartDate: string) {
   return data;
 }
 
-export async function syncShifts(rotaId: string, shifts: Partial<import("../types").Shift>[]) {
-  const { data } = await client.put(`/rotas/${rotaId}/shifts/sync`, { shifts });
+// basedOn: ids of the shifts the edits started from, so the server can refuse if someone else has saved since
+export async function syncShifts(rotaId: string, shifts: Partial<Shift>[], basedOn?: string[]): Promise<Shift[]> {
+  const { data } = await client.put<Shift[]>(`/rotas/${rotaId}/shifts/sync`, { shifts, basedOn });
   return data;
 }

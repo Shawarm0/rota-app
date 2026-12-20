@@ -9,7 +9,8 @@ const router = Router();
 
 router.post("/login", loginLimiter, validate(loginSchema), authController.login);
 router.post("/refresh", validate(refreshSchema), authController.refresh);
-router.post("/logout", authController.logout);
+// Validated because a missing token would match, and delete, every session
+router.post("/logout", validate(refreshSchema), authController.logout);
 router.get("/me", authenticate, authController.me);
 router.post("/forgot-password", forgotPasswordLimiter, validate(forgotPasswordSchema), authController.forgotPassword);
 

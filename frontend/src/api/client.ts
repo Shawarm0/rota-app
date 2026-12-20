@@ -1,7 +1,7 @@
-import axios from "axios";
-import { useAuthStore } from "../stores/authStore";
+import axios, { isAxiosError } from "axios";
+import { savedTokens, useAuthStore } from "../stores/authStore";
 import { API_URL } from "../lib/constants";
-import { endSignInAs, isSignedInAs } from "../lib/signInAs";
+import { endSignInAs, signedInAs } from "../lib/signInAs";
 
 const client = axios.create({
   baseURL: `${API_URL}/api/v1`,
@@ -16,72 +16,72 @@ client.interceptors.request.use((config) => {
   return config;
 });
 
-let isRefreshing = false;
-let failedQueue: Array<{
-  resolve: (token: string) => void;
-  reject: (err: unknown) => void;
-}> = [];
+// No refresh token left, e.g. signed out in another tab
+class SignedOutError extends Error {}
 
-function processQueue(error: unknown, token: string | null) {
-  failedQueue.forEach((p) => {
-    if (error) {
-      p.reject(error);
-    } else {
-      p.resolve(token!);
+// Every tab shares one sign-in and each refresh replaces the refresh token, so this works from the saved tokens
+// rather than this tab's copy: another tab may already have refreshed them.
+async function refreshTokens(expiredToken: string | undefined): Promise<string> {
+  const { setTokens } = useAuthStore.getState();
+  const saved = savedTokens();
+  if (!saved.accessToken || !saved.refreshToken) throw new SignedOutError();
+  if (saved.accessToken !== expiredToken) {
+    setTokens(saved.accessToken, saved.refreshToken);
+    return saved.accessToken;
+  }
+  try {
+    const { data } = await axios.post(`${API_URL}/api/v1/auth/refresh`, { refreshToken: saved.refreshToken }, { timeout: 30_000 });
+    setTokens(data.accessToken, data.refreshToken);
+    return data.accessToken;
+  } catch (err) {
+    // Where tabs can't take turns (see below), another may have refreshed at the same moment
+    const latest = savedTokens();
+    if (latest.accessToken && latest.refreshToken && latest.refreshToken !== saved.refreshToken) {
+      setTokens(latest.accessToken, latest.refreshToken);
+      return latest.accessToken;
     }
+    throw err;
+  }
+}
+
+let refreshing: Promise<string> | null = null;
+
+// One refresh at a time in this tab, and across tabs in browsers with Web Locks
+function refreshOnce(expiredToken: string | undefined) {
+  const refresh = () => refreshTokens(expiredToken);
+  refreshing ??= (navigator.locks ? navigator.locks.request("rota-refresh", refresh) : refresh()).finally(() => {
+    refreshing = null;
   });
-  failedQueue = [];
+  return refreshing;
 }
 
 client.interceptors.response.use(
   (response) => response,
   async (error) => {
-    const originalRequest = error.config;
-    if (error.response?.status === 401 && !originalRequest._retry) {
-      if (isRefreshing) {
-        return new Promise((resolve, reject) => {
-          failedQueue.push({
-            resolve: (token: string) => {
-              originalRequest.headers.Authorization = `Bearer ${token}`;
-              resolve(client(originalRequest));
-            },
-            reject,
-          });
-        });
-      }
-
-      originalRequest._retry = true;
-      isRefreshing = true;
-
-      const refreshToken = useAuthStore.getState().refreshToken;
-      // "Sign in as" has no refresh token: when it runs out, go back to the admin
-      if (!refreshToken && isSignedInAs()) {
-        endSignInAs();
-        return Promise.reject(error);
-      }
-      if (!refreshToken) {
-        useAuthStore.getState().logout();
-        window.location.href = "/login";
-        return Promise.reject(error);
-      }
-
-      try {
-        const { data } = await axios.post(`${API_URL}/api/v1/auth/refresh`, { refreshToken });
-        useAuthStore.getState().setTokens(data.accessToken, data.refreshToken);
-        processQueue(null, data.accessToken);
-        originalRequest.headers.Authorization = `Bearer ${data.accessToken}`;
-        return client(originalRequest);
-      } catch (refreshError) {
-        processQueue(refreshError, null);
-        useAuthStore.getState().logout();
-        window.location.href = "/login";
-        return Promise.reject(refreshError);
-      } finally {
-        isRefreshing = false;
-      }
+    const request = error.config;
+    // A 401 from signing in means the wrong password, not an expired token
+    if (error.response?.status !== 401 || request._retry || request.url === "/auth/login") {
+      return Promise.reject(error);
     }
+    // "Sign in as" has no refresh token: when it runs out, go back to the admin. The saved tokens are the admin's own.
+    if (signedInAs) {
+      endSignInAs();
+      return Promise.reject(error);
+    }
+    request._retry = true;
 
-    return Promise.reject(error);
+    try {
+      const token = await refreshOnce(request.headers.Authorization?.toString().replace("Bearer ", ""));
+      request.headers.Authorization = `Bearer ${token}`;
+    } catch (refreshError) {
+      // Only sign out if the server turned the token down, not when offline or the server is having trouble
+      if (refreshError instanceof SignedOutError || (isAxiosError(refreshError) && refreshError.response?.status === 401)) {
+        useAuthStore.getState().logout();
+        window.location.href = "/login";
+      }
+      return Promise.reject(refreshError);
+    }
+    return client(request);
   },
 );
 

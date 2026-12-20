@@ -88,6 +88,7 @@ model StoreAccess {
   createdAt  DateTime @default(now())
 
   @@id([userId, locationId])
+  @@index([locationId])
 }
 
 // Categories belong to one store: its manager uses them to organise that store's staff
@@ -104,6 +105,7 @@ model Category {
   users      User[]
 
   @@unique([locationId, name])
+  @@index([businessId])
 }
 
 model User {
@@ -140,6 +142,10 @@ model User {
   sessions         Session[]
   storeAccess      StoreAccess[]
   workStores       UserWorkStore[]
+
+  @@index([businessId])
+  @@index([locationId])
+  @@index([categoryId])
 }
 
 model Session {
@@ -149,6 +155,8 @@ model Session {
   refreshToken String   @unique
   expiresAt    DateTime
   createdAt    DateTime @default(now())
+
+  @@index([userId])
 }
 
 model Rota {
@@ -164,6 +172,9 @@ model Rota {
   createdAt  DateTime   @default(now())
   updatedAt  DateTime   @updatedAt
   shifts     Shift[]
+
+  @@index([businessId])
+  @@index([locationId])
 }
 
 model Shift {
@@ -186,6 +197,9 @@ model Shift {
 
   holidayRequests HolidayRequest[]
   swapRequests    SwapRequest[]
+
+  @@index([rotaId])
+  @@index([userId, date])
 }
 
 model HolidayRequest {
@@ -199,6 +213,9 @@ model HolidayRequest {
   status    HolidayStatus @default(PENDING)
   createdAt DateTime      @default(now())
   updatedAt DateTime      @updatedAt
+
+  @@index([userId, date])
+  @@index([shiftId])
 }
 
 model SwapRequest {
@@ -212,6 +229,10 @@ model SwapRequest {
   status      SwapStatus @default(PENDING)
   createdAt   DateTime   @default(now())
   updatedAt   DateTime   @updatedAt
+
+  @@index([shiftId])
+  @@index([requesterId])
+  @@index([acceptorId])
 }
 
 model Notification {
@@ -223,6 +244,8 @@ model Notification {
   read      Boolean  @default(false)
   data      Json?
   createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
 }
 
 model PushToken {
@@ -233,6 +256,8 @@ model PushToken {
   p256dh   String
   auth     String
   createdAt DateTime @default(now())
+
+  @@index([userId])
 }
 
 model AuditLog {
@@ -244,6 +269,8 @@ model AuditLog {
   entityId  String?
   details   Json?
   createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
 }
 
 // A preset for quickly filling in a shift's times, store and notes. Without a store it applies to every store.
@@ -259,6 +286,9 @@ model ShiftTemplate {
   location   Location? @relation(fields: [locationId], references: [id], onDelete: Cascade)
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
+
+  @@index([businessId])
+  @@index([locationId])
 }
 
 // Stores someone also works at besides their home store, so those stores can schedule them
@@ -269,4 +299,5 @@ model UserWorkStore {
   location   Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
 
   @@id([userId, locationId])
+  @@index([locationId])
 }

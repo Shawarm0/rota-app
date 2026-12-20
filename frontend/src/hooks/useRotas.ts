@@ -2,7 +2,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import * as rotaApi from "../api/rota.api";
 import * as shiftApi from "../api/shift.api";
 import { toast } from "../components/ui/Toast";
-import type { Shift } from "../types";
+import type { Rota, Shift } from "../types";
 
 export function useRotas(status?: string) {
   return useQuery({
@@ -71,14 +71,17 @@ export function useCopyRota() {
 export function useSyncShifts() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ rotaId, shifts }: { rotaId: string; shifts: Partial<Shift>[]; quiet?: boolean }) =>
-      rotaApi.syncShifts(rotaId, shifts),
-    onSuccess: (_, { rotaId, quiet }) => {
+    mutationFn: ({ rotaId, shifts, basedOn }: { rotaId: string; shifts: Partial<Shift>[]; basedOn?: string[]; quiet?: boolean }) =>
+      rotaApi.syncShifts(rotaId, shifts, basedOn),
+    onSuccess: (saved, { rotaId, quiet }) => {
+      qc.setQueryData<Rota>(["rota", rotaId], (rota) => rota && { ...rota, shifts: saved });
       qc.invalidateQueries({ queryKey: ["rota", rotaId] });
       qc.invalidateQueries({ queryKey: ["rotas"] });
       if (!quiet) toast("Rota saved", "success");
     },
-    onError: (err: any, { quiet }) => {
+    onError: (err: any, { rotaId, quiet }) => {
+      // Fetch the other person's version so the builder can offer it
+      if (err.response?.data?.error?.code === "ROTA_CHANGED") qc.invalidateQueries({ queryKey: ["rota", rotaId] });
       if (quiet) return;
       const msg = err.response?.data?.error?.message || "Failed to save rota";
       toast(msg, "error");

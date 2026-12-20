@@ -78,3 +78,30 @@ export const useAuthStore = create<AuthState>((set) => ({
     }
   },
 }));
+
+// The tokens every tab shares, which may be newer than this tab's copy
+export function savedTokens() {
+  return { accessToken: localStorage.getItem("accessToken"), refreshToken: localStorage.getItem("refreshToken") };
+}
+
+function savedUserId(): string | undefined {
+  try {
+    return JSON.parse(localStorage.getItem("user") ?? "null")?.id;
+  } catch {
+    return undefined;
+  }
+}
+
+// Keeps this tab in step when another tab refreshes its tokens, signs in or signs out
+export function watchOtherTabs() {
+  // A "Sign in as" tab has its own session, not the saved one
+  if (signedInAs) return;
+  const onStorage = (e: StorageEvent) => {
+    if (e.key !== null && !["accessToken", "refreshToken", "user"].includes(e.key)) return;
+    const { user, hydrate } = useAuthStore.getState();
+    if (savedUserId() !== user?.id) window.location.reload();
+    else hydrate();
+  };
+  window.addEventListener("storage", onStorage);
+  return () => window.removeEventListener("storage", onStorage);
+}

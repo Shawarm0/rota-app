@@ -25,4 +25,5 @@ export const createAdditionalShiftSchema = createShiftSchema.omit({ status: true
 
 export const syncShiftsSchema = z.object({
   shifts: z.array(createShiftSchema),
+  basedOn: z.array(z.string()).optional(),
 });

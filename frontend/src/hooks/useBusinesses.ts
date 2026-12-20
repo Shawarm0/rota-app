@@ -40,6 +40,8 @@ export function useRenameBusiness() {
 export function useDeleteBusiness() {
   const qc = useQueryClient();
   return useMutation({
+    // Fail straight away when offline. By default it would wait, then delete the business once back online.
+    networkMode: "always",
     mutationFn: ({ businessId, name }: { businessId: string; name: string }) => businessApi.deleteBusiness(businessId, name),
     onSuccess: ({ name }) => {
       qc.invalidateQueries({ queryKey: ["businesses"] });
@@ -52,7 +54,8 @@ export function useDeleteBusiness() {
         qc.invalidateQueries({ queryKey: ["businesses"] });
         qc.invalidateQueries({ queryKey: ["users"] });
       }
-      toast(err.response?.data?.error?.message || "Failed to delete business", "error");
+      const fallback = err.response ? "Failed to delete business" : "Couldn't reach the server. Check your connection and try again.";
+      toast(err.response?.data?.error?.message || fallback, "error");
     },
   });
 }

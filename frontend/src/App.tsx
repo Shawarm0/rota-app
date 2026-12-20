@@ -1,7 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { useAuthStore } from "./stores/authStore";
+import { useAuthStore, watchOtherTabs } from "./stores/authStore";
 import { ProtectedRoute } from "./components/auth/ProtectedRoute";
 import { AppLayout } from "./components/layout/AppLayout";
 import { ToastContainer } from "./components/ui/Toast";
@@ -45,6 +45,7 @@ function AppRoutes() {
 
   useEffect(() => {
     hydrate();
+    return watchOtherTabs();
   }, [hydrate]);
 
   return (

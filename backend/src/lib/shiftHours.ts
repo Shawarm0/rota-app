@@ -1,3 +1,6 @@
+import { ukNow } from "./ukTime.js";
+
+
 function toMinutes(time: string) {
   const [h, m] = time.split(":").map(Number);
   return h * 60 + m;
@@ -7,6 +10,18 @@ function toMinutes(time: string) {
 export function shiftMinutes(startTime: string, endTime: string) {
   const minutes = toMinutes(endTime) - toMinutes(startTime);
   return minutes > 0 ? minutes : minutes + 24 * 60;
+}
+
+// Whether two shifts on the same day overlap, including ones that run past midnight
+export function shiftsOverlap(a: { startTime: string; endTime: string }, b: { startTime: string; endTime: string }) {
+  const [aStart, bStart] = [toMinutes(a.startTime), toMinutes(b.startTime)];
+  return aStart < bStart + shiftMinutes(b.startTime, b.endTime) && bStart < aStart + shiftMinutes(a.startTime, a.endTime);
+}
+
+// Whether a shift on any day is over
+export function shiftHasEnded(shift: { date: Date; startTime: string; endTime: string }, now = ukNow()) {
+  const end = shift.date.getTime() + (toMinutes(shift.startTime) + shiftMinutes(shift.startTime, shift.endTime)) * 60_000;
+  return end <= now.start.getTime() + now.minutes * 60_000;
 }
 
 // Rounded for display only; always add up minutes first so rounding doesn't accumulate

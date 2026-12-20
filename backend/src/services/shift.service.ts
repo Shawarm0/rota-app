@@ -1,9 +1,9 @@
-import { ShiftStatus } from "@prisma/client";
+import { Prisma, RotaStatus, ShiftStatus } from "@prisma/client";
 import prisma from "../lib/db.js";
 import { notFinished, ukNow } from "../lib/ukTime.js";
 import { sendPush } from "./push.service.js";
 import { findLocationId, findStoreManagerIds } from "./recipients.service.js";
-import { shiftMinutes } from "../lib/shiftHours.js";
+import { shiftHasEnded, shiftsOverlap } from "../lib/shiftHours.js";
 import { shiftsAtStores, STAFF_ROLES, type Store } from "../lib/storeScope.js";
 import { AppError, ConflictError, NotFoundError } from "../lib/errors.js";
 
@@ -294,6 +294,9 @@ export async function getAvailableShifts(businessId: string, userId: string) {
 
 export async function claimShift(shiftId: string, userId: string) {
   return prisma.$transaction(async (tx) => {
+    // One claim at a time per person, so claiming two overlapping shifts at once can't pass both checks below
+    await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR NO KEY UPDATE`;
+
     const shift = await tx.shift.findUnique({
       where: { id: shiftId },
       include: { rota: true },
@@ -305,6 +308,9 @@ export async function claimShift(shiftId: string, userId: string) {
     }
     if (shift.status !== "AVAILABLE") {
       throw new ConflictError("This shift is no longer available");
+    }
+    if (shiftHasEnded(shift)) {
+      throw new ConflictError("This shift has already finished");
     }
 
     const dateStr = shift.date.toISOString().split("T")[0];
@@ -320,9 +326,15 @@ export async function claimShift(shiftId: string, userId: string) {
 
     const newStatus: ShiftStatus = "ADDITIONAL";
 
-    const claimed = await tx.shift.update({
-      where: { id: shiftId },
+    // Only if it's still open: someone else may have claimed it since it was read above
+    const { count } = await tx.shift.updateMany({
+      where: { id: shiftId, status: "AVAILABLE" },
       data: { userId, status: newStatus },
+    });
+    if (!count) throw new ConflictError("This shift is no longer available");
+
+    const claimed = await tx.shift.findUniqueOrThrow({
+      where: { id: shiftId },
       include: {
         user: { select: { id: true, firstName: true, lastName: true } },
       },
@@ -402,6 +414,8 @@ export async function requestCover(shiftId: string) {
 export async function syncShifts(
   rotaId: string,
   shifts: { userId?: string | null; date: string; startTime: string; endTime: string; location?: string | null; notes?: string | null; status?: ShiftStatus }[],
+  // The ids of the shifts these edits started from. Saving is refused if someone else has saved the rota since.
+  basedOn?: string[],
 ) {
   const rota = await prisma.rota.findUnique({ where: { id: rotaId }, include: { location: { select: { name: true } } } });
   if (!rota) throw new NotFoundError("Rota");
@@ -432,6 +446,20 @@ export async function syncShifts(
   const approvals = new Map(existing.map((s) => [key(s), s]));
 
   return prisma.$transaction(async (tx) => {
+    // One save at a time, as two at once would each add their own shifts
+    const [locked] = await tx.$queryRaw<{ status: RotaStatus }[]>`SELECT status FROM "Rota" WHERE id = ${rotaId} FOR NO KEY UPDATE`;
+    if (!locked) throw new NotFoundError("Rota");
+    if (locked.status === "PUBLISHED") {
+      throw new AppError(400, "Cannot modify shifts on a published rota");
+    }
+    if (basedOn) {
+      const current = await tx.shift.findMany({ where: { rotaId }, select: { id: true } });
+      const expected = new Set(basedOn);
+      if (current.length !== expected.size || current.some((s) => !expected.has(s.id))) {
+        throw new AppError(409, "Someone else has changed this rota since you opened it", "ROTA_CHANGED");
+      }
+    }
+
     await tx.shift.deleteMany({ where: { rotaId } });
 
     if (withStore.length > 0) {
@@ -547,7 +575,7 @@ async function checkTimeConflict(
   });
 
   for (const existing of conflicts) {
-    if (startTime < existing.endTime && endTime > existing.startTime) {
+    if (shiftsOverlap({ startTime, endTime }, existing)) {
       throw new ConflictError(
         `Time conflict with existing shift ${existing.startTime}-${existing.endTime}`,
       );
@@ -556,7 +584,7 @@ async function checkTimeConflict(
 }
 
 async function checkTimeConflictTx(
-  tx: any,
+  tx: Prisma.TransactionClient,
   userId: string,
   date: string,
   startTime: string,
@@ -571,7 +599,7 @@ async function checkTimeConflictTx(
   });
 
   for (const existing of conflicts) {
-    if (startTime < existing.endTime && endTime > existing.startTime) {
+    if (shiftsOverlap({ startTime, endTime }, existing)) {
       throw new ConflictError("You have a conflicting shift on this date");
     }
   }
@@ -642,19 +670,12 @@ export async function findDoubleBooking(
     })),
   ];
 
-  const toRange = (s: { startTime: string; endTime: string }) => {
-    const [h, m] = s.startTime.split(":").map(Number);
-    const start = h * 60 + m;
-    return [start, start + shiftMinutes(s.startTime, s.endTime)];
-  };
   for (const shift of all.filter((s) => s.index >= 0)) {
-    const [start, end] = toRange(shift);
     const clash = all.find((other) => {
       if (other === shift || other.userId !== shift.userId || other.day !== shift.day) return false;
       // Count each pair within these shifts once
       if (other.index >= 0 && other.index < shift.index) return false;
-      const [otherStart, otherEnd] = toRange(other);
-      return start < otherEnd && otherStart < end;
+      return shiftsOverlap(shift, other);
     });
     if (clash) {
       const user = await prisma.user.findUnique({ where: { id: shift.userId }, select: { firstName: true, lastName: true } });

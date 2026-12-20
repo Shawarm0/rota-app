@@ -140,6 +140,9 @@ export async function deleteBusiness(businessId: string, confirmName: string) {
     if (isConcurrentChange(err)) {
       throw new ConflictError("Something in this business changed while it was being deleted. Try again.");
     }
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2028") {
+      throw new AppError(503, "Deleting this business took too long, so nothing was deleted. Try again in a few minutes.");
+    }
     throw err;
   }
 }
@@ -151,6 +154,8 @@ function normaliseName(name: string) {
 
 // A row added meanwhile (foreign key), a write conflict, or a deadlock between the locks and another request
 function isConcurrentChange(err: unknown) {
+  // Prisma only gives a deadlock its own error code in raw queries. In any other it's an unknown error.
+  if (err instanceof Prisma.PrismaClientUnknownRequestError) return err.message.includes("40P01");
   if (!(err instanceof Prisma.PrismaClientKnownRequestError)) return false;
   if (err.code === "P2003" || err.code === "P2034") return true;
   return err.code === "P2010" && (err.meta as { code?: string } | undefined)?.code === "40P01";

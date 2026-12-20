@@ -86,10 +86,12 @@ export async function refresh(refreshToken: string) {
   const expiresAt = new Date();
   expiresAt.setDate(expiresAt.getDate() + 7);
 
-  await prisma.session.update({
-    where: { id: session.id },
+  // Only if the token is still the current one, so two refreshes at once can't both use it
+  const { count } = await prisma.session.updateMany({
+    where: { id: session.id, refreshToken },
     data: { refreshToken: newRefreshToken, expiresAt },
   });
+  if (!count) throw new UnauthorizedError("Refresh token expired or revoked");
 
   return {
     accessToken: newAccessToken,
