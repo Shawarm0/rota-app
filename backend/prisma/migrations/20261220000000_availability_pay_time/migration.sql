@@ -5,7 +5,10 @@ CREATE TYPE "AvailabilityKind" AS ENUM ('UNAVAILABLE', 'ONLY');
 CREATE TYPE "TimeEntryStatus" AS ENUM ('OPEN', 'PENDING', 'APPROVED');
 
 -- AlterTable
-ALTER TABLE "Location" ADD COLUMN     "weeklyBudgetPence" INTEGER;
+ALTER TABLE "Location" ADD COLUMN     "clockRadiusMeters" INTEGER,
+ADD COLUMN     "latitude" DOUBLE PRECISION,
+ADD COLUMN     "longitude" DOUBLE PRECISION,
+ADD COLUMN     "weeklyBudgetPence" INTEGER;
 
 -- CreateTable
 CREATE TABLE "Availability" (
@@ -40,6 +43,7 @@ CREATE TABLE "TimeEntry" (
     "shiftId" TEXT,
     "locationId" TEXT,
     "clockIn" TIMESTAMP(3) NOT NULL,
+    "clockInDistanceM" INTEGER,
     "clockOut" TIMESTAMP(3),
     "breakMinutes" INTEGER NOT NULL DEFAULT 0,
     "breakStartedAt" TIMESTAMP(3),

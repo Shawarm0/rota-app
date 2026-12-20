@@ -21,6 +21,10 @@ export interface Location {
   staffTargets?: number[];
   // What the store aims to spend on wages a week, in pence
   weeklyBudgetPence?: number | null;
+  // Where the store is for clocking in, and how close staff must be (metres); null means anywhere
+  latitude?: number | null;
+  longitude?: number | null;
+  clockRadiusMeters?: number | null;
 }
 
 // Each category belongs to one store. Staff the viewer can't see the category for come back without one

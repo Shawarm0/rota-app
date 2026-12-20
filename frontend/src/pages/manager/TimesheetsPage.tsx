@@ -332,6 +332,9 @@ export function TimesheetsPage() {
                                   <Badge key={f} variant="yellow">{f}</Badge>
                                 ))}
                                 {e.editedById && <Badge variant="gray">Edited</Badge>}
+                                {e.clockInDistanceM !== null && e.clockInDistanceM > (e.location?.clockRadiusMeters ?? 100) && (
+                                  <Badge variant="yellow">Clocked in {e.clockInDistanceM} m away</Badge>
+                                )}
                                 {e.status === "OPEN" ? (
                                   <Badge variant="green">Clocked in</Badge>
                                 ) : e.status === "APPROVED" ? (

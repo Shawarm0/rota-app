@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
-import { Coffee, LogIn, LogOut, Timer } from "lucide-react";
+import { Coffee, LogIn, LogOut, MapPin, Timer } from "lucide-react";
+import { toast } from "../ui/Toast";
+import { currentPosition } from "../../lib/geolocation";
 import { Button } from "../ui/Button";
 import { useClockIn, useClockOut, useEndBreak, useMyClock, useStartBreak } from "../../hooks/useTime";
 import type { EntryShift, TimeEntry } from "../../api/time.api";
@@ -21,6 +23,7 @@ export function ClockCard() {
   const startBreak = useStartBreak();
   const endBreak = useEndBreak();
   const [, tick] = useState(0);
+  const [locating, setLocating] = useState(false);
   useEffect(() => {
     const t = window.setInterval(() => tick((n) => n + 1), 30_000);
     return () => window.clearInterval(t);
@@ -28,7 +31,21 @@ export function ClockCard() {
   if (!data) return null;
 
   const { open, shifts, done } = data;
-  const busy = clockIn.isPending || clockOut.isPending || startBreak.isPending || endBreak.isPending;
+  const busy = locating || clockIn.isPending || clockOut.isPending || startBreak.isPending || endBreak.isPending;
+
+  // Stores with a location check where the phone is first; others clock in straight away
+  const clockInFor = async (shift: EntryShift) => {
+    if (!shift.fence) return clockIn.mutate({ shiftId: shift.id });
+    setLocating(true);
+    try {
+      const position = await currentPosition();
+      clockIn.mutate({ shiftId: shift.id, position });
+    } catch (err) {
+      toast((err as Error).message, "error");
+    } finally {
+      setLocating(false);
+    }
+  };
 
   if (open) {
     const now = Date.now();
@@ -89,9 +106,14 @@ export function ClockCard() {
               Today {next.startTime}–{next.endTime}
               {storeOf(next) && <span className="font-normal text-fg-2"> · {storeOf(next)}</span>}
             </p>
+            {next.fence && (
+              <p className="mt-0.5 flex items-center gap-1 text-xs text-fg-3">
+                <MapPin className="h-3 w-3" /> Clock in when you're at {next.fence.store}. Rota checks your location once, when you tap.
+              </p>
+            )}
           </div>
-          <Button onClick={() => clockIn.mutate(next.id)} loading={clockIn.isPending}>
-            <LogIn className="h-4 w-4" /> Clock in
+          <Button onClick={() => clockInFor(next)} loading={locating || clockIn.isPending}>
+            <LogIn className="h-4 w-4" /> {locating ? "Checking where you are…" : "Clock in"}
           </Button>
         </div>
       </section>

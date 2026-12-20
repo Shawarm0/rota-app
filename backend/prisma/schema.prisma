@@ -68,6 +68,10 @@ model Location {
   staffTargets Int[]  @default([])
   // What the store aims to spend on wages each week, in pence; null means no budget
   weeklyBudgetPence Int?
+  // Where the store is, for clocking in: staff must be within clockRadiusMeters of it. Null means anywhere.
+  latitude          Float?
+  longitude         Float?
+  clockRadiusMeters Int?
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
   users      User[]
@@ -363,6 +367,8 @@ model TimeEntry {
   locationId     String?
   location       Location?       @relation(fields: [locationId], references: [id], onDelete: SetNull)
   clockIn        DateTime
+  // How far from the store they were when they clocked in, in metres (not where they were)
+  clockInDistanceM Int?
   clockOut       DateTime?
   breakMinutes   Int             @default(0)
   // Set while they're on a break

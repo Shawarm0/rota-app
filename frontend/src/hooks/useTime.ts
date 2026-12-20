@@ -91,6 +91,19 @@ export function useDeleteRate() {
   });
 }
 
+export function useSetClockArea() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ locationId, area }: { locationId: string; area: { latitude: number; longitude: number; radiusMeters: number } | null }) =>
+      timeApi.setClockArea(locationId, area),
+    onSuccess: (s) => {
+      qc.invalidateQueries({ queryKey: ["locations"] });
+      toast(s.latitude === null ? `Anyone can clock in for ${s.name} from anywhere` : `Staff now clock in within ${s.clockRadiusMeters} m of ${s.name}`, "success");
+    },
+    onError: (err) => toast(errorText(err, "Couldn't save the location"), "error"),
+  });
+}
+
 export function useSetBudget() {
   const qc = useQueryClient();
   return useMutation({
@@ -148,7 +161,12 @@ function useClockAction<T>(fn: (arg: T) => Promise<timeApi.TimeEntry>, success: 
   });
 }
 
-export const useClockIn = () => useClockAction((shiftId: string | null | undefined) => timeApi.clockIn(shiftId), "Clocked in", "Couldn't clock you in");
+export const useClockIn = () =>
+  useClockAction(
+    ({ shiftId, position }: { shiftId?: string | null; position?: timeApi.Position | null }) => timeApi.clockIn(shiftId, position),
+    "Clocked in",
+    "Couldn't clock you in",
+  );
 export const useStartBreak = () => useClockAction(() => timeApi.startBreak(), "Break started", "Couldn't start your break");
 export const useEndBreak = () => useClockAction(() => timeApi.endBreak(), "Welcome back", "Couldn't end your break");
 export const useClockOut = () => useClockAction(() => timeApi.clockOut(), "Clocked out. Thanks!", "Couldn't clock you out");

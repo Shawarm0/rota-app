@@ -44,7 +44,20 @@ export const estimateSchema = z.object({
   storeId: z.string().optional().nullable(),
 });
 
-export const clockInSchema = z.object({ shiftId: z.string().optional().nullable() });
+export const clockInSchema = z.object({
+  shiftId: z.string().optional().nullable(),
+  // Where the phone is, only sent when the store needs it; used to check the distance, then dropped
+  position: z
+    .object({ latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180), accuracy: z.number().min(0).max(100_000) })
+    .optional()
+    .nullable(),
+});
+
+export const clockAreaSchema = z.object({
+  area: z
+    .object({ latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180), radiusMeters: z.number().int().min(25).max(2000) })
+    .nullable(),
+});
 
 export const approveSchema = z.object({ ids: z.array(z.string()).min(1).max(500) });
 

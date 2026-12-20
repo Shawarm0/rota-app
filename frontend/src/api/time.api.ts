@@ -69,6 +69,14 @@ export async function deleteRate(id: string) {
   await client.delete(`/pay/rates/entry/${id}`);
 }
 
+export async function setClockArea(locationId: string, area: { latitude: number; longitude: number; radiusMeters: number } | null) {
+  const { data } = await client.put<{ id: string; name: string; latitude: number | null; longitude: number | null; clockRadiusMeters: number | null }>(
+    `/pay/clock-area/${locationId}`,
+    { area },
+  );
+  return data;
+}
+
 export async function setBudget(locationId: string, weeklyBudgetPence: number | null) {
   const { data } = await client.put<{ id: string; name: string; weeklyBudgetPence: number | null }>(`/pay/budget/${locationId}`, { weeklyBudgetPence });
   return data;
@@ -98,6 +106,14 @@ export interface EntryShift {
   endTime: string;
   location: string | null;
   rota: { locationId: string | null; location: { id: string; name: string } | null };
+  // Today's shifts only: set when the store only lets people clock in nearby
+  fence?: { store: string; radiusMeters: number } | null;
+}
+
+export interface Position {
+  latitude: number;
+  longitude: number;
+  accuracy: number;
 }
 
 export interface TimeEntry {
@@ -106,6 +122,8 @@ export interface TimeEntry {
   shiftId: string | null;
   locationId: string | null;
   clockIn: string;
+  // How far from the store they clocked in, in metres (stores with a location only)
+  clockInDistanceM: number | null;
   clockOut: string | null;
   breakMinutes: number;
   breakStartedAt: string | null;
@@ -113,7 +131,7 @@ export interface TimeEntry {
   editedById: string | null;
   note: string | null;
   approvedAt: string | null;
-  location: { id: string; name: string } | null;
+  location: { id: string; name: string; clockRadiusMeters?: number | null } | null;
   shift: EntryShift | null;
 }
 
@@ -128,8 +146,8 @@ export async function getMyClock() {
   return data;
 }
 
-export async function clockIn(shiftId?: string | null) {
-  const { data } = await client.post<TimeEntry>("/time/clock-in", { shiftId: shiftId ?? null });
+export async function clockIn(shiftId?: string | null, position?: Position | null) {
+  const { data } = await client.post<TimeEntry>("/time/clock-in", { shiftId: shiftId ?? null, position: position ?? null });
   return data;
 }
 

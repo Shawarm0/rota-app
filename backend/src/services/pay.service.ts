@@ -64,6 +64,18 @@ export async function deleteRate(req: Request, id: string) {
   await prisma.payRate.delete({ where: { id } });
 }
 
+// Where a store is for clocking in, and how close staff must be; null clears it
+export async function setClockArea(req: Request, locationId: string, area: { latitude: number; longitude: number; radiusMeters: number } | null) {
+  const store = await prisma.location.findUnique({ where: { id: locationId }, select: { businessId: true } });
+  if (!store) throw new NotFoundError("Store");
+  if (store.businessId !== req.user!.businessId) throw new ForbiddenError("That store isn't in your business");
+  return prisma.location.update({
+    where: { id: locationId },
+    data: area ? { latitude: area.latitude, longitude: area.longitude, clockRadiusMeters: area.radiusMeters } : { latitude: null, longitude: null, clockRadiusMeters: null },
+    select: { id: true, name: true, latitude: true, longitude: true, clockRadiusMeters: true },
+  });
+}
+
 export async function setBudget(req: Request, locationId: string, weeklyBudgetPence: number | null) {
   const store = await prisma.location.findUnique({ where: { id: locationId }, select: { businessId: true } });
   if (!store) throw new NotFoundError("Store");

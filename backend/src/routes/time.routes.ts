@@ -11,6 +11,7 @@ import * as time from "../services/time.service.js";
 import {
   approveSchema,
   budgetSchema,
+  clockAreaSchema,
   clockInSchema,
   dateAvailabilitySchema,
   entrySchema,
@@ -100,6 +101,14 @@ payRoutes.put(
   auditLog("SET_BUDGET", "Location"),
   handle(async (req, res) => res.json(await pay.setBudget(req, String(req.params.locationId), req.body.weeklyBudgetPence))),
 );
+// Where each store is for clocking in (owners)
+payRoutes.put(
+  "/clock-area/:locationId",
+  authorize("OWNER"),
+  validate(clockAreaSchema),
+  auditLog("SET_CLOCK_AREA", "Location"),
+  handle(async (req, res) => res.json(await pay.setClockArea(req, String(req.params.locationId), req.body.area))),
+);
 // Cost of a set of shifts, in totals only
 payRoutes.post(
   "/estimate",
@@ -111,11 +120,11 @@ payRoutes.post(
 // ---------- Clocking and timesheets (clocking itself isn't in the activity log: the entries are the record)
 export const timeRoutes = Router();
 timeRoutes.use(authenticate);
-timeRoutes.get("/me", handle(async (req, res) => res.json(await time.current(req.user!.userId))));
+timeRoutes.get("/me", handle(async (req, res) => res.json(await time.current(req.user!.userId, req.user!.businessId))));
 timeRoutes.post(
   "/clock-in",
   validate(clockInSchema),
-  handle(async (req, res) => res.status(201).json(await time.clockIn(req.user!.userId, req.user!.businessId, req.body.shiftId))),
+  handle(async (req, res) => res.status(201).json(await time.clockIn(req.user!.userId, req.user!.businessId, req.body.shiftId, req.body.position))),
 );
 timeRoutes.post("/break/start", handle(async (req, res) => res.json(await time.startBreak(req.user!.userId))));
 timeRoutes.post("/break/end", handle(async (req, res) => res.json(await time.endBreak(req.user!.userId))));

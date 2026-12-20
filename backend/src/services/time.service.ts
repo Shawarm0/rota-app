@@ -5,6 +5,7 @@ import { getAccess } from "../middleware/authorize.js";
 import { shiftsAtStores, type Store } from "../lib/storeScope.js";
 import { addDays, londonParts, shiftMinutes, toMinutes, workedMinutes } from "../lib/clock.js";
 import { payFor, rateOn, ratesFor } from "./pay.service.js";
+import { DEFAULT_CLOCK_RADIUS, judgeClockIn } from "../lib/geo.js";
 
 // Clocking in and out, and the timesheets managers approve and send to payroll
 
@@ -23,6 +24,7 @@ const entrySelect = {
   shiftId: true,
   locationId: true,
   clockIn: true,
+  clockInDistanceM: true,
   clockOut: true,
   breakMinutes: true,
   breakStartedAt: true,
@@ -30,9 +32,31 @@ const entrySelect = {
   editedById: true,
   note: true,
   approvedAt: true,
-  location: { select: { id: true, name: true } },
+  location: { select: { id: true, name: true, clockRadiusMeters: true } },
   shift: { select: shiftSelect },
 } as const;
+
+export interface Position {
+  latitude: number;
+  longitude: number;
+  // How sure the phone is, in metres
+  accuracy: number;
+}
+
+// A store's clock-in area, if it has one
+async function fenceOf(locationId: string | null) {
+  if (!locationId) return null;
+  const store = await prisma.location.findUnique({ where: { id: locationId }, select: { name: true, latitude: true, longitude: true, clockRadiusMeters: true } });
+  if (!store || store.latitude === null || store.longitude === null) return null;
+  return { name: store.name, latitude: store.latitude, longitude: store.longitude, radius: store.clockRadiusMeters ?? DEFAULT_CLOCK_RADIUS };
+}
+
+// Whether someone is close enough to the store to clock in. Only the distance is kept, never where they were.
+function checkDistance(fence: NonNullable<Awaited<ReturnType<typeof fenceOf>>>, position: Position | null | undefined) {
+  const verdict = judgeClockIn(fence, position);
+  if (!verdict.ok) throw new AppError(verdict.status, verdict.message);
+  return verdict.distance;
+}
 
 const todayDate = () => londonParts(new Date()).date;
 const dayStart = (date: string) => new Date(`${date}T00:00:00Z`);
@@ -57,7 +81,7 @@ async function storeOfShift(shift: { location: string | null; rota: { locationId
 
 // ---------- Staff
 
-export async function current(userId: string) {
+export async function current(userId: string, businessId: string | null) {
   const [open, shifts, recent] = await Promise.all([
     prisma.timeEntry.findFirst({ where: { userId, status: "OPEN" }, select: entrySelect }),
     todaysShifts(userId),
@@ -68,10 +92,17 @@ export async function current(userId: string) {
       select: entrySelect,
     }),
   ]);
-  return { open, shifts, done: recent.filter((e) => londonParts(e.clockIn).date === todayDate()) };
+  // Which shifts need them at the store to clock in, so the app only asks for their location when it has to
+  const fenced = await Promise.all(
+    shifts.map(async (s) => {
+      const fence = businessId ? await fenceOf(await storeOfShift(s, businessId)) : null;
+      return { ...s, fence: fence ? { store: fence.name, radiusMeters: fence.radius } : null };
+    }),
+  );
+  return { open, shifts: fenced, done: recent.filter((e) => londonParts(e.clockIn).date === todayDate()) };
 }
 
-export async function clockIn(userId: string, businessId: string | null, shiftId?: string | null) {
+export async function clockIn(userId: string, businessId: string | null, shiftId?: string | null, position?: Position | null) {
   if (await prisma.timeEntry.findFirst({ where: { userId, status: "OPEN" }, select: { id: true } })) {
     throw new AppError(409, "You're already clocked in");
   }
@@ -87,7 +118,10 @@ export async function clockIn(userId: string, businessId: string | null, shiftId
   }
   const home = await prisma.user.findUnique({ where: { id: userId }, select: { locationId: true } });
   const locationId = shift && businessId ? await storeOfShift(shift, businessId) : home?.locationId ?? null;
-  return prisma.timeEntry.create({ data: { userId, shiftId: shift?.id ?? null, locationId, clockIn: new Date() }, select: entrySelect });
+  // Stores with a location only let people clock in nearby
+  const fence = await fenceOf(locationId);
+  const clockInDistanceM = fence ? checkDistance(fence, position) : null;
+  return prisma.timeEntry.create({ data: { userId, shiftId: shift?.id ?? null, locationId, clockIn: new Date(), clockInDistanceM }, select: entrySelect });
 }
 
 async function openEntry(userId: string) {
