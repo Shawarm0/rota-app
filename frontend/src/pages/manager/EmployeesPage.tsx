@@ -331,9 +331,10 @@ export function EmployeesPage() {
                 <Tag className="h-4 w-4" /> Categories
               </Button>
             )}
-            {isOwner && !lockedHere && (
+            {/* A tab locked to one store manages just that store; the main tab manages the rest */}
+            {isOwner && (
               <Button variant="secondary" onClick={() => setShowLocations(true)}>
-                <MapPin className="h-4 w-4" /> {term.Stores}
+                <MapPin className="h-4 w-4" /> {lockedHere ? term.Store : term.Stores}
               </Button>
             )}
             <Button onClick={() => setShowCreate(true)}>
@@ -655,8 +656,14 @@ export function EmployeesPage() {
       </Modal>
 
       {/* Manage Locations modal */}
-      <Modal open={showLocations} onClose={() => setShowLocations(false)} title={term.Stores}>
+      <Modal
+        open={showLocations}
+        onClose={() => setShowLocations(false)}
+        title={lockedHere ? (locations?.find((l) => l.id === lockedHere)?.name ?? term.Store) : term.Stores}
+        description={lockedHere ? `This tab only changes this ${term.store}. Add or delete ${term.stores} in your main tab.` : undefined}
+      >
         <div className="flex flex-col gap-4">
+          {!lockedHere && (
           <div className="flex gap-2.5">
             <Input
               id="newLocation"
@@ -684,13 +691,16 @@ export function EmployeesPage() {
               Add
             </Button>
           </div>
+          )}
           {locations && locations.length > 0 ? (
             <div className="divide-y divide-line-soft">
-              {locations.map((loc) => (
+              {/* In a tab locked to one store, only that store */}
+              {locations.filter((loc) => !lockedHere || loc.id === lockedHere).map((loc) => (
                 <StoreRow
                   key={loc.id}
                   store={loc}
                   elsewhere={!allowsId(loc.id)}
+                  canDelete={!lockedHere}
                   onRename={(name) => updateLocation.mutate({ id: loc.id, name })}
                   onDelete={async () => {
                     const n = loc._count?.users || 0;
@@ -813,7 +823,19 @@ function ColourSwatches({ value, onChange }: { value: string; onChange: (c: stri
 }
 
 // A store with rename in place
-function StoreRow({ store, elsewhere, onRename, onDelete }: { store: Location; elsewhere?: boolean; onRename: (name: string) => void; onDelete: () => void }) {
+function StoreRow({
+  store,
+  elsewhere,
+  canDelete = true,
+  onRename,
+  onDelete,
+}: {
+  store: Location;
+  elsewhere?: boolean;
+  canDelete?: boolean;
+  onRename: (name: string) => void;
+  onDelete: () => void;
+}) {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(store.name);
   const save = () => {
@@ -841,7 +863,7 @@ function StoreRow({ store, elsewhere, onRename, onDelete }: { store: Location; e
       ) : (
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold">{store.name}</p>
-          <p className="text-xs text-fg-3">{elsewhere ? "Open in another tab, change it there" : `${store._count?.users || 0} employees`}</p>
+          <p className="text-xs text-fg-3">{elsewhere ? "Open in another tab, change it there" : `${store._count?.users || 0} ${store._count?.users === 1 ? "employee" : "employees"}`}</p>
         </div>
       )}
       {elsewhere ? null : editing ? (
@@ -851,7 +873,7 @@ function StoreRow({ store, elsewhere, onRename, onDelete }: { store: Location; e
           <Pencil className="h-4 w-4" />
         </button>
       )}
-      {!elsewhere && (
+      {!elsewhere && canDelete && (
         <button onClick={onDelete} className="flex h-8 w-8 items-center justify-center rounded-lg text-fg-3 transition-colors hover:bg-bad-soft hover:text-bad" aria-label={`Delete ${store.name}`} title={`Delete ${term.store}`}>
           <Trash2 className="h-4 w-4" />
         </button>
