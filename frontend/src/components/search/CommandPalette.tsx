@@ -57,6 +57,7 @@ import { STAFF_ROLES } from "../../types";
 import { useCommandPlan, type Plan, type PlanChoice } from "./useCommandPlan";
 import { Key, QuickKey, SearchHelp } from "./SearchHelp";
 import { formatLength, minutesBetween, parseTimeRange } from "../../lib/search/parse";
+import { term } from "../../lib/terms";
 
 type Kind = "command" | "choice" | "suggest" | "answer" | "recent" | "date" | "shift" | "person" | "action" | "template" | "rota" | "store" | "page";
 interface Result {
@@ -90,7 +91,7 @@ const SECTIONS: { kind: Kind; label: string }[] = [
   { kind: "action", label: "Actions" },
   { kind: "template", label: "Shift templates" },
   { kind: "rota", label: "Rotas" },
-  { kind: "store", label: "Stores" },
+  { kind: "store", label: term.Stores },
   { kind: "page", label: "Go to" },
 ];
 const RECENT_KEY = "searchRecent";
@@ -139,7 +140,7 @@ export function CommandPalette() {
   const { setGlobalStore, setLocalStore, globalId: sharedStore, globalStore, locked: tabLocked, lockedElsewhere, popOut } = useStoreView();
   // A tab opened for one store works only on it; a store open in its own tab is worked on there
   const { allowsId } = useTabStores();
-  const notHereNote = tabLocked ? `This tab works only on ${globalStore?.name ?? "one store"}` : "Open in another tab";
+  const notHereNote = tabLocked ? `This tab works only on ${globalStore?.name ?? `one ${term.store}`}` : "Open in another tab";
   const [query, setQuery] = useState("");
   // null: the default row (the command, or its first choice while it still needs one)
   const [picked, setActive] = useState<number | null>(null);
@@ -445,7 +446,7 @@ export function CommandPalette() {
           id: `tpl-${t.id}`,
           kind: "template",
           label: t.name,
-          sub: `${t.startTime}–${t.endTime} · ${formatDuration(shiftHours(t.startTime, t.endTime))} · ${t.location?.name ?? "All stores"} · starts a new shift`,
+          sub: `${t.startTime}–${t.endTime} · ${formatDuration(shiftHours(t.startTime, t.endTime))} · ${t.location?.name ?? `All ${term.stores}`} · starts a new shift`,
           icon: icon(LayoutTemplate, "text-iris"),
           run: () => openAddShift({ startTime: t.startTime, endTime: t.endTime, location: t.location?.name, notes: t.notes ?? undefined }),
         });
@@ -476,7 +477,7 @@ export function CommandPalette() {
         const openRota = () => {
           if (elsewhere) {
             setOpen(false);
-            toast(tabLocked ? notHereNote : `${r.location?.name ?? "That store"} is open in another tab`, "info");
+            toast(tabLocked ? notHereNote : `${r.location?.name ?? `That ${term.store}`} is open in another tab`, "info");
             return;
           }
           if (r.locationId) setLocalStore(draft ? "rota" : "calendar", r.locationId);
@@ -486,7 +487,7 @@ export function CommandPalette() {
           id: `rota-${r.id}`,
           kind: "rota",
           label,
-          sub: `${r.location?.name ?? "All stores"} · ${elsewhere ? notHereNote : r.status === "DRAFT" ? "Draft, opens in the rota builder" : "Published, opens in the calendar"}`,
+          sub: `${r.location?.name ?? `All ${term.stores}`} · ${elsewhere ? notHereNote : r.status === "DRAFT" ? "Draft, opens in the rota builder" : "Published, opens in the calendar"}`,
           icon: icon(CalendarRange),
           run: openRota,
           recall: { label, sub: "Rota", to },
@@ -507,8 +508,8 @@ export function CommandPalette() {
         setLocalStore(screenKey, id);
         go(to)();
       };
-      if (!tabLocked && storeQuery && matchesWords("all stores everywhere", storeQuery)) {
-        out.push({ id: "store-all", kind: "store", label: "Show all stores", sub: "On every screen in this tab · or type: store all", icon: icon(Layers), run: switchGlobal(null) });
+      if (!tabLocked && storeQuery && matchesWords(`all ${term.stores} everywhere`, storeQuery)) {
+        out.push({ id: "store-all", kind: "store", label: `Show all ${term.stores}`, sub: `On every screen in this tab · or type: ${term.store} all`, icon: icon(Layers), run: switchGlobal(null) });
       }
       const hits = (stores ?? []).filter((s) => !storeQuery || matchesWords(s.name, storeQuery)).slice(0, scope === "stores" ? 6 : 2);
       for (const st of hits) {
@@ -518,7 +519,7 @@ export function CommandPalette() {
             id: `store-switch-${st.id}`,
             kind: "store",
             label: `Switch to ${st.name}`,
-            sub: sharedStore === st.id ? "Showing now" : `Every screen in this tab · or type: store ${word}`,
+            sub: sharedStore === st.id ? "Showing now" : `Every screen in this tab · or type: ${term.store} ${word}`,
             icon: icon(MapPin, "text-iris"),
             run: switchGlobal(st.id),
           });
@@ -769,7 +770,7 @@ export function CommandPalette() {
             />
           </div>
           {scope && scope !== "help" && (
-            <span className="rounded-md bg-iris-soft px-1.5 py-0.5 text-[11px] font-semibold text-iris-ink">{{ commands: "Commands", people: "People", stores: "Stores" }[scope]}</span>
+            <span className="rounded-md bg-iris-soft px-1.5 py-0.5 text-[11px] font-semibold text-iris-ink">{{ commands: "Commands", people: "People", stores: term.Stores }[scope]}</span>
           )}
           <button type="button" onClick={() => type(scope === "help" ? "" : "?")} className="hidden h-7 w-7 items-center justify-center rounded-md text-fg-3 hover:bg-line-soft hover:text-fg sm:flex" aria-label="How search works" title="How search works (?)">
             <HelpCircle className="h-4 w-4" />

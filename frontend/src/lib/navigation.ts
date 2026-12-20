@@ -21,6 +21,7 @@ import {
   Timer,
   type LucideIcon,
 } from "lucide-react";
+import { term } from "./terms";
 
 export interface NavItem {
   to: string;
@@ -123,7 +124,7 @@ export function mobileTabs({ isManager, isAssistantManager, isSystemAdmin }: Nav
 // How the signed-in person's role is shown under their name
 export function roleLabel(role: string | undefined, isAssistantManager: boolean) {
   if (role === "OWNER") return "Owner";
-  if (role === "MANAGER") return "Store manager";
+  if (role === "MANAGER") return `${term.Store} manager`;
   if (role === "SYSTEM_ADMIN") return "System admin";
   return isAssistantManager ? "Assistant manager" : "Team member";
 }

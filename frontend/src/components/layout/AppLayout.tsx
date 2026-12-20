@@ -6,6 +6,7 @@ import { PushPrompt } from "./PushPrompt";
 import { useAuthStore } from "../../stores/authStore";
 import { syncPushSubscription } from "../../lib/push";
 import { getMe } from "../../api/auth.api";
+import { adoptPlaceWords, placeWordsOf } from "../../lib/terms";
 import { useIsDesktop } from "../../hooks/useMediaQuery";
 import { usePermissions } from "../../hooks/usePermissions";
 import { PersonPanel } from "../people/PersonPanel";
@@ -90,7 +91,11 @@ export function AppLayout() {
     syncPushSubscription().catch(() => {});
     // Pick up role changes (e.g. promoted to assistant manager) without signing out
     getMe()
-      .then((me) => setUser({ ...useAuthStore.getState().user!, ...me }))
+      .then((me) => {
+        setUser({ ...useAuthStore.getState().user!, ...me });
+        // The business's word for its places (store, site...); reloads once if it changed
+        adoptPlaceWords(placeWordsOf(me.business));
+      })
       .catch(() => {});
   }, [userId, setUser]);
 

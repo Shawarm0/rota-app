@@ -4,6 +4,7 @@ import type { HolidayRequest, Shift } from "../../types";
 import { formatDuration } from "../../lib/time";
 import { isSameDay, toDateString } from "../../lib/dateUtils";
 import { blockLook, groupByStore, holidaysOn, isOpen, peopleCount, personName, shiftStore, shiftsOn, statusNote, workedHours } from "./calendarUtils";
+import { term } from "../../lib/terms";
 
 export interface WeekViewProps {
   days: Date[];
@@ -115,7 +116,7 @@ export function WeekView({ days, shifts, holidays, isManager, colorOf, canEdit, 
                   )}
                   {(showStore ? groupByStore(dayShifts) : [{ store: "", shifts: dayShifts }]).map((g) => (
                     <Fragment key={g.store || "none"}>
-                      {showStore && <div className="truncate px-1 pt-1 text-[11px] font-semibold text-fg-3">{g.store || "No store"}</div>}
+                      {showStore && <div className="truncate px-1 pt-1 text-[11px] font-semibold text-fg-3">{g.store || `No ${term.store}`}</div>}
                       {g.shifts.map((s) => (
                         <ShiftCard key={s.id} s={s} color={colorOf(s)} isManager={isManager} editable={canEdit(s)} onEdit={() => onEdit(s)} />
                       ))}
@@ -163,7 +164,7 @@ export function WeekView({ days, shifts, holidays, isManager, colorOf, canEdit, 
                   )}
                   {(showStore ? groupByStore(dayShifts) : [{ store: "", shifts: dayShifts }]).map((g) => (
                     <Fragment key={g.store || "none"}>
-                      {showStore && <div className="col-span-2 pt-1 text-[11px] font-semibold text-fg-3">{g.store || "No store"}</div>}
+                      {showStore && <div className="col-span-2 pt-1 text-[11px] font-semibold text-fg-3">{g.store || `No ${term.store}`}</div>}
                       {g.shifts.map((s) => (
                         <ShiftCard key={s.id} s={s} color={colorOf(s)} isManager={isManager} editable={canEdit(s)} onEdit={() => onEdit(s)} />
                       ))}

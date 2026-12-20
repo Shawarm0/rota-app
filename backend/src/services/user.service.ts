@@ -5,6 +5,7 @@ import prisma from "../lib/db.js";
 import { staffAtStores } from "../lib/storeScope.js";
 import { hashPassword, verifyPassword } from "../lib/password.js";
 import { AppError, ForbiddenError, NotFoundError, UnauthorizedError } from "../lib/errors.js";
+import { term } from "../lib/terms.js";
 
 interface CreateUserInput {
   email: string;
@@ -23,7 +24,7 @@ export async function createUser(input: CreateUserInput, creatorRole: Role, crea
     throw new ForbiddenError("Only system admins can create owners");
   }
   if (input.role === "MANAGER" && creatorRole !== "OWNER" && creatorRole !== "SYSTEM_ADMIN") {
-    throw new ForbiddenError("Only the owner can add store managers");
+    throw new ForbiddenError(`Only the owner can add ${term.store} managers`);
   }
   if (input.role === "EMPLOYEE" && creatorRole === "SYSTEM_ADMIN") {
     throw new ForbiddenError("Only managers can create employees");
@@ -145,7 +146,7 @@ export async function updateUser(
   });
   if (!target) throw new NotFoundError("User");
   if (data.role && target.role !== "EMPLOYEE" && target.role !== "MANAGER") {
-    throw new AppError(400, "Only staff can be made store managers or employees");
+    throw new AppError(400, `Only staff can be made ${term.store} managers or employees`);
   }
 
   const role = data.role ?? target.role;
@@ -156,10 +157,10 @@ export async function updateUser(
     throw new AppError(400, "Only employees can be made assistant managers");
   }
   if (data.storeAccess?.length && role !== "MANAGER") {
-    throw new AppError(400, "Only store managers can be given access to other stores");
+    throw new AppError(400, `Only ${term.store} managers can be given access to other ${term.stores}`);
   }
   if (role === "MANAGER" && (data.role || data.locationId !== undefined)) {
-    if (!locationId) throw new AppError(400, "A store manager needs a store");
+    if (!locationId) throw new AppError(400, `${term.AStore} manager needs ${term.aStore}`);
     await assertStoreHasNoManager(locationId, id);
   }
 
@@ -219,7 +220,7 @@ async function assertStoreHasNoManager(locationId: string | null | undefined, ex
     select: { firstName: true, lastName: true, location: { select: { name: true } } },
   });
   if (existing) {
-    throw new AppError(400, `${existing.location?.name} already has a store manager (${existing.firstName} ${existing.lastName})`);
+    throw new AppError(400, `${existing.location?.name} already has ${term.aStore} manager (${existing.firstName} ${existing.lastName})`);
   }
 }
 
@@ -228,11 +229,11 @@ async function assertBelongsToBusiness(businessId: string, locationId?: string |
   const locationIds = [...(locationId ? [locationId] : []), ...(storeIds ?? [])];
   if (locationIds.length) {
     const count = await prisma.location.count({ where: { businessId, id: { in: locationIds } } });
-    if (count !== new Set(locationIds).size) throw new AppError(400, "Unknown store");
+    if (count !== new Set(locationIds).size) throw new AppError(400, `Unknown ${term.store}`);
   }
   // A category belongs to one store, so it can only be given to staff at that store
   if (categoryId && !(await prisma.category.count({ where: { businessId, id: categoryId, locationId: locationId ?? "" } }))) {
-    throw new AppError(400, "That category belongs to a different store");
+    throw new AppError(400, `That category belongs to a different ${term.store}`);
   }
 }
 

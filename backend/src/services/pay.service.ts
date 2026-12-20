@@ -2,6 +2,7 @@ import type { Request } from "express";
 import prisma from "../lib/db.js";
 import { ForbiddenError, NotFoundError } from "../lib/errors.js";
 import { addDays, shiftMinutes } from "../lib/clock.js";
+import { term } from "../lib/terms.js";
 
 // Pay (owners only): an hourly rate, or a salary paid the same whatever hours are worked.
 // Labour cost (managers see totals).
@@ -132,8 +133,8 @@ export async function deleteRate(req: Request, id: string) {
 // Where a store is for clocking in, and how close staff must be; null clears it
 export async function setClockArea(req: Request, locationId: string, area: { latitude: number; longitude: number; radiusMeters: number } | null) {
   const store = await prisma.location.findUnique({ where: { id: locationId }, select: { businessId: true } });
-  if (!store) throw new NotFoundError("Store");
-  if (store.businessId !== req.user!.businessId) throw new ForbiddenError("That store isn't in your business");
+  if (!store) throw new NotFoundError(term.Store);
+  if (store.businessId !== req.user!.businessId) throw new ForbiddenError(`That ${term.store} isn't in your business`);
   return prisma.location.update({
     where: { id: locationId },
     data: area ? { latitude: area.latitude, longitude: area.longitude, clockRadiusMeters: area.radiusMeters } : { latitude: null, longitude: null, clockRadiusMeters: null },
@@ -143,8 +144,8 @@ export async function setClockArea(req: Request, locationId: string, area: { lat
 
 export async function setBudget(req: Request, locationId: string, weeklyBudgetPence: number | null) {
   const store = await prisma.location.findUnique({ where: { id: locationId }, select: { businessId: true } });
-  if (!store) throw new NotFoundError("Store");
-  if (store.businessId !== req.user!.businessId) throw new ForbiddenError("That store isn't in your business");
+  if (!store) throw new NotFoundError(term.Store);
+  if (store.businessId !== req.user!.businessId) throw new ForbiddenError(`That ${term.store} isn't in your business`);
   return prisma.location.update({ where: { id: locationId }, data: { weeklyBudgetPence }, select: { id: true, name: true, weeklyBudgetPence: true } });
 }
 

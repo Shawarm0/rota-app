@@ -14,6 +14,7 @@ import { StorePicker } from "./StorePicker";
 import { useStoreView } from "../../hooks/useStoreView";
 import { NotificationsPopover } from "../notifications/NotificationsPopover";
 import { useOverlays } from "../../lib/overlays";
+import { term } from "../../lib/terms";
 
 function NavBadge({ item, counts }: { item: NavItem; counts: ReturnType<typeof useNavCounts> }) {
   if (!item.badge) return null;
@@ -183,7 +184,7 @@ export function Sidebar() {
           <BrandMark className="h-[30px] w-[30px]" />
           <div className="min-w-0">
             <div className="text-sm font-semibold text-white">Rota</div>
-            <div className="truncate text-xs">{homeStore?.name ?? (isSystemAdmin ? "Administration" : "All stores")}</div>
+            <div className="truncate text-xs">{homeStore?.name ?? (isSystemAdmin ? "Administration" : `All ${term.stores}`)}</div>
           </div>
         </div>
       )}

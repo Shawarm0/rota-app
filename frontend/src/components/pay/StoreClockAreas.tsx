@@ -7,6 +7,7 @@ import { Segmented } from "../ui/Segmented";
 import { useSetClockArea } from "../../hooks/useTime";
 import { currentPosition, mapLink, parseCoordinates } from "../../lib/geolocation";
 import type { Location } from "../../types";
+import { term } from "../../lib/terms";
 
 const RADII = ["50", "100", "200", "500"] as const;
 type Radius = (typeof RADII)[number];
@@ -36,7 +37,7 @@ function ClockAreaModal({ store, onClose }: { store: Location | null; onClose: (
     try {
       const p = await currentPosition();
       setText(`${p.latitude.toFixed(6)}, ${p.longitude.toFixed(6)}`);
-      setHint(p.accuracy > 50 ? `Your phone placed you to within ${Math.round(p.accuracy)} m. For a closer fix, try again near the middle of the store.` : null);
+      setHint(p.accuracy > 50 ? `Your phone placed you to within ${Math.round(p.accuracy)} m. For a closer fix, try again near the middle of the ${term.store}.` : null);
     } catch (err) {
       setHint((err as Error).message);
     } finally {
@@ -49,7 +50,7 @@ function ClockAreaModal({ store, onClose }: { store: Location | null; onClose: (
       open={!!store}
       onClose={onClose}
       title={`Clock-in location · ${store?.name ?? ""}`}
-      description="Staff can only clock in when their phone is this close to the store"
+      description={`Staff can only clock in when their phone is this close to the ${term.store}`}
       footer={
         <div className="flex w-full flex-wrap items-center justify-between gap-2">
           {store?.latitude != null ? (
@@ -77,7 +78,7 @@ function ClockAreaModal({ store, onClose }: { store: Location | null; onClose: (
           <Button variant="secondary" onClick={useHere} loading={locating} className="self-start">
             <LocateFixed className="h-4 w-4" /> Use where I am now
           </Button>
-          <p className="text-[13px] text-fg-3">Best done standing in the store. Or paste the store's coordinates from Google Maps (right-click the store, then click the numbers).</p>
+          <p className="text-[13px] text-fg-3">Best done standing in the {term.store}. Or paste the {term.store}'s coordinates from Google Maps (right-click the {term.store}, then click the numbers).</p>
         </div>
         <Input
           id="clockAreaCoords"
@@ -110,7 +111,7 @@ export function StoreClockAreas({ stores }: { stores: Location[] }) {
   return (
     <section className="border-t border-line-soft pt-4">
       <h3 className="text-sm font-semibold">Clock-in location</h3>
-      <p className="mb-3 mt-0.5 text-[13px] text-fg-3">Set where a store is, and staff can only clock in when they're there.</p>
+      <p className="mb-3 mt-0.5 text-[13px] text-fg-3">Set where {term.aStore} is, and staff can only clock in when they're there.</p>
       <ul className="flex flex-col gap-2">
         {stores.map((s) => {
           const set = s.latitude != null && s.longitude != null;

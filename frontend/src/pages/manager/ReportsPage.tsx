@@ -21,6 +21,7 @@ import type { HoursReportRow } from "../../api/dashboard.api";
 import { addDays, daysInclusive, formatRange, fromDateString, getMonday, toDateString } from "../../lib/dateUtils";
 import { usePermissions } from "../../hooks/usePermissions";
 import { useLocations } from "../../hooks/useLocations";
+import { term } from "../../lib/terms";
 
 type Range = "this-week" | "last-week" | "this-month" | "last-month" | "custom";
 type SortKey = "name" | "totalShifts" | "rotaHours" | "extraHours" | "totalHours";
@@ -174,7 +175,7 @@ export function ReportsPage() {
 
   return (
     <>
-      <TopBar title="Reports" subtitle={`Hours by employee · ${store ? store.name : "All stores"}`} actions={exportMenu} />
+      <TopBar title="Reports" subtitle={`Hours by employee · ${store ? store.name : `All ${term.stores}`}`} actions={exportMenu} />
       <div className="flex max-w-[1200px] flex-col gap-4 px-4 pb-10 pt-3 md:gap-5 md:px-8 md:pt-0">
         <Card className="!py-4">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
@@ -250,7 +251,7 @@ export function ReportsPage() {
 
             <Card padding={false} className="overflow-hidden">
               {rows.length === 0 ? (
-                <EmptyState icon={BarChart3} title="No hours in this period" description="Try a different period or store." />
+                <EmptyState icon={BarChart3} title="No hours in this period" description={`Try a different period or ${term.store}.`} />
               ) : (
                 <>
                   {/* Phones: a list with a bar each */}

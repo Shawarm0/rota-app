@@ -1,4 +1,5 @@
 import { COLOURS, createPdf, drawCards, drawHeader, drawTable, finishPdf, hours, sectionTitle } from "../lib/pdf.js";
+import { term } from "../lib/terms.js";
 
 interface ReportTotals {
   totalShifts: number;
@@ -42,12 +43,12 @@ export function renderHoursReportPdf(report: PdfReport): Promise<Buffer> {
 
   // Hours by store, when more than one store is involved
   if (report.byStore.length > 1) {
-    sectionTitle(doc, "Hours by store", "Counted at the store each shift was worked.");
+    sectionTitle(doc, `Hours by ${term.store}`, `Counted at the ${term.store} each shift was worked.`);
     drawTable(
       doc,
       pageWidth,
       [
-        { label: "Store", width: pageWidth * 0.36 },
+        { label: term.Store, width: pageWidth * 0.36 },
         { label: "Shifts", width: pageWidth * 0.14, align: "right" },
         { label: "Rota hrs", width: pageWidth * 0.16, align: "right" },
         { label: "Extra hrs", width: pageWidth * 0.16, align: "right" },
@@ -69,7 +70,7 @@ export function renderHoursReportPdf(report: PdfReport): Promise<Buffer> {
       pageWidth,
       [
         { label: "Employee", width: pageWidth * 0.27 },
-        { label: "Home store", width: pageWidth * 0.19 },
+        { label: `Home ${term.store}`, width: pageWidth * 0.19 },
         { label: "Shifts", width: pageWidth * 0.1, align: "right" },
         { label: "Rota hrs", width: pageWidth * 0.14, align: "right" },
         { label: "Extra hrs", width: pageWidth * 0.15, align: "right" },
@@ -84,13 +85,13 @@ export function renderHoursReportPdf(report: PdfReport): Promise<Buffer> {
   // Staff who worked at more than one store, with their hours at each
   const splitStaff = report.rows.filter((r) => r.stores.length > 1);
   if (splitStaff.length > 0) {
-    sectionTitle(doc, "Staff working at more than one store", "Hours each person worked at each store.");
+    sectionTitle(doc, `Staff working at more than one ${term.store}`, `Hours each person worked at each ${term.store}.`);
     drawTable(
       doc,
       pageWidth,
       [
         { label: "Employee", width: pageWidth * 0.34 },
-        { label: "Home store", width: pageWidth * 0.22 },
+        { label: `Home ${term.store}`, width: pageWidth * 0.22 },
         { label: "Worked at", width: pageWidth * 0.26 },
         { label: "Hours", width: pageWidth * 0.18, align: "right" },
       ],

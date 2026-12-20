@@ -3,6 +3,7 @@ import { useStoreViewState } from "../lib/storeView";
 import { useLocations } from "./useLocations";
 import { usePermissions } from "./usePermissions";
 import { useTabStores } from "./useTabStores";
+import { term } from "../lib/terms";
 
 // The store a screen shows. Pass the screen's name to use its own store button (which only changes
 // that screen); leave it out for the sidebar's store, which every screen starts from.
@@ -75,12 +76,12 @@ export function useStoreView(screen?: string) {
 
   // "All stores" while some are in other tabs names what's left: "Ormskirk & Euxton", or "All but Skelmersdale"
   const allLabel = (() => {
-    if (!lockedElsewhere.size) return "All stores";
-    if (remaining.length <= 2) return remaining.map((s) => s.name).join(" & ") || "No stores";
+    if (!lockedElsewhere.size) return `All ${term.stores}`;
+    if (remaining.length <= 2) return remaining.map((s) => s.name).join(" & ") || `No ${term.stores}`;
     return `All but ${stores.filter((s) => lockedElsewhere.has(s.id)).map((s) => s.name).join(" & ")}`;
   })();
   // What to call the current view: the store, all stores, or their one store
-  const label = store?.name ?? (multi ? allLabel : (homeStore?.name ?? "All stores"));
+  const label = store?.name ?? (multi ? allLabel : (homeStore?.name ?? `All ${term.stores}`));
 
   return {
     storeId,

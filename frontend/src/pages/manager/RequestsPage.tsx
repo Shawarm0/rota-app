@@ -8,6 +8,7 @@ import { Button } from "../../components/ui/Button";
 import { AttentionList, type AttentionItem } from "../../components/manager/AttentionList";
 import { usePermissions } from "../../hooks/usePermissions";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
+import { term } from "../../lib/terms";
 
 // Everything waiting on a manager, in one place: cover, holidays and requests from other stores.
 // On wide screens the chosen request's details sit beside the list.
@@ -45,7 +46,7 @@ export function RequestsPage() {
 
   return (
     <>
-      <TopBar title="Requests" subtitle="Cover, holidays and staff asked to work at another store" actions={<StorePicker screen="requests" />} />
+      <TopBar title="Requests" subtitle={`Cover, holidays and staff asked to work at another ${term.store}`} actions={<StorePicker screen="requests" />} />
       <div className="grid max-w-[1280px] gap-5 px-4 pb-10 pt-3 md:px-8 md:pt-0 xl:grid-cols-[minmax(0,1fr)_360px] xl:items-start">
         <Card padding={false} className="overflow-hidden">
           <div className="pt-2" />
@@ -63,7 +64,7 @@ export function RequestsPage() {
             <div className="flex flex-col gap-4">
               <div>
                 <p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-fg-3">
-                  {selected.kind === "holiday" ? "Holiday request" : selected.kind === "store" ? "Work at another store" : "Open shift"}
+                  {selected.kind === "holiday" ? "Holiday request" : selected.kind === "store" ? `Work at another ${term.store}` : "Open shift"}
                 </p>
                 <h2 className="mt-1 text-[17px] font-semibold">{selected.title}</h2>
                 <p className="tnum text-[13px] text-fg-3">{selected.meta}</p>

@@ -1,6 +1,7 @@
 import prisma from "../lib/db.js";
 import { minutesToHours, summariseShifts } from "../lib/shiftHours.js";
 import { shiftsAtStores, STAFF_ROLES, type Store } from "../lib/storeScope.js";
+import { term } from "../lib/terms.js";
 
 // Hours between two dates (inclusive), counted at the store each shift was worked.
 // stores: the stores to include, or null for every store.
@@ -46,7 +47,7 @@ export async function getHoursReport(businessId: string, from: string, to: strin
 
 // Where each shift was worked: its own store, or its rota's
 const shiftStore = (shift: { location: string | null; rota: { location: { name: string } | null } }) =>
-  shift.location || shift.rota.location?.name || "No store";
+  shift.location || shift.rota.location?.name || `No ${term.store}`;
 
 function toRows(employees: Awaited<ReturnType<typeof loadReport>>) {
   return employees.map((emp) => {
@@ -80,7 +81,7 @@ function csvField(value: string | number) {
 
 export async function exportCSV(businessId: string, from: string, to: string, stores: Store[] | null) {
   const data = await getHoursReport(businessId, from, to, stores);
-  const header = ["Name", "Home Store", "Total Shifts", "Rota Hours", "Extra Hours", "Total Hours", "Hours by Store"].map(csvField).join(",");
+  const header = ["Name", `Home ${term.Store}`, "Total Shifts", "Rota Hours", "Extra Hours", "Total Hours", `Hours by ${term.Store}`].map(csvField).join(",");
   const rows = data.map((d) =>
     [d.name, d.store ?? "", d.totalShifts, d.rotaHours, d.extraHours, d.totalHours, d.stores.map((s) => `${s.store} ${s.hours}`).join("; ")]
       .map(csvField)

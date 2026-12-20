@@ -16,6 +16,7 @@ import { useDayAvailability, type DayShift } from "../../hooks/useAvailability";
 import { formatDuration, shiftHours } from "../../lib/time";
 import { fromDateString } from "../../lib/dateUtils";
 import type { ShiftStatus, User } from "../../types";
+import { term } from "../../lib/terms";
 
 export interface ShiftValues {
   userId: string;
@@ -185,7 +186,7 @@ export function ShiftSheet({
           value={v.userId}
           onChange={pickPerson}
           noneLabel={noneLabel}
-          noneHint={coverChoice ? "Anyone at the store can pick it up" : "No one yet"}
+          noneHint={coverChoice ? `Anyone at the ${term.store} can pick it up` : "No one yet"}
           availability={v.date ? forPerson : undefined}
         />
         {clash && clash.tone === "bad" && (
@@ -221,11 +222,11 @@ export function ShiftSheet({
         {stores.length > 1 && (
           <Select
             id={`${formId}-store`}
-            label="Store"
+            label={term.Store}
             value={v.location}
             onChange={(e) => set("location", e.target.value)}
             // A shift with no store of its own uses the rota's; say so rather than look like the first store
-            options={stores.some((o) => o.value === v.location) ? stores : [{ value: v.location, label: v.location || "Rota's store" }, ...stores]}
+            options={stores.some((o) => o.value === v.location) ? stores : [{ value: v.location, label: v.location || `Rota's ${term.store}` }, ...stores]}
           />
         )}
         <Input id={`${formId}-note`} label="Note (optional)" placeholder="Anything they should know" value={v.notes} onChange={(e) => set("notes", e.target.value)} />

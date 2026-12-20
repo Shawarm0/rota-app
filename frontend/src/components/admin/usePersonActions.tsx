@@ -9,6 +9,7 @@ import { useSignInAs } from "../../hooks/useAdmin";
 import { usePhotoMap, useRemovePhotoFor } from "../../hooks/usePhotos";
 import { ChangeRoleModal, EditPersonModal, SetPasswordModal, type PersonBasics, type PersonLike } from "./AdminDialogs";
 import { Trash2, KeyRound, Pencil, LogOut, UserX, UserCheck, Eye, LogIn, BadgeCheck, ImageOff } from "lucide-react";
+import { term } from "../../lib/terms";
 
 // Everything an admin can do to a person, as menu items plus the dialogs they open.
 // Used by the people list, a business's page and a person's page.
@@ -80,7 +81,7 @@ export function usePersonActions() {
       { label: "View everything", icon: Eye, onSelect: () => navigate(`/admin/people/${u.id}`), hidden: opts.view === false || admin },
       { label: "Sign in as them", icon: LogIn, onSelect: () => signInAs.mutate(u.id), hidden: admin || !active },
       { label: "Edit details", icon: Pencil, onSelect: () => setEditing(u), hidden: admin },
-      { label: "Change role or store", icon: BadgeCheck, onSelect: () => setRoleFor(u), hidden: admin },
+      { label: `Change role or ${term.store}`, icon: BadgeCheck, onSelect: () => setRoleFor(u), hidden: admin },
       { label: "Reset password", icon: KeyRound, onSelect: () => setPasswordFor(u) },
       { label: "Sign out of every device", icon: LogOut, onSelect: () => signOutEverywhere(u) },
       {

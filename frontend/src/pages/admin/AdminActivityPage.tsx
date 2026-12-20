@@ -10,6 +10,7 @@ import { useBusinesses } from "../../hooks/useBusinesses";
 import { useUsers } from "../../hooks/useUsers";
 import { formatActivityDate } from "../../lib/activity";
 import type { AdminActivityEntry } from "../../api/admin.api";
+import { term } from "../../lib/terms";
 
 // Plain names for the actions in the filter
 const ACTION_NAMES: Record<string, string> = {
@@ -20,8 +21,8 @@ const ACTION_NAMES: Record<string, string> = {
   EDIT_SHIFT: "Edited a shift",
   DELETE_SHIFT: "Deleted a shift",
   REQUEST_COVER: "Asked for cover",
-  APPROVE_CROSS_STORE: "Approved working at another store",
-  REJECT_CROSS_STORE: "Declined working at another store",
+  APPROVE_CROSS_STORE: `Approved working at another ${term.store}`,
+  REJECT_CROSS_STORE: `Declined working at another ${term.store}`,
   PUBLISH: "Published a rota",
   SIGN_IN_AS: "Admin signed in as someone",
   UPDATE_ROLE: "Admin changed a role",

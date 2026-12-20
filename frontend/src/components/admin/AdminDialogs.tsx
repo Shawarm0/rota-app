@@ -17,6 +17,7 @@ import { describeActivity, formatActivityDate, formatActivityTime } from "../../
 import { useSetRole } from "../../hooks/useAdmin";
 import { footerClass, normaliseName } from "../../lib/adminFormat";
 import { Trash2 } from "lucide-react";
+import { term } from "../../lib/terms";
 
 export interface OwnerForm {
   // Business name, only used when creating a new business
@@ -327,8 +328,8 @@ export interface PersonLike extends PersonBasics {
 }
 
 const ROLE_CHOICES: { value: RoleChoice; label: string; hint: string }[] = [
-  { value: "OWNER", label: "Owner", hint: "Runs the whole business: every store, person and setting" },
-  { value: "MANAGER", label: "Store manager", hint: "Runs their own store's rotas, staff and requests" },
+  { value: "OWNER", label: "Owner", hint: `Runs the whole business: every ${term.store}, person and setting` },
+  { value: "MANAGER", label: `${term.Store} manager`, hint: `Runs their own ${term.store}'s rotas, staff and requests` },
   { value: "EMPLOYEE", label: "Employee", hint: "Works shifts, asks for holidays and picks up open shifts" },
 ];
 
@@ -388,9 +389,9 @@ export function ChangeRoleModal({ person, stores, onClose }: { person: PersonLik
           </label>
         )}
         <label className="flex flex-col gap-1.5">
-          <span className="text-[13px] font-medium text-fg-2">{role === "OWNER" ? "Home store (optional)" : "Store"}</span>
+          <span className="text-[13px] font-medium text-fg-2">{role === "OWNER" ? `Home ${term.store} (optional)` : term.Store}</span>
           <select value={store} onChange={(e) => setStore(e.target.value)} className={`${compactFieldClass} h-[38px] cursor-pointer`}>
-            <option value="">{role === "OWNER" ? "No home store" : "Choose a store"}</option>
+            <option value="">{role === "OWNER" ? `No home ${term.store}` : `Choose ${term.aStore}`}</option>
             {stores.map((s) => (
               <option key={s.id} value={s.id}>{s.name}</option>
             ))}

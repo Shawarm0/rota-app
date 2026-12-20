@@ -18,6 +18,7 @@ import { EmptyState } from "../ui/EmptyState";
 import { ListSkeleton } from "../ui/Skeleton";
 import { useTabStores } from "../../hooks/useTabStores";
 import type { Shift } from "../../types";
+import { term } from "../../lib/terms";
 
 type Kind = "cover" | "holiday" | "store";
 
@@ -50,14 +51,14 @@ function shortDate(date: string) {
 const kindStyle: Record<Kind, { icon: typeof Sun; tile: string; tag: string; label: string }> = {
   cover: { icon: AlertCircle, tile: "bg-warn-soft text-warn", tag: "bg-warn-soft text-warn", label: "Cover needed" },
   holiday: { icon: Sun, tile: "bg-iris-soft text-iris", tag: "bg-iris-soft text-iris-ink", label: "Holiday" },
-  store: { icon: ArrowLeftRight, tile: "bg-line-soft text-fg-2", tag: "bg-line-soft text-fg-2", label: "Other store" },
+  store: { icon: ArrowLeftRight, tile: "bg-line-soft text-fg-2", tag: "bg-line-soft text-fg-2", label: `Other ${term.store}` },
 };
 
 const tabs: { id: "all" | Kind; label: string }[] = [
   { id: "all", label: "All" },
   { id: "cover", label: "Cover" },
   { id: "holiday", label: "Holidays" },
-  { id: "store", label: "Other stores" },
+  { id: "store", label: `Other ${term.stores}` },
 ];
 
 interface AttentionListProps {
@@ -126,7 +127,7 @@ export function AttentionList({ limit, selectable, selectedId, onSelect, screen 
         date: r.date,
         title: `${r.user.firstName} ${r.user.lastName}${r.store ? ` to ${r.store}` : ""}`,
         meta: `${shortDate(r.date)} · ${r.startTime}–${r.endTime}${r.requestedBy ? ` · asked by ${r.requestedBy}` : ""}${r.draft ? " · draft rota" : ""}`,
-        impact: `Approving adds ${r.startTime}–${r.endTime} at ${r.store ?? "the other store"} to their week`,
+        impact: `Approving adds ${r.startTime}–${r.endTime} at ${r.store ?? `the other ${term.store}`} to their week`,
         impactTone: "muted",
         onApprove: () => decide.mutate({ id: r.id, approve: true }),
         onDecline: () => decide.mutate({ id: r.id, approve: false }),

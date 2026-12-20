@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { useMutation } from "@tanstack/react-query";
-import { Bell, CalendarDays, Check, Copy, KeyRound, LogOut, Moon, RefreshCw, User as UserIcon } from "lucide-react";
+import { Bell, Building2, CalendarDays, Check, Copy, KeyRound, LogOut, Moon, RefreshCw, User as UserIcon } from "lucide-react";
+import { PlaceWordCard } from "../components/settings/PlaceWordCard";
 import clsx from "clsx";
 import { TopBar } from "../components/layout/TopBar";
 import { Card, CardHeader } from "../components/ui/Card";
@@ -24,9 +25,11 @@ import { useChangePassword } from "../hooks/useUsers";
 import { useLogout } from "../hooks/useAuth";
 import { usePushNotifications } from "../hooks/usePushNotifications";
 import * as userApi from "../api/user.api";
+import { term } from "../lib/terms";
 
 const SECTIONS = [
   { id: "profile", label: "Profile", icon: UserIcon },
+  { id: "business", label: "Your business", icon: Building2 },
   { id: "notifications", label: "Notifications", icon: Bell },
   { id: "calendar", label: "Calendar feed", icon: CalendarDays },
   { id: "appearance", label: "Appearance", icon: Moon },
@@ -37,7 +40,8 @@ export function SettingsPage() {
   const user = useAuthStore((s) => s.user);
   const logoutMutation = useLogout();
   const isSystemAdmin = user?.role === "SYSTEM_ADMIN";
-  const sections = isSystemAdmin ? SECTIONS.filter((s) => s.id !== "notifications" && s.id !== "calendar") : SECTIONS;
+  const isOwner = user?.role === "OWNER";
+  const sections = (isSystemAdmin ? SECTIONS.filter((s) => s.id !== "notifications" && s.id !== "calendar") : SECTIONS).filter((s) => s.id !== "business" || isOwner);
   const [active, setActive] = useState(sections[0].id);
   const { hash } = useLocation();
   useEffect(() => {
@@ -101,6 +105,7 @@ export function SettingsPage() {
 
         <div className="flex min-w-0 flex-col gap-4 md:gap-5">
           <ProfileCard />
+          {isOwner && <PlaceWordCard />}
           {!isSystemAdmin && <NotificationsCard />}
           {!isSystemAdmin && <CalendarFeedCard />}
           <AppearanceCard />
@@ -179,7 +184,7 @@ const ALERTS: { key: string; label: string; description: string; managers?: bool
   { key: "COVER", label: "Shifts needing cover", description: "Someone's asked for a shift to be picked up" },
   { key: "SWAP", label: "Shift swaps", description: "Requests to swap and their outcome" },
   { key: "HOLIDAY", label: "Holidays", description: "Decisions on your holidays, and requests from your team" },
-  { key: "STAFF", label: "Staff from other stores", description: "Approvals for staff working at another store", managers: true },
+  { key: "STAFF", label: `Staff from other ${term.stores}`, description: `Approvals for staff working at another ${term.store}`, managers: true },
   { key: "ACCOUNT", label: "Password requests", description: "Someone can't sign in and needs a new password", managers: true },
 ];
 
