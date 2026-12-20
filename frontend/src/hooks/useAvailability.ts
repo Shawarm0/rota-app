@@ -4,6 +4,8 @@ import * as shiftApi from "../api/shift.api";
 import { useApprovedHolidays } from "./useHolidays";
 import { usePermissions } from "./usePermissions";
 import { toHours } from "../lib/time";
+import { useTeamAvailability } from "./useTime";
+import { availabilityClash } from "../lib/availabilityRules";
 
 export interface DayShift {
   // The shift's id (or the rota builder's local id), so the shift being edited doesn't clash with itself
@@ -52,6 +54,8 @@ export function useDayAvailability(date: string | null | undefined, { localShift
     enabled: on,
   });
   const { data: holidays } = useApprovedHolidays(date ?? undefined, date ?? undefined, on);
+  // When people said they can't work (their weekly pattern and one-off dates)
+  const { data: rules } = useTeamAvailability(date ?? undefined, date ?? undefined, on);
 
   const shifts: DayShift[] = useMemo(() => {
     const fromServer = (saved ?? [])
@@ -69,6 +73,8 @@ export function useDayAvailability(date: string | null | undefined, { localShift
       const valid = times?.startTime && times?.endTime;
       const clash = valid ? theirs.find((s) => overlaps(s, times as { startTime: string; endTime: string })) : undefined;
       if (clash) return { tone: "bad", label: `Clashes ${clash.startTime}–${clash.endTime}` };
+      const unavailable = date ? availabilityClash(rules, userId, date, times) : null;
+      if (unavailable) return { tone: "bad", label: unavailable };
       if (hol) return { tone: "warn", label: "Holiday requested" };
       if (theirs.length) {
         const first = [...theirs].sort((a, b) => toHours(a.startTime) - toHours(b.startTime))[0];
@@ -78,5 +84,5 @@ export function useDayAvailability(date: string | null | undefined, { localShift
     };
     // Whether the day's shifts and holidays have loaded, so no one shows as free too early
     return Object.assign(fn, { ready: on && !!saved && !!holidays });
-  }, [shifts, holidays, date, on, saved]);
+  }, [shifts, holidays, date, on, saved, rules]);
 }

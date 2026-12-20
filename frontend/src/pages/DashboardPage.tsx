@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ClockCard } from "../components/time/ClockCard";
 import { Link } from "react-router-dom";
 import { CantMakeIt } from "../components/shifts/CantMakeIt";
 import { useMyDaysOff } from "../hooks/useHolidays";
@@ -68,6 +69,7 @@ export function DashboardPage() {
       />
       <div className="grid max-w-[1200px] items-start gap-4 px-4 pb-10 pt-3 md:gap-5 md:px-8 md:pt-0 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
         <div className="flex flex-col gap-4 md:gap-5">
+          <ClockCard />
           {isLoading ? (
             <div className="space-y-3 rounded-sheet bg-ink p-6" aria-label="Loading"><span className="block h-4 w-32 animate-pulse rounded bg-white/10" /><span className="block h-8 w-48 animate-pulse rounded bg-white/10" /><span className="block h-4 w-40 animate-pulse rounded bg-white/10" /></div>
           ) : next ? (

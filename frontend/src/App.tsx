@@ -18,6 +18,8 @@ import { ManagerDashboardPage } from "./pages/manager/ManagerDashboardPage";
 import { EmployeesPage } from "./pages/manager/EmployeesPage";
 import { RotaBuilderPage } from "./pages/manager/RotaBuilderPage";
 import { ReportsPage } from "./pages/manager/ReportsPage";
+import { TimesheetsPage } from "./pages/manager/TimesheetsPage";
+import { AvailabilityPage } from "./pages/AvailabilityPage";
 import { ShiftsToCoverPage } from "./pages/manager/ShiftsToCoverPage";
 import { ShiftTemplatesPage } from "./pages/manager/ShiftTemplatesPage";
 import { AdminPage } from "./pages/admin/AdminPage";
@@ -57,6 +59,7 @@ function AppRoutes() {
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/calendar" element={<CalendarPage />} />
           <Route path="/my-shifts" element={<MyShiftsPage />} />
+          <Route path="/availability" element={<AvailabilityPage />} />
           <Route path="/shift-pot" element={<ShiftPotPage />} />
           <Route path="/holidays" element={<HolidaysPage />} />
           <Route path="/notifications" element={<NotificationsPage />} />
@@ -65,6 +68,7 @@ function AppRoutes() {
           <Route path="/manager/employees" element={<EmployeesPage />} />
           <Route path="/manager/rota-builder" element={<RotaBuilderPage />} />
           <Route path="/manager/reports" element={<ReportsPage />} />
+          <Route path="/manager/timesheets" element={<TimesheetsPage />} />
           <Route path="/manager/shifts-to-cover" element={<ShiftsToCoverPage />} />
           <Route path="/manager/shift-templates" element={<ShiftTemplatesPage />} />
           <Route path="/requests" element={<RequestsPage />} />

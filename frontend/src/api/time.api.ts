@@ -1,0 +1,216 @@
+import client from "./client";
+
+// Availability, pay and clocking
+
+export type AvailabilityKind = "UNAVAILABLE" | "ONLY";
+
+export interface AvailabilityRule {
+  id: string;
+  userId: string;
+  // Weekly pattern: Monday = 0. One-off: date instead
+  dayOfWeek: number | null;
+  date: string | null;
+  kind: AvailabilityKind;
+  startTime: string | null;
+  endTime: string | null;
+  note: string | null;
+}
+
+export interface WeeklyDay {
+  dayOfWeek: number;
+  kind: AvailabilityKind;
+  startTime?: string | null;
+  endTime?: string | null;
+}
+
+export async function getMyAvailability() {
+  const { data } = await client.get<AvailabilityRule[]>("/availability/mine");
+  return data;
+}
+
+export async function saveWeekly(days: WeeklyDay[]) {
+  const { data } = await client.put<AvailabilityRule[]>("/availability/mine/weekly", { days });
+  return data;
+}
+
+export async function addUnavailableDate(input: { date: string; startTime?: string | null; endTime?: string | null; note?: string | null }) {
+  const { data } = await client.post<AvailabilityRule>("/availability/mine/dates", input);
+  return data;
+}
+
+export async function removeUnavailableDate(id: string) {
+  await client.delete(`/availability/mine/dates/${id}`);
+}
+
+export async function getTeamAvailability(from: string, to: string) {
+  const { data } = await client.get<AvailabilityRule[]>("/availability", { params: { from, to } });
+  return data;
+}
+
+// ---------- Pay
+
+export interface PayRateRow {
+  id: string;
+  pencePerHour: number;
+  effectiveFrom: string;
+}
+
+export async function getRates() {
+  const { data } = await client.get<{ userId: string; rates: PayRateRow[] }[]>("/pay/rates");
+  return data;
+}
+
+export async function setRate(userId: string, pencePerHour: number, effectiveFrom: string) {
+  const { data } = await client.put<PayRateRow>(`/pay/rates/${userId}`, { pencePerHour, effectiveFrom });
+  return data;
+}
+
+export async function deleteRate(id: string) {
+  await client.delete(`/pay/rates/entry/${id}`);
+}
+
+export async function setBudget(locationId: string, weeklyBudgetPence: number | null) {
+  const { data } = await client.put<{ id: string; name: string; weeklyBudgetPence: number | null }>(`/pay/budget/${locationId}`, { weeklyBudgetPence });
+  return data;
+}
+
+export interface CostEstimate {
+  days: Record<string, { pence: number; minutes: number }>;
+  totalPence: number;
+  totalMinutes: number;
+  missingRates: number;
+  budgetPence: number | null;
+}
+
+export async function estimate(shifts: { userId: string | null; date: string; startTime: string; endTime: string }[], storeId?: string | null) {
+  const { data } = await client.post<CostEstimate>("/pay/estimate", { shifts, storeId });
+  return data;
+}
+
+// ---------- Clocking
+
+export type TimeEntryStatus = "OPEN" | "PENDING" | "APPROVED";
+
+export interface EntryShift {
+  id: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  location: string | null;
+  rota: { locationId: string | null; location: { id: string; name: string } | null };
+}
+
+export interface TimeEntry {
+  id: string;
+  userId: string;
+  shiftId: string | null;
+  locationId: string | null;
+  clockIn: string;
+  clockOut: string | null;
+  breakMinutes: number;
+  breakStartedAt: string | null;
+  status: TimeEntryStatus;
+  editedById: string | null;
+  note: string | null;
+  approvedAt: string | null;
+  location: { id: string; name: string } | null;
+  shift: EntryShift | null;
+}
+
+export interface MyClock {
+  open: TimeEntry | null;
+  shifts: EntryShift[];
+  done: TimeEntry[];
+}
+
+export async function getMyClock() {
+  const { data } = await client.get<MyClock>("/time/me");
+  return data;
+}
+
+export async function clockIn(shiftId?: string | null) {
+  const { data } = await client.post<TimeEntry>("/time/clock-in", { shiftId: shiftId ?? null });
+  return data;
+}
+
+export async function startBreak() {
+  const { data } = await client.post<TimeEntry>("/time/break/start");
+  return data;
+}
+
+export async function endBreak() {
+  const { data } = await client.post<TimeEntry>("/time/break/end");
+  return data;
+}
+
+export async function clockOut() {
+  const { data } = await client.post<TimeEntry>("/time/clock-out");
+  return data;
+}
+
+type Person = { id: string; firstName: string; lastName: string; email: string };
+
+export interface SheetEntry extends TimeEntry {
+  user: Person;
+  workedMinutes: number;
+  // Owners only
+  pencePerHour: number | null;
+}
+
+export interface SheetShift extends EntryShift {
+  userId: string;
+  user: Person;
+  minutes: number;
+  pencePerHour: number | null;
+}
+
+export interface Timesheet {
+  stores: { id: string; name: string }[];
+  showPay: boolean;
+  entries: SheetEntry[];
+  shifts: SheetShift[];
+}
+
+export async function getTimesheet(from: string, to: string, stores?: string[]) {
+  const { data } = await client.get<Timesheet>("/time/timesheet", { params: { from, to, stores: stores?.join(",") || undefined } });
+  return data;
+}
+
+export async function approveEntries(ids: string[]) {
+  const { data } = await client.post<{ approved: number; skipped: number }>("/time/approve", { ids });
+  return data;
+}
+
+export interface EntryInput {
+  clockIn: string;
+  clockOut: string | null;
+  breakMinutes: number;
+  note?: string | null;
+}
+
+export async function updateEntry(id: string, input: EntryInput) {
+  const { data } = await client.patch<TimeEntry>(`/time/entries/${id}`, input);
+  return data;
+}
+
+export async function createEntry(input: EntryInput & { userId: string; locationId: string; shiftId?: string | null }) {
+  const { data } = await client.post<TimeEntry>("/time/entries", input);
+  return data;
+}
+
+export async function deleteEntry(id: string) {
+  await client.delete(`/time/entries/${id}`);
+}
+
+// Downloads approved hours as a CSV; says how many entries were left out because they're not approved yet
+export async function exportPayroll(from: string, to: string, stores: string[] | undefined, format: "summary" | "detail") {
+  const res = await client.get("/time/export", { params: { from, to, stores: stores?.join(",") || undefined, format }, responseType: "blob" });
+  const name = /filename="([^"]+)"/.exec(String(res.headers["content-disposition"] ?? ""))?.[1] ?? `payroll-${from}-to-${to}.csv`;
+  const url = URL.createObjectURL(res.data as Blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(url);
+  return { waiting: Number(res.headers["x-waiting-approval"] ?? 0) };
+}

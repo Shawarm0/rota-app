@@ -23,6 +23,7 @@ import locationRoutes from "./routes/location.routes.js";
 import categoryRoutes from "./routes/category.routes.js";
 import businessRoutes from "./routes/business.routes.js";
 import adminRoutes from "./routes/admin.routes.js";
+import { availabilityRoutes, payRoutes, timeRoutes } from "./routes/time.routes.js";
 import shiftTemplateRoutes from "./routes/shiftTemplate.routes.js";
 import calendarRoutes from "./routes/calendar.routes.js";
 
@@ -49,6 +50,9 @@ app.use("/api/v1/locations", locationRoutes);
 app.use("/api/v1/categories", categoryRoutes);
 app.use("/api/v1/businesses", businessRoutes);
 app.use("/api/v1/admin", adminRoutes);
+app.use("/api/v1/availability", availabilityRoutes);
+app.use("/api/v1/pay", payRoutes);
+app.use("/api/v1/time", timeRoutes);
 app.use("/api/v1/shift-templates", shiftTemplateRoutes);
 app.use("/api/v1/calendar", calendarRoutes);
 
