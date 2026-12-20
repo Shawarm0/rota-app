@@ -1,4 +1,5 @@
 import type { DashboardData } from "../api/dashboard.api";
+import { term } from "./terms";
 
 export type ActivityEntry = DashboardData["recentActivity"][number];
 
@@ -77,13 +78,13 @@ export function describeActivity(log: ActivityEntry) {
   if ((log.action === "APPROVE_CROSS_STORE" || log.action === "REJECT_CROSS_STORE") && d?.name) {
     const approved = log.action === "APPROVE_CROSS_STORE";
     return {
-      summary: `${approved ? "approved" : "rejected"} ${d.name} working at another store`,
+      summary: `${approved ? "approved" : "rejected"} ${d.name} working at another ${term.store}`,
       detail: `${d.when}${approved ? "" : " · now open for cover"}`,
     };
   }
   // System admin actions
   const name = typeof d?.name === "string" ? d.name : null;
-  const roleWords: Record<string, string> = { OWNER: "an owner", MANAGER: "a store manager", EMPLOYEE: "an employee" };
+  const roleWords: Record<string, string> = { OWNER: "an owner", MANAGER: `${term.aStore} manager`, EMPLOYEE: "an employee" };
   if (log.action === "SIGN_IN_AS") return { summary: `signed in as ${name ?? "someone"}`, detail: null };
   if (log.action === "UPDATE_ROLE" && name) {
     return { summary: `made ${name} ${roleWords[String(d?.role)] ?? "a new role"}`, detail: typeof d?.store === "string" ? d.store : null };
@@ -102,9 +103,9 @@ export function describeActivity(log: ActivityEntry) {
     return { summary: d?.what === "sessions" ? "cleared out old sign-ins" : "cleared out old notifications", detail: `${Number(d?.removed ?? 0)} removed` };
   }
   if (log.entity === "Location" && name) {
-    if (log.action === "CREATE") return { summary: `added the store ${name}`, detail: null };
-    if (log.action === "UPDATE") return { summary: d?.from ? `renamed ${d.from} to ${name}` : `changed the store ${name}`, detail: null };
-    if (log.action === "DELETE") return { summary: `deleted the store ${name}`, detail: null };
+    if (log.action === "CREATE") return { summary: `added the ${term.store} ${name}`, detail: null };
+    if (log.action === "UPDATE") return { summary: d?.from ? `renamed ${d.from} to ${name}` : `changed the ${term.store} ${name}`, detail: null };
+    if (log.action === "DELETE") return { summary: `deleted the ${term.store} ${name}`, detail: null };
   }
 
   // Time and pay
@@ -116,7 +117,7 @@ export function describeActivity(log: ActivityEntry) {
     if (log.action === "DELETE") return { summary: "deleted clocked hours", detail: null };
   }
   if (log.action === "SET_PAY_RATE" || log.action === "DELETE_PAY_RATE") return { summary: "changed a pay rate", detail: null };
-  if (log.action === "SET_BUDGET") return { summary: "changed a store's wage budget", detail: null };
+  if (log.action === "SET_BUDGET") return { summary: `changed ${term.aStore}'s wage budget`, detail: null };
   if (log.action === "SET_CLOCK_AREA") return { summary: "changed where staff can clock in", detail: null };
   if (log.entity === "Availability") return { summary: "updated their availability", detail: null };
 
@@ -124,7 +125,7 @@ export function describeActivity(log: ActivityEntry) {
   const verbs: Record<string, string> = { CREATE: "added", UPDATE: "changed", DELETE: "deleted", PUBLISH: "published", APPROVE: "approved", REJECT: "declined" };
   const nouns: Record<string, string> = {
     User: "a person",
-    Location: "a store",
+    Location: term.aStore,
     Rota: "a rota",
     Shift: "a shift",
     HolidayRequest: "a holiday",

@@ -42,6 +42,7 @@ import { ShiftSheet } from "../components/shifts/ShiftSheet";
 import { StorePicker } from "../components/layout/StorePicker";
 import { useStoreView } from "../hooks/useStoreView";
 import { confirmAction } from "../lib/confirm";
+import { term } from "../lib/terms";
 
 const VIEWS: { value: CalendarView; label: string }[] = [
   { value: "month", label: "Month" },
@@ -247,7 +248,7 @@ export function CalendarPage() {
               {isManager && !sharedPicker && oneStoreAtATime && (
                 <div className="relative w-full sm:w-auto">
                   <select
-                    aria-label="Store"
+                    aria-label={term.Store}
                     value={locationFilter}
                     onChange={(e) => setLocationFilter(e.target.value)}
                     className={clsx(compactFieldClass, "w-full cursor-pointer appearance-none pr-8 font-medium sm:w-auto")}

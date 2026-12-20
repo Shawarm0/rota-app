@@ -26,6 +26,7 @@ import { useUsers } from "../../hooks/useUsers";
 import * as timeApi from "../../api/time.api";
 import type { SheetEntry, SheetShift } from "../../api/time.api";
 import { Check, ChevronLeft, ChevronRight, Download, FileText, Pencil, Plus, Timer, Trash2 } from "lucide-react";
+import { term } from "../../lib/terms";
 
 const timeOf = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 const localDate = (iso: string) => toDateString(new Date(iso));
@@ -471,7 +472,7 @@ export function TimesheetsPage() {
                 </label>
                 {(data?.stores.length ?? 0) > 1 && (
                   <label className="flex flex-col gap-1.5">
-                    <span className="text-[13px] font-medium text-fg-2">Store</span>
+                    <span className="text-[13px] font-medium text-fg-2">{term.Store}</span>
                     <select value={form.locationId} onChange={(e) => setForm({ ...form, locationId: e.target.value })} className={`${compactFieldClass} h-[38px] cursor-pointer`}>
                       {data?.stores.map((s) => (
                         <option key={s.id} value={s.id}>{s.name}</option>

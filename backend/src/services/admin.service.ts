@@ -7,6 +7,7 @@ import { SIGN_IN_AS_HOURS, signSignInAsToken } from "../lib/jwt.js";
 import { getAccess } from "../middleware/authorize.js";
 import { sendPush } from "./push.service.js";
 import * as locationService from "./location.service.js";
+import { term } from "../lib/terms.js";
 
 // Everything only a system admin can see or do, across every business
 
@@ -185,7 +186,7 @@ export async function createStore(businessId: string, name: string) {
 
 async function findStore(id: string) {
   const store = await prisma.location.findUnique({ where: { id }, select: { id: true, name: true, businessId: true } });
-  if (!store) throw new NotFoundError("Store");
+  if (!store) throw new NotFoundError(term.Store);
   return store;
 }
 
@@ -259,9 +260,9 @@ export async function setRole(id: string, input: { role: "OWNER" | "MANAGER" | "
 
   const locationId = input.locationId || null;
   if (locationId && !(await prisma.location.findFirst({ where: { id: locationId, businessId: user.businessId } }))) {
-    throw new AppError(400, "That store isn't in their business");
+    throw new AppError(400, `That ${term.store} isn't in their business`);
   }
-  if (input.role !== "OWNER" && !locationId) throw new AppError(400, "Choose their store");
+  if (input.role !== "OWNER" && !locationId) throw new AppError(400, `Choose their ${term.store}`);
   if (user.role === "OWNER" && input.role !== "OWNER") {
     const others = await prisma.user.count({ where: { businessId: user.businessId, role: "OWNER", active: true, id: { not: id } } });
     if (!others) throw new AppError(400, "The business needs another owner first");

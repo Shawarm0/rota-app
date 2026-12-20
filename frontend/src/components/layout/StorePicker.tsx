@@ -4,6 +4,7 @@ import clsx from "clsx";
 import { Popover } from "../ui/Popover";
 import { useStoreView } from "../../hooks/useStoreView";
 import { BrandMark } from "./BrandMark";
+import { term } from "../../lib/terms";
 
 interface StorePickerProps {
   variant?: "pill" | "sidebar";
@@ -29,8 +30,8 @@ export function StorePicker({ variant = "pill", screen, className }: StorePicker
     return (
       <div
         role="note"
-        aria-label={`Store on this screen: ${label}. This tab works only on ${label}`}
-        title={`This tab works only on ${label}. Close it to work on other stores here.`}
+        aria-label={`${term.Store} on this screen: ${label}. This tab works only on ${label}`}
+        title={`This tab works only on ${label}. Close it to work on other ${term.stores} here.`}
         className={clsx(
           "inline-flex h-[38px] max-w-full items-center gap-2 rounded-full border border-line-strong bg-canvas pl-2 pr-3 text-sm font-medium text-fg-2",
           className,
@@ -111,14 +112,14 @@ export function StorePicker({ variant = "pill", screen, className }: StorePicker
     <>
       {option(
         null,
-        allLabel === "All stores" ? "All stores" : `All stores here: ${allLabel}`,
-        lockedElsewhere.size ? "Stores open in other tabs are left out" : `${stores.length} stores together`,
+        allLabel === `All ${term.stores}` ? `All ${term.stores}` : `All ${term.stores} here: ${allLabel}`,
+        lockedElsewhere.size ? `${term.Stores} open in other tabs are left out` : `${stores.length} ${term.stores} together`,
       )}
       <div className="my-1 h-px bg-line-soft" />
       {stores.map((s) => option(s.id, s.name, s._count?.users ? `${s._count.users} people` : undefined))}
       {isSidebar ? (
         <p className="px-2.5 pb-1 pt-2 text-[12px] leading-snug text-fg-3">
-          Every screen in this tab starts on this store. <ExternalLink className="inline h-3 w-3 align-[-1px]" /> opens a store in its own tab, locked to it.
+          Every screen in this tab starts on this {term.store}. <ExternalLink className="inline h-3 w-3 align-[-1px]" /> opens {term.aStore} in its own tab, locked to it.
         </p>
       ) : (
         <>
@@ -131,7 +132,7 @@ export function StorePicker({ variant = "pill", screen, className }: StorePicker
               <RotateCcw className="h-3.5 w-3.5" /> Back to {globalStore?.name ?? allLabel} (sidebar)
             </button>
           )}
-          <p className="px-2.5 pb-1 pt-2 text-[12px] leading-snug text-fg-3">Only changes this screen. The store in the sidebar sets every screen.</p>
+          <p className="px-2.5 pb-1 pt-2 text-[12px] leading-snug text-fg-3">Only changes this screen. The {term.store} in the sidebar sets every screen.</p>
         </>
       )}
     </>
@@ -151,7 +152,7 @@ export function StorePicker({ variant = "pill", screen, className }: StorePicker
             open && "bg-ink-2",
             className,
           )}
-          title={locked ? `This tab is locked to ${label}` : "Change the store every screen in this tab shows"}
+          title={locked ? `This tab is locked to ${label}` : `Change the ${term.store} every screen in this tab shows`}
         >
           <BrandMark className="h-[30px] w-[30px]" />
           <span className="min-w-0 flex-1">
@@ -169,14 +170,14 @@ export function StorePicker({ variant = "pill", screen, className }: StorePicker
           type="button"
           aria-haspopup="menu"
           aria-expanded={open}
-          aria-label={`Store on this screen: ${label}. Change store`}
+          aria-label={`${term.Store} on this screen: ${label}. Change ${term.store}`}
           onClick={() => setOpen((o) => !o)}
           className={clsx(
             "relative inline-flex h-[38px] max-w-full items-center gap-2 rounded-full border bg-white pl-2 pr-3 text-sm font-medium shadow-button transition-colors",
             open ? "border-iris ring-[3px] ring-iris-tint" : isLocal ? "border-iris/60 hover:bg-canvas" : "border-line-strong hover:bg-canvas",
             className,
           )}
-          title={isLocal ? "Only this screen (the sidebar shows another store)" : undefined}
+          title={isLocal ? `Only this screen (the sidebar shows another ${term.store})` : undefined}
         >
           <span className={clsx("flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full", store ? "bg-iris-soft text-iris" : "bg-canvas text-fg-2")}>
             {store ? <MapPin className="h-3.5 w-3.5" /> : <Layers className="h-3.5 w-3.5" />}
@@ -191,7 +192,7 @@ export function StorePicker({ variant = "pill", screen, className }: StorePicker
         anchorRef={anchor}
         align={isSidebar ? "start" : "end"}
         role="menu"
-        label={isSidebar ? "Store for every screen" : "Store on this screen"}
+        label={isSidebar ? `${term.Store} for every screen` : `${term.Store} on this screen`}
         className="w-[300px] p-1.5"
       >
         {menu}

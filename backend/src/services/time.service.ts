@@ -9,6 +9,7 @@ import { DEFAULT_CLOCK_RADIUS, judgeClockIn } from "../lib/geo.js";
 import { findStoreManagerIds } from "./recipients.service.js";
 import { sendPush } from "./push.service.js";
 import { renderPayrollPdf, renderPersonPdf } from "./payrollPdf.service.js";
+import { term } from "../lib/terms.js";
 
 // Clocking in and out, and the timesheets managers approve and send to payroll
 
@@ -244,7 +245,7 @@ async function assertEntriesAccess(req: Request, entries: { userId: string; loca
     const person = people.find((p) => p.id === e.userId);
     if (!person || person.businessId !== req.user!.businessId) throw new ForbiddenError("They're not in your business");
     const storeId = e.locationId ?? person.locationId;
-    if (!stores.some((s) => s.id === storeId)) throw new ForbiddenError("Those hours are at a store you don't manage");
+    if (!stores.some((s) => s.id === storeId)) throw new ForbiddenError(`Those hours are at ${term.aStore} you don't manage`);
   }
 }
 
@@ -386,7 +387,7 @@ export async function createEntry(
   input: { userId: string; locationId: string; shiftId?: string | null; clockIn: string; clockOut?: string | null; breakMinutes: number; note?: string | null },
 ) {
   const stores = await allowedStores(req);
-  if (!stores.some((s) => s.id === input.locationId)) throw new ForbiddenError("That's a store you don't manage");
+  if (!stores.some((s) => s.id === input.locationId)) throw new ForbiddenError(`That's ${term.aStore} you don't manage`);
   const person = await prisma.user.findUnique({ where: { id: input.userId }, select: { businessId: true } });
   if (!person || person.businessId !== req.user!.businessId) throw new ForbiddenError("They're not in your business");
   if (!input.clockOut) throw new AppError(400, "Add a clock-out time");
@@ -502,7 +503,7 @@ async function payrollData(req: Request, from: string, to: string, storeIds: str
     approved,
     waiting: entries.length - approved.length,
     people: [...people.values()].sort((a, b) => a.name.localeCompare(b.name)),
-    storesLabel: allStores ? "All stores" : sheet.stores.map((s) => s.name).join(", "),
+    storesLabel: allStores ? `All ${term.stores}` : sheet.stores.map((s) => s.name).join(", "),
     fileStores: sheet.stores.length === 1 && !allStores ? sheet.stores[0].name.toLowerCase().replace(/[^a-z0-9]+/g, "-") : "all-stores",
   };
 }
@@ -522,7 +523,7 @@ export async function exportCsv(req: Request, from: string, to: string, storeIds
   let rows: (string | number | null)[][];
   if (format === "detail") {
     rows = [
-      ["Date", "Employee", "Email", "Store", "Rota start", "Rota end", "Clock in", "Clock out", "Break (min)", "Paid hours", ...(pay ? ["Hourly rate (GBP)", "Pay (GBP)"] : []), "Note"],
+      ["Date", "Employee", "Email", term.Store, "Rota start", "Rota end", "Clock in", "Clock out", "Break (min)", "Paid hours", ...(pay ? ["Hourly rate (GBP)", "Pay (GBP)"] : []), "Note"],
       ...data.approved.map((e) => [
         londonParts(e.clockIn).date,
         `${e.user.firstName} ${e.user.lastName}`,
@@ -550,7 +551,7 @@ export async function exportCsv(req: Request, from: string, to: string, storeIds
     ];
   } else {
     rows = [
-      ["Employee", "Email", "Stores", "Shifts", "Paid hours", ...(pay ? ["Gross pay (GBP)", "Note"] : [])],
+      ["Employee", "Email", term.Stores, "Shifts", "Paid hours", ...(pay ? ["Gross pay (GBP)", "Note"] : [])],
       ...data.people.map((p) => [
         p.name,
         p.email,

@@ -19,6 +19,7 @@ import { useLocations } from "../../hooks/useLocations";
 import { usePermissions } from "../../hooks/usePermissions";
 import { MapPin, Pencil, Plus, Trash2, LayoutTemplate } from "lucide-react";
 import type { ShiftTemplate } from "../../types";
+import { term } from "../../lib/terms";
 
 interface TemplateForm {
   name: string;
@@ -45,7 +46,7 @@ export function ShiftTemplatesPage() {
   // All-store templates are the owner's; store managers manage templates for stores they can edit
   // Templates for every store aren't changed from a tab that works on one store
   const canManage = (t: ShiftTemplate) => (t.locationId ? canEditStoreId(t.locationId) : isOwner && canEditStoreId(null));
-  const storeSelectOptions = storeOptions(locations, "id").map((o) => (o.value ? o : { ...o, label: "All stores" }));
+  const storeSelectOptions = storeOptions(locations, "id").map((o) => (o.value ? o : { ...o, label: `All ${term.stores}` }));
 
   // From search: /manager/shift-templates?edit=<id>
   const [params, setParams] = useSearchParams();
@@ -119,7 +120,7 @@ export function ShiftTemplatesPage() {
                     <div className="truncate text-[15px] font-semibold">{t.name}</div>
                     <div className="mt-0.5 flex items-center gap-1 text-[13px] text-fg-3">
                       <MapPin className="h-3 w-3" />
-                      {t.location?.name ?? "All stores"}
+                      {t.location?.name ?? `All ${term.stores}`}
                     </div>
                   </div>
                   {canManage(t) && (
@@ -188,7 +189,7 @@ export function ShiftTemplatesPage() {
               render={({ field, fieldState }) => <TimeField id="templateEnd" label="End" value={field.value} onChange={field.onChange} error={fieldState.error?.message} />}
             />
           </div>
-          <Select id="templateStore" label="Store" options={storeSelectOptions} {...form.register("locationId")} />
+          <Select id="templateStore" label={term.Store} options={storeSelectOptions} {...form.register("locationId")} />
           <Input id="templateNotes" label="Notes (optional)" {...form.register("notes")} />
         </form>
       </Modal>

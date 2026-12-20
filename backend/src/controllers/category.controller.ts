@@ -3,6 +3,7 @@ import * as categoryService from "../services/category.service.js";
 import { param } from "../lib/params.js";
 import { getAccess } from "../middleware/authorize.js";
 import { AppError, ForbiddenError } from "../lib/errors.js";
+import { term } from "../lib/terms.js";
 
 // Stores whose categories this person manages: every store for the owner, their own store for a store manager
 async function manageableStoreIds(req: Request) {
@@ -15,7 +16,7 @@ async function assertCanManageCategory(req: Request, id: string) {
   const storeId = await categoryService.getCategoryStoreId(id, req.user!.businessId!);
   const stores = await manageableStoreIds(req);
   if (stores && (!storeId || !stores.includes(storeId))) {
-    throw new ForbiddenError("You can only manage your own store's categories");
+    throw new ForbiddenError(`You can only manage your own ${term.store}'s categories`);
   }
 }
 
@@ -24,7 +25,7 @@ export const createCategory: RequestHandler = async (req, res, next) => {
     const stores = await manageableStoreIds(req);
     // Store managers always add to their own store; the owner picks the store
     const locationId = stores ? stores[0] : req.body.locationId;
-    if (!locationId) throw new AppError(400, "Choose a store for the category");
+    if (!locationId) throw new AppError(400, `Choose ${term.aStore} for the category`);
     const category = await categoryService.createCategory(req.user!.businessId!, locationId, req.body.name, req.body.color);
     res.status(201).json(category);
   } catch (err) {

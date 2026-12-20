@@ -4,6 +4,7 @@ import * as userService from "../services/user.service.js";
 import { param } from "../lib/params.js";
 import { assertCanManageUser, canManageStaff, categoryVisibility, getAccess, getVisibleStoreIds, redactCategory } from "../middleware/authorize.js";
 import { ForbiddenError } from "../lib/errors.js";
+import { term } from "../lib/terms.js";
 
 export const createUser: RequestHandler = async (req, res, next) => {
   try {
@@ -12,11 +13,11 @@ export const createUser: RequestHandler = async (req, res, next) => {
       // Store managers and store-based assistant managers add staff to their own stores
       req.body.locationId ??= access.homeStore?.id;
       if (!access.editableStores.some((s) => s.id === req.body.locationId)) {
-        throw new ForbiddenError("You can only add staff to stores you manage");
+        throw new ForbiddenError(`You can only add staff to ${term.stores} you manage`);
       }
     }
     if (req.body.categoryId && categoryVisibility(access, req.body.locationId ?? null) !== "full") {
-      throw new ForbiddenError("Only the store's manager can set categories");
+      throw new ForbiddenError(`Only the ${term.store}'s manager can set categories`);
     }
     const user = await userService.createUser(req.body, req.user!.role, req.user!.businessId);
     res.status(201).json(redactCategory(access, user));
@@ -70,11 +71,11 @@ export const updateUser: RequestHandler = async (req, res, next) => {
     const access = await getAccess(req);
     const isOwner = access.role === "OWNER" || access.role === "SYSTEM_ADMIN";
     if ((req.body.role !== undefined || req.body.storeAccess !== undefined) && !isOwner) {
-      throw new ForbiddenError("Only the owner can change store managers");
+      throw new ForbiddenError(`Only the owner can change ${term.store} managers`);
     }
     // The owner or the person's store manager decides where else they work
     if (req.body.workStoreIds !== undefined && !isOwner && access.role !== "MANAGER") {
-      throw new ForbiddenError("Only the owner or a store manager can change where someone works");
+      throw new ForbiddenError(`Only the owner or ${term.aStore} manager can change where someone works`);
     }
     if (req.body.isAssistantManager !== undefined && !isOwner && access.role !== "MANAGER") {
       throw new ForbiddenError("Only managers can assign assistant managers");
@@ -84,13 +85,13 @@ export const updateUser: RequestHandler = async (req, res, next) => {
       access.editableStores !== null &&
       !access.editableStores.some((s) => s.id === req.body.locationId)
     ) {
-      throw new ForbiddenError("You can only move staff to stores you manage");
+      throw new ForbiddenError(`You can only move staff to ${term.stores} you manage`);
     }
     if (req.body.categoryId !== undefined) {
       const target = await userService.getUser(param(req, "id"));
       const store = req.body.locationId !== undefined ? req.body.locationId : target.locationId;
       if (categoryVisibility(access, store) !== "full") {
-        throw new ForbiddenError("Only the store's manager can set categories");
+        throw new ForbiddenError(`Only the ${term.store}'s manager can set categories`);
       }
     }
     const user = await userService.updateUser(param(req, "id"), req.body);

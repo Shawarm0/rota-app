@@ -1,4 +1,5 @@
 import { formatActivityDate, formatActivityTime } from "./activity";
+import { term } from "./terms";
 
 // Small text helpers for the admin screens
 
@@ -17,7 +18,7 @@ export function whenText(iso: string) {
 // "Owner", "Store manager", "Assistant manager", "Employee"
 export function roleText(p: { role: string; isAssistantManager?: boolean }) {
   if (p.role === "OWNER") return "Owner";
-  if (p.role === "MANAGER") return "Store manager";
+  if (p.role === "MANAGER") return `${term.Store} manager`;
   if (p.role === "SYSTEM_ADMIN") return "Admin";
   return p.isAssistantManager ? "Assistant manager" : "Employee";
 }

@@ -34,6 +34,7 @@ import { compactFieldClass } from "../../components/ui/styles";
 import clsx from "clsx";
 import type { Category, Location, User } from "../../types";
 import { STAFF_ROLES } from "../../types";
+import { term } from "../../lib/terms";
 
 const PRESET_COLORS = [
   "#5B5BD6",
@@ -250,7 +251,7 @@ export function EmployeesPage() {
     const group = user.category?.name
       ? { key: user.category.id, rank: 0, name: categoryLabel(user.category), color: user.category.color }
       : otherStore
-        ? { key: `store:${user.locationId ?? ""}`, rank: 2, name: user.location?.name ?? "No store" }
+        ? { key: `store:${user.locationId ?? ""}`, rank: 2, name: user.location?.name ?? `No ${term.store}` }
         : { key: "", rank: 1, name: "No category" };
     let existing = groups.find((g) => g.key === group.key);
     if (!existing) {
@@ -305,7 +306,7 @@ export function EmployeesPage() {
             )}
             {isOwner && !lockedHere && (
               <Button variant="secondary" onClick={() => setShowLocations(true)}>
-                <MapPin className="h-4 w-4" /> Stores
+                <MapPin className="h-4 w-4" /> {term.Stores}
               </Button>
             )}
             <Button onClick={() => setShowCreate(true)}>
@@ -384,7 +385,7 @@ export function EmployeesPage() {
                           <button type="button" onClick={() => openPerson(user.id)} className="text-left text-[15px] font-semibold underline-offset-2 hover:underline">
                             {user.firstName} {user.lastName}
                           </button>
-                          {user.role === "MANAGER" && <Badge variant="blue">Store manager</Badge>}
+                          {user.role === "MANAGER" && <Badge variant="blue">{term.Store} manager</Badge>}
                           {user.isAssistantManager && <Badge variant="yellow">Assistant manager</Badge>}
                         </div>
                         <div className="truncate text-[13px] text-fg-3">{user.email}</div>
@@ -439,7 +440,7 @@ export function EmployeesPage() {
             {...register("password", { required: "Required", minLength: { value: 8, message: "At least 8 characters" } })}
           />
           <div className={clsx("grid gap-3", seesCategoryNamesFor(createStore) && "grid-cols-2")}>
-            <Select id="locationId" label="Home store" options={locationOptions} {...register("locationId")} />
+            <Select id="locationId" label={`Home ${term.store}`} options={locationOptions} {...register("locationId")} />
             {seesCategoryNamesFor(createStore) && <Select id="categoryId" label="Category" options={categoryOptionsFor(createStore)} {...register("categoryId")} />}
           </div>
         </form>
@@ -508,13 +509,13 @@ export function EmployeesPage() {
 
           <Section title="Where they work">
             <div className={clsx("grid gap-3", seesCategoryNamesFor(editStore) && "grid-cols-2")}>
-              <Select id="editLocationId" label="Home store" options={locationOptions} {...editForm.register("locationId")} />
+              <Select id="editLocationId" label={`Home ${term.store}`} options={locationOptions} {...editForm.register("locationId")} />
               {seesCategoryNamesFor(editStore) && <Select id="editCategoryId" label="Category" options={categoryOptionsFor(editStore)} {...editForm.register("categoryId")} />}
             </div>
             {(isOwner || isStoreManager) && (locations?.filter((l) => l.id !== editStore).length ?? 0) > 0 && (
               <div>
                 <span className="block text-[13px] font-medium text-fg-2">Also works at</span>
-                <span className="mb-2 block text-[12px] text-fg-3">Those stores can put them on rotas. Shifts there need their home manager's OK.</span>
+                <span className="mb-2 block text-[12px] text-fg-3">Those {term.stores} can put them on rotas. Shifts there need their home manager's OK.</span>
                 <Chips
                   label="Also works at"
                   value={workStoreIds}
@@ -542,7 +543,7 @@ export function EmployeesPage() {
                 {editAccess === "ASSISTANT"
                   ? "Can manage employees, approve holidays, edit shifts in the calendar, and see shifts to cover and reports."
                   : editAccess === "MANAGER"
-                    ? "Builds rotas and manages staff for their store. They only see other stores you give them access to."
+                    ? `Builds rotas and manages staff for their ${term.store}. They only see other ${term.stores} you give them access to.`
                     : "Sees their own shifts, picks up open shifts and asks for holidays."}
               </p>
               {editAccess === "MANAGER" && isOwner && (locations?.filter((l) => l.id !== editStore).length ?? 0) > 0 && (
@@ -613,13 +614,13 @@ export function EmployeesPage() {
       </Modal>
 
       {/* Manage Locations modal */}
-      <Modal open={showLocations} onClose={() => setShowLocations(false)} title="Stores">
+      <Modal open={showLocations} onClose={() => setShowLocations(false)} title={term.Stores}>
         <div className="flex flex-col gap-4">
           <div className="flex gap-2.5">
             <Input
               id="newLocation"
-              aria-label="New store name"
-              placeholder="New store name"
+              aria-label={`New ${term.store} name`}
+              placeholder={`New ${term.store} name`}
               value={newLocationName}
               onChange={(e) => setNewLocationName(e.target.value)}
               onKeyDown={(e) => {
@@ -654,8 +655,8 @@ export function EmployeesPage() {
                     const n = loc._count?.users || 0;
                     const ok = await confirmAction({
                       title: `Delete ${loc.name}?`,
-                      body: n ? `${n} ${n === 1 ? "person is" : "people are"} based there and will have no home store. Its rotas stay, without a store.` : "Its rotas stay, without a store.",
-                      confirmLabel: "Delete store",
+                      body: n ? `${n} ${n === 1 ? "person is" : "people are"} based there and will have no home ${term.store}. Its rotas stay, without ${term.aStore}.` : `Its rotas stay, without ${term.aStore}.`,
+                      confirmLabel: `Delete ${term.store}`,
                     });
                     if (ok) deleteLocation.mutate(loc.id);
                   }}
@@ -663,7 +664,7 @@ export function EmployeesPage() {
               ))}
             </div>
           ) : (
-            <p className="text-sm text-fg-3">No stores yet. Add one above.</p>
+            <p className="text-sm text-fg-3">No {term.stores} yet. Add one above.</p>
           )}
           <StoreClockAreas stores={(locations ?? []).filter((l) => allowsId(l.id))} />
           <StoreBudgets stores={(locations ?? []).filter((l) => allowsId(l.id))} />
@@ -781,7 +782,7 @@ function StoreRow({ store, elsewhere, onRename, onDelete }: { store: Location; e
     <div className="flex items-center gap-2 py-3">
       {editing ? (
         <Input
-          aria-label="Store name"
+          aria-label={`${term.Store} name`}
           autoFocus
           value={name}
           onChange={(e) => setName(e.target.value)}
@@ -809,7 +810,7 @@ function StoreRow({ store, elsewhere, onRename, onDelete }: { store: Location; e
         </button>
       )}
       {!elsewhere && (
-        <button onClick={onDelete} className="flex h-8 w-8 items-center justify-center rounded-lg text-fg-3 transition-colors hover:bg-bad-soft hover:text-bad" aria-label={`Delete ${store.name}`} title="Delete store">
+        <button onClick={onDelete} className="flex h-8 w-8 items-center justify-center rounded-lg text-fg-3 transition-colors hover:bg-bad-soft hover:text-bad" aria-label={`Delete ${store.name}`} title={`Delete ${term.store}`}>
           <Trash2 className="h-4 w-4" />
         </button>
       )}

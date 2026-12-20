@@ -50,6 +50,9 @@ enum SwapStatus {
 model Business {
   id         String     @id @default(cuid())
   name       String
+  // What the business calls its places of work ("site", "branch"...); null means "store"
+  placeWord       String?
+  placeWordPlural String?
   createdAt  DateTime   @default(now())
   updatedAt  DateTime   @updatedAt
   users      User[]

@@ -19,6 +19,7 @@ import {
   type TimeRange,
   type Tokens,
 } from "./parse";
+import { term } from "../terms";
 
 export interface Access {
   isOwner: boolean;
@@ -86,8 +87,8 @@ const managers = (a: Access) => a.isManager;
 const anyone = () => true;
 
 export const COMMANDS: CommandDef[] = [
-  { id: "add", verbs: ["add", "+"], key: "as", label: "Add a shift", syntax: "add ‹person› ‹day› ‹time› [at ‹store›] [\"note\"]", examples: ["add tom fri 9-5", "add megan sat early", "add @ben 14 dec 12-8 at ormskirk"], group: "Shifts", can: staff, parts: ["‹person›", "‹day›", "‹time›"] },
-  { id: "open", verbs: ["open", "post"], key: "os", label: "Post an open shift", syntax: "open ‹day› ‹time› [at ‹store›] [\"note\"]", examples: ["open sat 12-8", "open fri late at euxton"], group: "Shifts", can: staff, parts: ["‹day›", "‹time›"] },
+  { id: "add", verbs: ["add", "+"], key: "as", label: "Add a shift", syntax: `add ‹person› ‹day› ‹time› [at ‹${term.store}›] ["note"]`, examples: ["add tom fri 9-5", "add megan sat early", "add @ben 14 dec 12-8 at ormskirk"], group: "Shifts", can: staff, parts: ["‹person›", "‹day›", "‹time›"] },
+  { id: "open", verbs: ["open", "post"], key: "os", label: "Post an open shift", syntax: `open ‹day› ‹time› [at ‹${term.store}›] ["note"]`, examples: ["open sat 12-8", "open fri late at euxton"], group: "Shifts", can: staff, parts: ["‹day›", "‹time›"] },
   { id: "move", verbs: ["change", "move"], key: "es", label: "Change a shift", syntax: "edit ‹person or open› ‹day› [‹time›] to ‹changes›", examples: ["edit tom fri to 10-6", "edit tom fri to megan", "edit tom fri to open", "edit open sat 12-8 to tom additional", "edit megan sat to sun 12-8 at ormskirk"], group: "Shifts", can: staff, parts: ["‹person or open›", "‹day›", "to ‹changes›"] },
   { id: "remove", verbs: ["remove", "delete", "rm"], key: "rs", label: "Remove a shift", syntax: "remove ‹person or open› ‹day› [‹time›]", examples: ["remove tom fri", "remove open sat 12-8"], group: "Shifts", can: staff, parts: ["‹person›", "‹day›"] },
   { id: "assign", verbs: ["assign", "give"], key: "gs", label: "Give an open shift to someone", syntax: "assign ‹day› [‹time›] to ‹person›", examples: ["assign sat to tom", "give fri 12-8 to megan"], group: "Shifts", can: staff, parts: ["‹day›", "to ‹person›"] },
@@ -95,24 +96,24 @@ export const COMMANDS: CommandDef[] = [
   { id: "decline", verbs: ["decline", "reject", "deny"], key: "dr", label: "Decline requests", syntax: "decline ‹person› | all", examples: ["decline megan"], group: "Requests", can: staff, parts: ["‹person› or all"] },
   { id: "holiday", verbs: ["holiday", "leave", "book"], key: "rh", label: "Request holiday", syntax: "holiday ‹day or days› [\"reason\"]", examples: ["holiday 22-24 dec", "holiday fri", "holiday 29 dec for 3 days \"family\""], group: "You", can: (a) => a.booksHolidays, parts: ["‹day or days›"] },
   { id: "cover", verbs: ["cover", "cant make", "can't make"], key: "ac", label: "Can't make your shift", syntax: "cover ‹day› [‹time›] [\"reason\"]", examples: ["cover fri", "cover sat \"dentist\""], group: "You", can: (a) => a.booksHolidays, parts: ["‹day›"] },
-  { id: "coverOpen", verbs: ["cover open", "ask team"], key: "at", label: "Ask the team to cover an open shift", syntax: "cover open ‹day› [‹time›] [at ‹store›]", examples: ["cover open sat 12-8"], group: "Shifts", can: staff, parts: ["‹day›", "‹time›"] },
+  { id: "coverOpen", verbs: ["cover open", "ask team"], key: "at", label: "Ask the team to cover an open shift", syntax: `cover open ‹day› [‹time›] [at ‹${term.store}›]`, examples: ["cover open sat 12-8"], group: "Shifts", can: staff, parts: ["‹day›", "‹time›"] },
   { id: "claim", verbs: ["claim", "take", "pickup"], key: "cl", label: "Pick up an open shift", syntax: "claim ‹day› [‹time›]", examples: ["claim sat", "claim fri 12-8"], group: "You", can: (a) => !a.isSystemAdmin, parts: ["‹day›"] },
-  { id: "newRota", verbs: ["new rota", "rota new"], key: "nr", label: "Start a new rota", syntax: "new rota [‹store›] [‹week›] [\"name\"]", examples: ["new rota", "new rota ormskirk 14 dec", "new rota \"Christmas\""], group: "Rotas", can: managers, parts: ["‹store›", "‹week›"] },
-  { id: "publish", verbs: ["publish"], key: "pr", label: "Publish a rota", syntax: "publish [‹store›] [‹week›]", examples: ["publish", "publish euxton", "publish 14 dec"], group: "Rotas", can: managers, parts: ["‹store›", "‹week›"] },
-  { id: "copy", verbs: ["copy", "repeat"], key: "cr", label: "Copy a rota to another week", syntax: "copy [‹store›] [‹week›] to ‹week›", examples: ["copy to 4 jan", "copy ormskirk 14 dec to 28 dec"], group: "Rotas", can: managers, parts: ["‹rota›", "to ‹week›"] },
-  { id: "hours", verbs: ["hours", "hrs"], key: "hr", label: "Hours worked", syntax: "hours [‹person›] [‹period›] [at ‹store›]", examples: ["hours", "hours tom nov", "hours last week"], group: "Answers", ask: true, can: anyone, parts: ["‹person›", "‹period›"] },
+  { id: "newRota", verbs: ["new rota", "rota new"], key: "nr", label: "Start a new rota", syntax: `new rota [‹${term.store}›] [‹week›] ["name"]`, examples: ["new rota", "new rota ormskirk 14 dec", "new rota \"Christmas\""], group: "Rotas", can: managers, parts: [`‹${term.store}›`, "‹week›"] },
+  { id: "publish", verbs: ["publish"], key: "pr", label: "Publish a rota", syntax: `publish [‹${term.store}›] [‹week›]`, examples: ["publish", "publish euxton", "publish 14 dec"], group: "Rotas", can: managers, parts: [`‹${term.store}›`, "‹week›"] },
+  { id: "copy", verbs: ["copy", "repeat"], key: "cr", label: "Copy a rota to another week", syntax: `copy [‹${term.store}›] [‹week›] to ‹week›`, examples: ["copy to 4 jan", "copy ormskirk 14 dec to 28 dec"], group: "Rotas", can: managers, parts: ["‹rota›", "to ‹week›"] },
+  { id: "hours", verbs: ["hours", "hrs"], key: "hr", label: "Hours worked", syntax: `hours [‹person›] [‹period›] [at ‹${term.store}›]`, examples: ["hours", "hours tom nov", "hours last week"], group: "Answers", ask: true, can: anyone, parts: ["‹person›", "‹period›"] },
   { id: "on", verbs: ["on", "working", "who's on", "whos on", "who is on"], label: "Who's working", syntax: "on ‹day›", examples: ["on fri", "on tomorrow"], group: "Answers", ask: true, can: staff, parts: ["‹day›"] },
   { id: "off", verbs: ["off", "away", "who's off", "whos off", "who is off"], label: "Who's on holiday", syntax: "off ‹day›", examples: ["off today", "off 24 dec"], group: "Answers", ask: true, can: staff, parts: ["‹day›"] },
   { id: "next", verbs: ["next shift", "next", "when"], key: "ns", label: "Next shift", syntax: "next [‹person›]", examples: ["next", "next tom"], group: "Answers", ask: true, can: (a) => !a.isSystemAdmin, parts: ["‹person›"] },
-  { id: "store", verbs: ["store"], key: "ss", label: "Switch store", syntax: "store ‹store› | all", examples: ["store ormskirk", "store all"], group: "Stores", can: (a) => a.canManageStaff && a.multiStore, parts: ["‹store›"] },
-  { id: "tab", verbs: ["tab"], key: "nt", label: "Open a store in its own tab", syntax: "tab ‹store›", examples: ["tab euxton"], group: "Stores", can: (a) => a.canManageStaff && a.multiStore, parts: ["‹store›"] },
-  { id: "export", verbs: ["export", "download"], key: "ex", label: "Download an hours report", syntax: "export [‹period›] [pdf | csv] [at ‹store›]", examples: ["export nov", "export last month csv"], group: "Answers", can: (a) => a.isManager || a.isAssistantManager, parts: ["‹period›", "pdf or csv"] },
+  { id: "store", verbs: [...new Set(["store", term.store.toLowerCase()])], key: "ss", label: `Switch ${term.store}`, syntax: `${term.store} ‹${term.store}› | all`, examples: [`${term.store} ormskirk`, `${term.store} all`], group: "Stores", can: (a) => a.canManageStaff && a.multiStore, parts: [`‹${term.store}›`] },
+  { id: "tab", verbs: ["tab"], key: "nt", label: `Open ${term.aStore} in its own tab`, syntax: `tab ‹${term.store}›`, examples: ["tab euxton"], group: "Stores", can: (a) => a.canManageStaff && a.multiStore, parts: [`‹${term.store}›`] },
+  { id: "export", verbs: ["export", "download"], key: "ex", label: "Download an hours report", syntax: `export [‹period›] [pdf | csv] [at ‹${term.store}›]`, examples: ["export nov", "export last month csv"], group: "Answers", can: (a) => a.isManager || a.isAssistantManager, parts: ["‹period›", "pdf or csv"] },
   { id: "disable", verbs: ["disable", "deactivate"], label: "Deactivate someone", syntax: "disable ‹person›", examples: ["disable tom"], group: "People", can: managers, parts: ["‹person›"] },
   { id: "enable", verbs: ["enable", "reactivate"], label: "Reactivate someone", syntax: "enable ‹person›", examples: ["enable tom"], group: "People", can: managers, parts: ["‹person›"] },
   { id: "reset", verbs: ["reset"], label: "Reset someone's password", syntax: "reset ‹person›", examples: ["reset megan"], group: "People", can: staff, parts: ["‹person›"] },
   { id: "edit", verbs: ["edit"], label: "Edit a person or template", syntax: "edit ‹person or template›", examples: ["edit tom", "edit early"], group: "People", can: staff, parts: ["‹person or template›"] },
   { id: "newPerson", verbs: ["new person", "hire", "new employee"], key: "np", label: "Add an employee", syntax: "new person [‹first› ‹last›] [‹email›]", examples: ["new person Sam Patel sam@example.com"], group: "People", can: managers, parts: ["‹first› ‹last›", "‹email›"] },
-  { id: "newTemplate", verbs: ["new template", "template"], key: "tp", label: "Make a shift template", syntax: "new template ‹name› ‹time› [at ‹store›]", examples: ["new template Twilight 5-10"], group: "Shifts", can: managers, parts: ["‹name›", "‹time›"] },
+  { id: "newTemplate", verbs: ["new template", "template"], key: "tp", label: "Make a shift template", syntax: `new template ‹name› ‹time› [at ‹${term.store}›]`, examples: ["new template Twilight 5-10"], group: "Shifts", can: managers, parts: ["‹name›", "‹time›"] },
   { id: "go", verbs: ["go", "goto"], key: "gt", label: "Go to a screen", syntax: "go ‹screen›", examples: ["go reports", "go settings"], group: "App", can: anyone, parts: ["‹screen›"] },
   { id: "theme", verbs: ["theme"], label: "Light, dark or system look", syntax: "theme dark | light | system", examples: ["theme dark"], group: "App", can: anyone, parts: ["dark, light or system"] },
   { id: "readAll", verbs: ["read all", "mark read"], label: "Mark notifications read", syntax: "read all", examples: ["read all"], group: "App", can: anyone, parts: [] },

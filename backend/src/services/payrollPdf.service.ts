@@ -1,4 +1,5 @@
 import { COLOURS, MARGIN, createPdf, drawCards, drawHeader, drawTable, finishPdf, hours, keepTogether, sectionTitle, sizeColumns } from "../lib/pdf.js";
+import { term } from "../lib/terms.js";
 
 // Approved hours for payroll, laid out like the hours report
 
@@ -104,7 +105,7 @@ export function renderPayrollPdf(r: PayrollPdf): Promise<Buffer> {
       pageWidth,
       [
         { label: "Employee", grow: true },
-        { label: "Stores", grow: true },
+        { label: term.Stores, grow: true },
         { label: "Shifts", align: "right" },
         { label: "Paid hrs", align: "right" },
         ...(r.showPay ? [{ label: "Pay rate", align: "right" as const }, { label: "Gross pay", align: "right" as const }] : []),
@@ -139,7 +140,7 @@ export function renderPayrollPdf(r: PayrollPdf): Promise<Buffer> {
         [
           { label: "Date" },
           { label: "Employee", grow: true },
-          { label: "Store", grow: true },
+          { label: term.Store, grow: true },
           { label: "Rota" },
           { label: "Clocked" },
           { label: "Break", align: "right" },
@@ -255,7 +256,7 @@ export function renderPersonPdf(r: PersonPdf): Promise<Buffer> {
       pageWidth,
       [
         { label: "Date", grow: true },
-        ...(multiStore ? [{ label: "Store", grow: true }] : []),
+        ...(multiStore ? [{ label: term.Store, grow: true }] : []),
         { label: "Rota", grow: true },
         { label: "Clocked", grow: true },
         { label: "Break", align: "right" as const },

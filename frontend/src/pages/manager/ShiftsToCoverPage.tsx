@@ -23,6 +23,7 @@ import { formatDuration, shiftHours } from "../../lib/time";
 import type { ShiftToCover } from "../../api/dashboard.api";
 import type { Location, User } from "../../types";
 import { STAFF_ROLES } from "../../types";
+import { term } from "../../lib/terms";
 
 function storeOf(shift: ShiftToCover) {
   return shift.location ?? shift.rota.location?.name ?? null;
@@ -226,7 +227,7 @@ function CoverRow({ shift, people, editable, onAssign, onOpen, onRequestCover, r
               )}
             </>
           ) : (
-            <span className="text-[12px] text-fg-3">No one at {store ?? "the store"} is free then. Ask the team to see who can swap.</span>
+            <span className="text-[12px] text-fg-3">No one at {store ?? `the ${term.store}`} is free then. Ask the team to see who can swap.</span>
           )}
         </div>
       )}

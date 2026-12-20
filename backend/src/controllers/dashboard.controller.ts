@@ -5,6 +5,7 @@ import { findStore } from "../services/location.service.js";
 import { AppError } from "../lib/errors.js";
 import { renderHoursReportPdf } from "../services/reportPdf.service.js";
 import { getVisibleStores } from "../middleware/authorize.js";
+import { term } from "../lib/terms.js";
 
 export const getDashboard: RequestHandler = async (req, res, next) => {
   try {
@@ -112,7 +113,7 @@ export const exportPDF: RequestHandler = async (req, res, next) => {
       ...detail,
       from,
       to,
-      storesLabel: stores ? stores.map((s) => s.name).join(", ") || "No stores" : "All stores",
+      storesLabel: stores ? stores.map((s) => s.name).join(", ") || `No ${term.stores}` : `All ${term.stores}`,
     });
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader("Content-Disposition", `attachment; filename=hours-report-${from}-${to}.pdf`);

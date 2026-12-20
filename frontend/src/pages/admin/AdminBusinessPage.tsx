@@ -26,6 +26,7 @@ import {
 } from "../../hooks/useAdmin";
 import { useBusinesses } from "../../hooks/useBusinesses";
 import { ArrowLeft, Download, LogIn, LogOut, MapPin, Pencil, Plus, Store, Trash2, Users, CalendarDays, History } from "lucide-react";
+import { term } from "../../lib/terms";
 
 const rangeText = (start: string, end: string) => {
   const s = new Date(start);
@@ -72,8 +73,8 @@ export function AdminBusinessPage() {
   const removeStore = (s: { id: string; name: string; _count: { users: number; rotas: number } }) =>
     confirmAction({
       title: `Delete ${s.name}?`,
-      body: `${s._count.users} ${s._count.users === 1 ? "person loses" : "people lose"} their home store and ${s._count.rotas} ${s._count.rotas === 1 ? "rota is" : "rotas are"} kept without a store. This can't be undone.`,
-      confirmLabel: "Delete store",
+      body: `${s._count.users} ${s._count.users === 1 ? "person loses" : "people lose"} their home ${term.store} and ${s._count.rotas} ${s._count.rotas === 1 ? "rota is" : "rotas are"} kept without ${term.aStore}. This can't be undone.`,
+      confirmLabel: `Delete ${term.store}`,
     }).then((ok) => ok && deleteStore.mutate(s.id));
   const signEveryoneOut = () =>
     confirmAction({
@@ -113,7 +114,7 @@ export function AdminBusinessPage() {
       />
       <div className="flex max-w-[1000px] flex-col gap-4 px-4 pb-10 pt-3 md:gap-5 md:px-8 md:pt-0">
         <StatGrid>
-          <StatTile label="Stores" value={b.stores.length} />
+          <StatTile label={term.Stores} value={b.stores.length} />
           <StatTile label="People" value={b.people.length} hint={`${b.people.filter((p) => !p.active).length} deactivated`} />
           <StatTile label="Upcoming shifts" value={b.counts.upcomingShifts} hint="On published rotas" />
           <StatTile label="Open shifts" value={b.counts.openShifts} tone={b.counts.openShifts ? "warn" : undefined} />
@@ -123,16 +124,16 @@ export function AdminBusinessPage() {
 
         <Card padding={false} className="overflow-hidden">
           <CardHeader
-            title={<span className="flex items-center gap-2"><Store className="h-4 w-4 text-fg-3" /> Stores</span>}
+            title={<span className="flex items-center gap-2"><Store className="h-4 w-4 text-fg-3" /> {term.Stores}</span>}
             divided
             actions={
               <Button size="sm" variant="secondary" onClick={() => setStoreDialog({ name: "" })}>
-                <Plus className="h-4 w-4" /> Add store
+                <Plus className="h-4 w-4" /> Add {term.store}
               </Button>
             }
           />
           {!b.stores.length ? (
-            <p className="px-5 py-5 text-sm text-fg-3">No stores yet.</p>
+            <p className="px-5 py-5 text-sm text-fg-3">No {term.stores} yet.</p>
           ) : (
             <ul className="divide-y divide-line-soft">
               {b.stores.map((s) => (
@@ -150,7 +151,7 @@ export function AdminBusinessPage() {
                     label={`Options for ${s.name}`}
                     items={[
                       { label: "Rename", icon: Pencil, onSelect: () => setStoreDialog({ id: s.id, name: s.name }) },
-                      { label: "Delete store", icon: Trash2, onSelect: () => removeStore(s), danger: true },
+                      { label: `Delete ${term.store}`, icon: Trash2, onSelect: () => removeStore(s), danger: true },
                     ]}
                   />
                 </li>
@@ -217,7 +218,7 @@ export function AdminBusinessPage() {
                 <li key={r.id} className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
                   <div className="min-w-0">
                     <p className="text-sm font-medium">
-                      {r.location?.name ?? "No store"} · {rangeText(r.startDate, r.endDate)}
+                      {r.location?.name ?? `No ${term.store}`} · {rangeText(r.startDate, r.endDate)}
                     </p>
                     <p className="text-[13px] text-fg-3">{r._count.shifts} {r._count.shifts === 1 ? "shift" : "shifts"}</p>
                   </div>
@@ -253,12 +254,12 @@ export function AdminBusinessPage() {
       <Modal
         open={!!storeDialog}
         onClose={() => setStoreDialog(null)}
-        title={storeDialog?.id ? "Rename store" : `Add a store to ${b.name}`}
+        title={storeDialog?.id ? `Rename ${term.store}` : `Add ${term.aStore} to ${b.name}`}
         footer={
           <div className={footerClass}>
             <Button variant="secondary" type="button" onClick={() => setStoreDialog(null)}>Cancel</Button>
             <Button type="submit" form="admin-store-form" loading={createStore.isPending || renameStore.isPending} disabled={!storeDialog?.name.trim()}>
-              {storeDialog?.id ? "Rename" : "Add store"}
+              {storeDialog?.id ? "Rename" : `Add ${term.store}`}
             </Button>
           </div>
         }
@@ -272,7 +273,7 @@ export function AdminBusinessPage() {
         >
           <Input
             id="adminStoreName"
-            label="Store name"
+            label={`${term.Store} name`}
             autoComplete="off"
             value={storeDialog?.name ?? ""}
             onChange={(e) => setStoreDialog((d) => (d ? { ...d, name: e.target.value } : d))}

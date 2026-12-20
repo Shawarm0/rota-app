@@ -39,6 +39,7 @@ import { useStoreView } from "../../hooks/useStoreView";
 import { useTabStores } from "../../hooks/useTabStores";
 import { StorePicker } from "../../components/layout/StorePicker";
 import { STAFF_ROLES } from "../../types";
+import { term } from "../../lib/terms";
 
 // More than this in a week gets flagged before publishing
 const LONG_WEEK_HOURS = 48;
@@ -239,7 +240,7 @@ export function RotaBuilderPage() {
       if (target && !allowsId(target.locationId)) {
         // Its store is open in another tab (edited there), or this tab works on another store
         toast(
-          tabStoreId ? "This tab works only on its own store. Open this rota from another tab." : `${target.location?.name ?? "That store"} is open in another tab. Edit this rota there.`,
+          tabStoreId ? `This tab works only on its own ${term.store}. Open this rota from another tab.` : `${target.location?.name ?? `That ${term.store}`} is open in another tab. Edit this rota there.`,
           "info",
         );
       } else {
@@ -1050,7 +1051,7 @@ export function RotaBuilderPage() {
                                   issues.length > 0 && "outline outline-[1.5px] outline-offset-[-1.5px] outline-bad",
                                   editingShift?.shift?.localId === s.localId && "ring-2 ring-iris ring-offset-2",
                                 )}
-                                title={issues.length ? issues.join(" · ") : s.crossStoreStatus === "PENDING" ? "Waiting for their home store manager to approve" : s.notes || undefined}
+                                title={issues.length ? issues.join(" · ") : s.crossStoreStatus === "PENDING" ? `Waiting for their home ${term.store} manager to approve` : s.notes || undefined}
                                 aria-label={`${emp.firstName} ${emp.lastName}, ${s.startTime} to ${s.endTime}${issues.length ? `. ${issues.join(", ")}` : ""}. Edit shift`}
                               >
                                 <span className="block text-[12.5px] font-semibold leading-4">{s.startTime} – {s.endTime}</span>
@@ -1192,7 +1193,7 @@ export function RotaBuilderPage() {
           />
           <Select
             id="locationId"
-            label="Store"
+            label={term.Store}
             options={locationOptions}
             value={newRota.locationId}
             onChange={(e) => setNewRota((r) => ({ ...r, locationId: e.target.value }))}
@@ -1204,7 +1205,7 @@ export function RotaBuilderPage() {
             value={newRota.name}
             onChange={(e) => setNewRota((r) => ({ ...r, name: e.target.value }))}
           />
-          <p className="-mt-1 text-[13px] text-fg-3">With a store picked, only people who work there are shown.</p>
+          <p className="-mt-1 text-[13px] text-fg-3">With {term.aStore} picked, only people who work there are shown.</p>
         </form>
       </Modal>
 

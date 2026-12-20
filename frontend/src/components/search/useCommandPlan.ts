@@ -23,6 +23,7 @@ import * as holidayApi from "../../api/holiday.api";
 import * as dashboardApi from "../../api/dashboard.api";
 import { toast } from "../ui/Toast";
 import type { Rota, Shift } from "../../types";
+import { term } from "../../lib/terms";
 
 export interface PlanField {
   label: string;
@@ -209,7 +210,7 @@ export function useCommandPlan(
       const ok = canEditStore(args.store.name);
       return {
         store: ok ? args.store : null,
-        field: { label: "Store", value: args.store.name, state: ok ? "ok" : "bad", hint: ok ? undefined : lockedHere || view.lockedElsewhere.has(args.store.id) ? "Not in this tab" : "You can't change this store" },
+        field: { label: term.Store, value: args.store.name, state: ok ? "ok" : "bad", hint: ok ? undefined : lockedHere || view.lockedElsewhere.has(args.store.id) ? "Not in this tab" : `You can't change this ${term.store}` },
       };
     }
     const home = p ? data.stores.find((s) => s.id === p.locationId) : null;
@@ -218,7 +219,7 @@ export function useCommandPlan(
       (home && canEditStore(home.name) ? home : null) ??
       data.stores.find((s) => canEditStore(s.name)) ??
       null;
-    return { store: pick, field: { label: "Store", value: pick?.name ?? "No store", state: "auto", hint: data.stores.length > 1 ? "add “at ‹store›” to change" : undefined } };
+    return { store: pick, field: { label: term.Store, value: pick?.name ?? `No ${term.store}`, state: "auto", hint: data.stores.length > 1 ? `add “at ‹${term.store}›” to change` : undefined } };
   };
   const theirShifts = (pid: string | undefined) => (dayShifts ?? []).filter((s) => s.userId === pid && s.date.slice(0, 10) === date && s.status !== "AVAILABLE");
   const who = args.me ? (me as PersonLike | null) : (args.person?.person ?? null);
@@ -311,7 +312,7 @@ export function useCommandPlan(
       }
       if (args.newStore) {
         const ok = canEditStore(args.newStore.name);
-        changes.push({ label: "Store", value: args.newStore.name, state: ok ? "ok" : "bad", hint: ok ? undefined : lockedHere || view.lockedElsewhere.has(args.newStore.id) ? "Not in this tab" : "You can't change this store" });
+        changes.push({ label: term.Store, value: args.newStore.name, state: ok ? "ok" : "bad", hint: ok ? undefined : lockedHere || view.lockedElsewhere.has(args.newStore.id) ? "Not in this tab" : `You can't change this ${term.store}` });
         data_.location = args.newStore.name;
       }
       if (args.newPerson && !args.newPerson.person) {
@@ -347,7 +348,7 @@ export function useCommandPlan(
         (data_.status === undefined || data_.status === target.status) &&
         (data_.notes === undefined || data_.notes === (target.notes ?? ""));
       if (sameAsNow) notes.push({ tone: "warn", text: "That's how it is now" });
-      fields.push(...(changes.length ? changes : [{ label: "Change", value: null, state: "missing" as const, hint: "to ‹time, day, person, open, store or type›" }]));
+      fields.push(...(changes.length ? changes : [{ label: "Change", value: null, state: "missing" as const, hint: `to ‹time, day, person, open, ${term.store} or type›` }]));
 
       // Things to know about the person it's going to, or the new time
       const checkDay = !newDate || data_.date === date;
@@ -530,7 +531,7 @@ export function useCommandPlan(
           ...candidates.map(({ p, st }) => ({
             id: `give-${p.id}`,
             label: fullName(p),
-            sub: `${st.text}${p.locationId && p.locationId !== storeId ? ` · based at ${data.stores.find((x) => x.id === p.locationId)?.name ?? "another store"}` : ""}`,
+            sub: `${st.text}${p.locationId && p.locationId !== storeId ? ` · based at ${data.stores.find((x) => x.id === p.locationId)?.name ?? `another ${term.store}`}` : ""}`,
             person: p,
             group: "Who gets it",
             action: "Give shift",
@@ -561,7 +562,7 @@ export function useCommandPlan(
         ...cross.map((r) => ({
           id: `c-${r.id}`,
           personId: r.user.id,
-          label: `${fullName(r.user)}: shift at ${r.store ?? "another store"}`,
+          label: `${fullName(r.user)}: shift at ${r.store ?? `another ${term.store}`}`,
           sub: `${day(fromDateString(r.date.slice(0, 10)))} · ${r.startTime}–${r.endTime}`,
           decide: (yes: boolean) => decideCross.mutate({ id: r.id, approve: yes }),
         })),
@@ -660,7 +661,7 @@ export function useCommandPlan(
       if (args.time && all.length && !matched) notes.push({ tone: "warn", text: `No open shift at ${args.time.start}–${args.time.end}; pick one below` });
       if (target) fields.push({ label: "Open shift", value: `${span(target.startTime, target.endTime)}${storeOfShift(target) ? ` at ${storeOfShift(target)}` : ""}`, state: "ok" });
       else if (all.length > 1) fields.push({ label: "Open shift", value: null, state: "missing", hint: "‹time›, or pick below" });
-      if (target) notes.push({ tone: "info", text: `Sends an alert to ${storeOfShift(target) ?? "the store"}'s staff so someone can pick it up` });
+      if (target) notes.push({ tone: "info", text: `Sends an alert to ${storeOfShift(target) ?? `the ${term.store}`}'s staff so someone can pick it up` });
       return {
         title: "Ask the team to cover an open shift",
         fields,
@@ -719,14 +720,14 @@ export function useCommandPlan(
       const end = addDays(start, 13);
       const clash = data.rotas.find((r) => r.locationId === store?.id && r.startDate.slice(0, 10) <= toDateString(end) && r.endDate.slice(0, 10) >= toDateString(start));
       const fields: PlanField[] = [
-        { label: "Store", value: store?.name ?? "No store", state: !storeOk ? "bad" : args.store ? "ok" : "auto", hint: storeOk ? undefined : "You can't change this store here" },
+        { label: term.Store, value: store?.name ?? `No ${term.store}`, state: !storeOk ? "bad" : args.store ? "ok" : "auto", hint: storeOk ? undefined : `You can't change this ${term.store} here` },
         { label: "Weeks", value: `${day(start)} – ${day(end)}`, state: args.date ? "ok" : "auto", hint: args.date ? undefined : latest ? `after the ${latest.endDate.slice(0, 10) >= today ? "latest" : "last"} rota` : undefined },
       ];
       if (args.name) fields.push({ label: "Name", value: args.name, state: "ok" });
       return {
         title: "Start a new rota",
         fields,
-        notes: [...leftoverNote, ...(clash ? [{ tone: "warn" as const, text: `${store?.name ?? "This store"} already has a rota for ${day(fromDateString(clash.startDate.slice(0, 10)))} – ${day(fromDateString(clash.endDate.slice(0, 10)))}` }] : [])],
+        notes: [...leftoverNote, ...(clash ? [{ tone: "warn" as const, text: `${store?.name ?? `This ${term.store}`} already has a rota for ${day(fromDateString(clash.startDate.slice(0, 10)))} – ${day(fromDateString(clash.endDate.slice(0, 10)))}` }] : [])],
         ready: storeOk && !!store,
         runLabel: "Create rota",
         run: done(() =>
@@ -879,16 +880,16 @@ export function useCommandPlan(
       const elsewhere = !!s && view.lockedElsewhere.has(s.id);
       const blocked = !!view.locked && def.id === "store";
       const fields: PlanField[] = [
-        args.allStores ? { label: "Store", value: "All stores", state: "ok" } : s ? { label: "Store", value: s.name, state: elsewhere ? "bad" : "ok", hint: elsewhere ? "Open in another tab" : undefined } : { label: "Store", value: null, state: "missing" },
+        args.allStores ? { label: term.Store, value: `All ${term.stores}`, state: "ok" } : s ? { label: term.Store, value: s.name, state: elsewhere ? "bad" : "ok", hint: elsewhere ? "Open in another tab" : undefined } : { label: term.Store, value: null, state: "missing" },
       ];
       return {
-        title: def.id === "store" ? "Switch this tab's store" : "Open a store in its own tab",
+        title: def.id === "store" ? `Switch this tab's ${term.store}` : `Open ${term.aStore} in its own tab`,
         fields,
-        notes: [...leftoverNote, ...(blocked ? [{ tone: "warn" as const, text: "This tab works only on its own store" }] : [])],
+        notes: [...leftoverNote, ...(blocked ? [{ tone: "warn" as const, text: `This tab works only on its own ${term.store}` }] : [])],
         ready: !blocked && !elsewhere && (args.allStores || !!s),
         runLabel: def.id === "store" ? "Switch" : "Open tab",
         run: done(() => (def.id === "store" ? view.setGlobalStore(args.allStores ? null : s!.id) : view.popOut(s!.id))),
-        next: s || args.allStores ? undefined : def.id === "store" ? "‹store› or all" : "‹store›",
+        next: s || args.allStores ? undefined : def.id === "store" ? `‹${term.store}› or all` : `‹${term.store}›`,
         choices:
           !s && !args.allStores
             ? data.stores.filter((st) => !view.lockedElsewhere.has(st.id)).map((st) => ({ id: `st-${st.id}`, label: st.name, fill: `${match.verb} ${st.name.toLowerCase()}` }))
@@ -958,10 +959,10 @@ export function useCommandPlan(
       const fields: PlanField[] = [
         args.name ? { label: "Name", value: args.name, state: "ok" } : { label: "Name", value: null, state: "missing" },
         timeField(),
-        { label: "Store", value: store?.name ?? "Every store", state: !storeOk ? "bad" : store ? "ok" : "auto", hint: storeOk ? undefined : "You can't change this store here" },
+        { label: term.Store, value: store?.name ?? `Every ${term.store}`, state: !storeOk ? "bad" : store ? "ok" : "auto", hint: storeOk ? undefined : `You can't change this ${term.store} here` },
       ];
       const everyStoreOk = !!store || (perms.isOwner && canEditStoreId(null));
-      if (!everyStoreOk && !store) fields[2] = { label: "Store", value: null, state: "missing", hint: "add “at ‹store›”" };
+      if (!everyStoreOk && !store) fields[2] = { label: term.Store, value: null, state: "missing", hint: `add “at ‹${term.store}›”` };
       return {
         title: "Make a shift template",
         fields,
@@ -970,7 +971,7 @@ export function useCommandPlan(
         runLabel: "Create template",
         run: done(() => createTemplate.mutate({ name: args.name!, startTime: args.time!.start, endTime: args.time!.end, locationId: store?.id ?? null, notes: null })),
         alt: { label: "Open templates", run: go("/manager/shift-templates") },
-        next: nextMissing(fields, ["‹name›", "‹time›", "at ‹store›"]),
+        next: nextMissing(fields, ["‹name›", "‹time›", `at ‹${term.store}›`]),
       };
     }
 
@@ -1011,7 +1012,7 @@ export function useCommandPlan(
         title: "Download an hours report",
         fields: [
           { label: "When", value: `${day(p.from)} – ${day(p.to)}`, state: args.period ? "ok" : "auto", hint: args.period ? undefined : "add a month or “last week”" },
-          { label: "Stores", value: store?.name ?? "All stores", state: args.store ? "ok" : "auto" },
+          { label: term.Stores, value: store?.name ?? `All ${term.stores}`, state: args.store ? "ok" : "auto" },
           { label: "File", value: fmt.toUpperCase(), state: args.format ? "ok" : "auto" },
         ],
         notes: leftoverNote,

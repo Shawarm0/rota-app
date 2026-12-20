@@ -1,4 +1,5 @@
 import type { Position } from "../api/time.api";
+import { term } from "./terms";
 
 // Where the phone is right now, for clocking in. Asks permission the first time.
 // Fails with a message a person can act on.
@@ -12,7 +13,7 @@ export function currentPosition(): Promise<Position> {
       (p) => resolve({ latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: p.coords.accuracy }),
       (err) => {
         if (err.code === err.PERMISSION_DENIED) {
-          reject(new Error("Rota needs your location to clock in at this store. Allow location for this site in your browser or phone settings, then try again."));
+          reject(new Error(`Rota needs your location to clock in at this ${term.store}. Allow location for this site in your browser or phone settings, then try again.`));
         } else if (err.code === err.TIMEOUT) {
           reject(new Error("Finding where you are took too long. Try again, ideally near a window."));
         } else {

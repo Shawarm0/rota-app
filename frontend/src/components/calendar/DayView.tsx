@@ -19,6 +19,7 @@ import {
   statusNote,
   workedHours,
 } from "./calendarUtils";
+import { term } from "../../lib/terms";
 
 export interface DayViewProps {
   day: Date;
@@ -103,7 +104,7 @@ export function DayView({ day, shifts, holidays, colorOf, canEdit, onEdit, onPic
             id: store || "none",
             header: multiStore ? (
               <div className="flex items-baseline gap-2">
-                <h3 className="text-[13px] font-semibold text-fg">{store || "No store"}</h3>
+                <h3 className="text-[13px] font-semibold text-fg">{store || `No ${term.store}`}</h3>
                 <span className="tnum text-xs text-fg-3">
                   {storeShifts.length} {storeShifts.length === 1 ? "shift" : "shifts"} · {formatDuration(workedHours(storeShifts))}
                 </span>
@@ -179,7 +180,7 @@ export function DayList({ shifts, colorOf, canEdit, onEdit, onPick, showStore }:
         <section key={store || "none"}>
           {showStore && (
             <div className="flex items-baseline gap-2 bg-gray-50 px-4 py-2 text-xs">
-              <h3 className="font-semibold text-fg-2">{store || "No store"}</h3>
+              <h3 className="font-semibold text-fg-2">{store || `No ${term.store}`}</h3>
               <span className="tnum text-fg-3">{storeShifts.length} {storeShifts.length === 1 ? "shift" : "shifts"}</span>
             </div>
           )}

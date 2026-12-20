@@ -64,6 +64,8 @@ export interface User {
   category?: { id: string; name: string; color: string } | null;
   active?: boolean;
   phone?: string | null;
+  // Their business, and what it calls its places of work (null means "store") (from /auth/me)
+  business?: { id: string; name: string; placeWord: string | null; placeWordPlural: string | null } | null;
   // Phone alert groups they've switched off (from /auth/me)
   mutedAlerts?: string[];
   // Secret for their calendar feed link; null when the feed is off (from /auth/me)
