@@ -125,7 +125,7 @@ export function drawCards(doc: Doc, pageWidth: number, cards: { label: string; v
     // A long figure (e.g. £12,345.67) gets smaller rather than wrapping
     let size = 16;
     while (size > 9 && doc.font("Body-Bold").fontSize(size).widthOfString(card.value) > cardWidth - 20) size -= 1;
-    doc.font("Body-Bold").fontSize(size).fillColor(card.colour ?? COLOURS.text).text(card.value, x + 10, cardTop + 26 + (16 - size) / 2, { width: cardWidth - 20 });
+    doc.font("Body-Bold").fontSize(size).fillColor(card.colour ?? COLOURS.text).text(card.value, x + 10, cardTop + 26 + (16 - size) / 2, { lineBreak: false });
   });
   doc.y = cardTop + 54 + 24;
 }

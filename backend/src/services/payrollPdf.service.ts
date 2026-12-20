@@ -21,6 +21,8 @@ export interface PayrollShift {
   clocked: string;
   breakMinutes: number;
   minutes: number;
+  // Hourly rate in pence (owners only)
+  rate?: number | null;
   pence: number | null;
   // Times changed by a manager, or a clock-out undone
   changed: boolean;
@@ -156,5 +158,121 @@ export function renderPayrollPdf(r: PayrollPdf): Promise<Buffer> {
   doc.y = lineY + 24;
 
   finishPdf(doc, pageWidth, `${r.businessName} · Payroll hours`);
+  return done;
+}
+
+// One person's hours and pay for the period, every shift listed, ready to print and sign
+export interface PersonPdf {
+  businessName: string;
+  storesLabel: string;
+  generatedBy: string;
+  from: string;
+  to: string;
+  showPay: boolean;
+  waiting: number;
+  name: string;
+  rates: number[];
+  noRate: boolean;
+  shifts: PayrollShift[];
+}
+
+export function renderPersonPdf(r: PersonPdf): Promise<Buffer> {
+  const { doc, done, pageWidth } = createPdf(`${r.name}: hours ${r.from} to ${r.to}`);
+  drawHeader(doc, {
+    title: r.name,
+    businessName: `${r.businessName} · ${r.showPay ? "Hours and pay" : "Hours worked"}`,
+    from: r.from,
+    to: r.to,
+    storesLabel: r.storesLabel,
+    generatedBy: r.generatedBy,
+  });
+
+  const minutes = r.shifts.reduce((m, s) => m + s.minutes, 0);
+  const pence = r.shifts.reduce((m, s) => m + (s.pence ?? 0), 0);
+  const rotaShifts = r.shifts.filter((s) => s.rota).length;
+  const rate = rateText({ name: r.name, stores: [], shifts: 0, minutes, pence, rates: r.rates, noRate: r.noRate });
+  drawCards(doc, pageWidth, [
+    { label: "Paid hours", value: hours(minutes / 60) },
+    ...(r.showPay
+      ? [
+          { label: "Hourly rate", value: rate, colour: rate === "No rate" ? COLOURS.bad : undefined },
+          { label: "Gross pay", value: r.noRate && !pence ? "—" : money(pence) },
+        ]
+      : []),
+    { label: "Shifts", value: String(r.shifts.length) },
+    ...(r.showPay ? [] : [{ label: "Not on rota", value: String(r.shifts.length - rotaShifts), colour: r.shifts.length > rotaShifts ? COLOURS.extra : undefined }]),
+    { label: "Not approved", value: String(r.waiting), colour: r.waiting ? COLOURS.bad : undefined },
+  ]);
+
+  if (r.waiting) {
+    doc.font("Body-Bold").fontSize(9.5).fillColor(COLOURS.bad)
+      .text(`${r.waiting} ${r.waiting === 1 ? "entry in this period isn't" : "entries in this period aren't"} approved yet, so ${r.waiting === 1 ? "it isn't" : "they aren't"} included. Approve ${r.waiting === 1 ? "it" : "them"} on Timesheets and export again.`, MARGIN, doc.y - 12, { width: pageWidth });
+    doc.moveDown(1.2);
+  }
+
+  const changed = r.shifts.some((s) => s.changed);
+  const notes = [
+    "Approved hours only. Paid hours are clocked time less breaks.",
+    r.showPay && r.noRate ? "Hours with no pay rate aren't in gross pay." : "",
+    changed ? "* Times changed by a manager, or a clock-out undone." : "",
+  ].filter(Boolean);
+  sectionTitle(doc, "Shifts worked", notes.join(" "));
+  if (!r.shifts.length) {
+    doc.font("Body").fontSize(10).fillColor(COLOURS.muted).text("No approved hours in this period.");
+    doc.moveDown(1);
+  } else {
+    const multiStore = new Set(r.shifts.map((s) => s.store)).size > 1;
+    const rows = r.shifts.map((s) => [
+      dayText(s.date),
+      ...(multiStore ? [s.store || "—"] : []),
+      s.rota || "Not on rota",
+      `${s.clocked}${s.changed ? " *" : ""}`,
+      s.breakMinutes ? `${s.breakMinutes}m` : "—",
+      hours(s.minutes / 60),
+      ...(r.showPay ? [s.rate == null ? "No rate" : money(s.rate), s.pence === null ? "—" : money(s.pence)] : []),
+    ]);
+    const totals = ["Total", ...(multiStore ? [""] : []), "", "", "", hours(minutes / 60), ...(r.showPay ? ["", money(pence)] : [])];
+    // Pay adds two columns, so the text gets a little smaller
+    const style = r.showPay || multiStore ? { fontSize: 8.5, padding: 6 } : {};
+    const columns = sizeColumns(
+      doc,
+      pageWidth,
+      [
+        { label: "Date", grow: true },
+        ...(multiStore ? [{ label: "Store", grow: true }] : []),
+        { label: "Rota", grow: true },
+        { label: "Clocked", grow: true },
+        { label: "Break", align: "right" as const },
+        { label: "Paid hrs", align: "right" as const },
+        ...(r.showPay ? [{ label: "Rate", align: "right" as const }, { label: "Pay", align: "right" as const }] : []),
+      ],
+      rows,
+      totals,
+      style,
+    );
+    drawTable(
+      doc,
+      pageWidth,
+      columns,
+      rows,
+      totals,
+      (col, cell) => (col.label === "Rota" && cell === "Not on rota" ? COLOURS.extra : col.label === "Rate" && cell === "No rate" ? COLOURS.bad : undefined),
+      style,
+    );
+  }
+
+  // Both sides can sign it off
+  keepTogether(doc, 70);
+  doc.moveDown(0.5);
+  const lineY = doc.y + 28;
+  const third = pageWidth / 3;
+  ["Employee signature", "Manager signature", "Date"].forEach((label, i) => {
+    const x = MARGIN + i * third;
+    doc.moveTo(x, lineY).lineTo(x + third - 16, lineY).lineWidth(0.7).strokeColor(COLOURS.muted).stroke();
+    doc.font("Body").fontSize(8).fillColor(COLOURS.muted).text(label.toUpperCase(), x, lineY + 5, { width: third - 16, lineBreak: false });
+  });
+  doc.y = lineY + 24;
+
+  finishPdf(doc, pageWidth, `${r.businessName} · ${r.name}`);
   return done;
 }
