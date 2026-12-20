@@ -190,9 +190,11 @@ timeRoutes.get(
   handle(async (req, res) => {
     const { from, to } = range(req.query);
     const format = req.query.format === "detail" ? "detail" : "summary";
+    // One person's hours only
+    const person = typeof req.query.person === "string" && req.query.person ? req.query.person : undefined;
     // A printable PDF, laid out like the hours report
     if (req.query.file === "pdf") {
-      const { pdf, waiting, filename } = await time.exportPdf(req, from, to, storeList(req.query.stores), format);
+      const { pdf, waiting, filename } = await time.exportPdf(req, from, to, storeList(req.query.stores), format, person);
       res.setHeader("Content-Type", "application/pdf");
       res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
       res.setHeader("X-Waiting-Approval", String(waiting));
@@ -200,7 +202,7 @@ timeRoutes.get(
       res.send(pdf);
       return;
     }
-    const { csv, waiting, filename } = await time.exportCsv(req, from, to, storeList(req.query.stores), format);
+    const { csv, waiting, filename } = await time.exportCsv(req, from, to, storeList(req.query.stores), format, person);
     res.setHeader("Content-Type", "text/csv; charset=utf-8");
     res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
     res.setHeader("X-Waiting-Approval", String(waiting));

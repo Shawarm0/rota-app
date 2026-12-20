@@ -22,9 +22,10 @@ import { pounds } from "../../lib/money";
 import { useStoreView } from "../../hooks/useStoreView";
 import { usePermissions } from "../../hooks/usePermissions";
 import { useApproveEntries, useCreateEntry, useDeleteEntry, useTimesheet, useUpdateEntry } from "../../hooks/useTime";
+import { useUsers } from "../../hooks/useUsers";
 import * as timeApi from "../../api/time.api";
 import type { SheetEntry, SheetShift } from "../../api/time.api";
-import { Check, ChevronLeft, ChevronRight, Download, Pencil, Plus, Timer, Trash2 } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Download, FileText, Pencil, Plus, Timer, Trash2 } from "lucide-react";
 
 const timeOf = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 const localDate = (iso: string) => toDateString(new Date(iso));
@@ -87,6 +88,17 @@ export function TimesheetsPage() {
   const [exportRange, setExportRange] = useState<"week" | "lastWeek" | "month" | "lastMonth">("week");
   const [exportFormat, setExportFormat] = useState<"summary" | "detail">("summary");
   const [exportFile, setExportFile] = useState<"csv" | "pdf">("csv");
+  // "" is everyone; otherwise one person's hours
+  const [exportPerson, setExportPerson] = useState("");
+  const { data: allPeople } = useUsers();
+  const openExport = (personId = "") => {
+    setExportPerson(personId);
+    if (personId) {
+      setExportFile("pdf");
+      setExportRange("week");
+    }
+    setExporting(true);
+  };
   const [downloading, setDownloading] = useState(false);
 
   const showPay = !!data?.showPay;
@@ -117,9 +129,9 @@ export function TimesheetsPage() {
 
   // Per person for the week
   const people = useMemo(() => {
-    const map = new Map<string, { name: string; rota: number; worked: number; pay: number; noRate: boolean }>();
+    const map = new Map<string, { id: string; name: string; rota: number; worked: number; pay: number; noRate: boolean }>();
     const row = (u: { id: string; firstName: string; lastName: string }) => {
-      const r = map.get(u.id) ?? { name: `${u.firstName} ${u.lastName}`, rota: 0, worked: 0, pay: 0, noRate: false };
+      const r = map.get(u.id) ?? { id: u.id, name: `${u.firstName} ${u.lastName}`, rota: 0, worked: 0, pay: 0, noRate: false };
       map.set(u.id, r);
       return r;
     };
@@ -195,7 +207,7 @@ export function TimesheetsPage() {
     }[exportRange];
     setDownloading(true);
     try {
-      const { waiting } = await timeApi.exportPayroll(range[0], range[1], stores, exportFormat, exportFile);
+      const { waiting } = await timeApi.exportPayroll(range[0], range[1], stores, exportFormat, exportFile, exportPerson || undefined);
       setExporting(false);
       toast(
         waiting ? `Downloaded. ${waiting} ${waiting === 1 ? "entry isn't" : "entries aren't"} approved yet, so ${waiting === 1 ? "it's" : "they're"} not included.` : "Downloaded",
@@ -214,6 +226,13 @@ export function TimesheetsPage() {
     for (const e of data?.entries ?? []) map.set(e.userId, `${e.user.firstName} ${e.user.lastName}`);
     return [...map].sort((a, b) => a[1].localeCompare(b[1]));
   }, [data]);
+  // Anyone who could have hours: this week's people plus the rest of the team
+  const exportChoices = useMemo(() => {
+    const map = new Map(peopleChoices);
+    for (const u of allPeople ?? []) if (!map.has(u.id)) map.set(u.id, `${u.firstName} ${u.lastName}`);
+    return [...map].sort((a, b) => a[1].localeCompare(b[1]));
+  }, [peopleChoices, allPeople]);
+  const exportName = exportChoices.find(([id]) => id === exportPerson)?.[1];
 
   return (
     <>
@@ -230,7 +249,7 @@ export function TimesheetsPage() {
             <Button variant="secondary" onClick={() => openAdd()}>
               <Plus className="h-4 w-4" /> Add hours
             </Button>
-            <Button onClick={() => setExporting(true)}>
+            <Button onClick={() => openExport()}>
               <Download className="h-4 w-4" /> Export for payroll
             </Button>
           </>
@@ -376,12 +395,13 @@ export function TimesheetsPage() {
                   <th className="px-2 py-2 text-right font-normal">Rota'd</th>
                   <th className="px-2 py-2 text-right font-normal">Worked</th>
                   <th className="px-2 py-2 text-right font-normal">Difference</th>
-                  {showPay && <th className="px-4 py-2 text-right font-normal sm:px-5">Pay</th>}
+                  {showPay && <th className="px-2 py-2 text-right font-normal">Pay</th>}
+                  <th className="w-12 px-2 py-2 pr-3 sm:pr-4"><span className="sr-only">Download</span></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line-soft">
                 {people.map((p) => (
-                  <tr key={p.name}>
+                  <tr key={p.id}>
                     <td className="px-4 py-2 sm:px-5">{p.name}</td>
                     <td className="px-2 py-2 text-right">{durationText(p.rota)}</td>
                     <td className="px-2 py-2 text-right">{durationText(p.worked)}</td>
@@ -389,11 +409,22 @@ export function TimesheetsPage() {
                       {p.worked === p.rota ? "—" : `${p.worked > p.rota ? "+" : "−"}${durationText(Math.abs(p.worked - p.rota))}`}
                     </td>
                     {showPay && (
-                      <td className="px-4 py-2 text-right sm:px-5">
+                      <td className="px-2 py-2 text-right">
                         {p.noRate && !p.pay ? <span className="text-fg-3">No rate</span> : pounds(p.pay)}
                         {p.noRate && p.pay > 0 && <span className="text-fg-3"> + hours with no rate</span>}
                       </td>
                     )}
+                    <td className="px-2 py-1 pr-3 text-right sm:pr-4">
+                      <button
+                        type="button"
+                        onClick={() => openExport(p.id)}
+                        title={`Download ${p.name}'s ${showPay ? "hours and pay" : "hours"} as a PDF`}
+                        aria-label={`Download ${p.name}'s ${showPay ? "hours and pay" : "hours"} as a PDF`}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-fg-3 transition-colors hover:bg-canvas hover:text-fg focus-visible:outline-2 focus-visible:outline-iris"
+                      >
+                        <FileText className="h-4 w-4" />
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -460,8 +491,12 @@ export function TimesheetsPage() {
       <Modal
         open={exporting}
         onClose={() => setExporting(false)}
-        title="Export for payroll"
-        description="Approved hours as a spreadsheet for Excel or your payroll software, or as a PDF to print and sign off"
+        title={exportName ? `Export ${exportName}'s hours` : "Export for payroll"}
+        description={
+          exportName
+            ? `${exportName}'s approved hours${showPay ? " and pay" : ""}, shift by shift, as a PDF to print and sign or a spreadsheet`
+            : "Approved hours as a spreadsheet for Excel or your payroll software, or as a PDF to print and sign off"
+        }
         footer={
           <div className="ml-auto flex gap-2">
             <Button variant="secondary" onClick={() => setExporting(false)}>Cancel</Button>
@@ -481,6 +516,15 @@ export function TimesheetsPage() {
               <option value="lastMonth">Last month</option>
             </select>
           </label>
+          <label className="flex flex-col gap-1.5">
+            <span className="text-[13px] font-medium text-fg-2">Who</span>
+            <select value={exportPerson} onChange={(e) => setExportPerson(e.target.value)} className={`${compactFieldClass} h-[38px] cursor-pointer`}>
+              <option value="">Everyone</option>
+              {exportChoices.map(([id, name]) => (
+                <option key={id} value={id}>{name}</option>
+              ))}
+            </select>
+          </label>
           <div className="flex flex-col gap-1.5">
             <span className="text-[13px] font-medium text-fg-2">File</span>
             <Segmented<"csv" | "pdf">
@@ -493,20 +537,27 @@ export function TimesheetsPage() {
               ]}
             />
           </div>
-          <div className="flex flex-col gap-1.5">
-            <span className="text-[13px] font-medium text-fg-2">What's in it</span>
-            <Segmented<"summary" | "detail">
-              label="What's in it"
-              value={exportFormat}
-              onChange={setExportFormat}
-              options={[
-                { value: "summary", label: "Total per person" },
-                { value: "detail", label: "Every shift" },
-              ]}
-            />
-          </div>
+          {/* One person's PDF always lists every shift with their total */}
+          {!(exportPerson && exportFile === "pdf") && (
+            <div className="flex flex-col gap-1.5">
+              <span className="text-[13px] font-medium text-fg-2">What's in it</span>
+              <Segmented<"summary" | "detail">
+                label="What's in it"
+                value={exportFormat}
+                onChange={setExportFormat}
+                options={[
+                  { value: "summary", label: exportPerson ? "Their total" : "Total per person" },
+                  { value: "detail", label: "Every shift" },
+                ]}
+              />
+            </div>
+          )}
           <p className="text-[13px] text-fg-3">
-            {exportFile === "pdf" && exportFormat === "detail" ? "Each person's total, then every shift. " : ""}
+            {exportPerson && exportFile === "pdf"
+              ? "Every shift they worked, their total, and lines for you both to sign. "
+              : exportFile === "pdf" && exportFormat === "detail"
+                ? "Each person's total, then every shift. "
+                : ""}
             {showPay ? "Includes hourly rates and pay." : "Hours only. The owner's export includes pay."} Hours waiting for approval aren't included.
           </p>
         </div>

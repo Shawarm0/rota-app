@@ -6,7 +6,7 @@ import { shiftsAtStores, type Store } from "../lib/storeScope.js";
 import { UNDO_CLOCK_OUT_MINUTES, addDays, londonParts, shiftMinutes, toMinutes, workedMinutes } from "../lib/clock.js";
 import { payFor, rateOn, ratesFor } from "./pay.service.js";
 import { DEFAULT_CLOCK_RADIUS, judgeClockIn } from "../lib/geo.js";
-import { renderPayrollPdf } from "./payrollPdf.service.js";
+import { renderPayrollPdf, renderPersonPdf } from "./payrollPdf.service.js";
 
 // Clocking in and out, and the timesheets managers approve and send to payroll
 
@@ -368,9 +368,11 @@ const hours = (minutes: number) => (minutes / 60).toFixed(2);
 const pounds = (pence: number) => (pence / 100).toFixed(2);
 
 // Approved hours for payroll: each shift worked and a total per person. Owners get pay; store managers hours.
-async function payrollData(req: Request, from: string, to: string, storeIds: string[] | undefined) {
+// With a person, only their hours.
+async function payrollData(req: Request, from: string, to: string, storeIds: string[] | undefined, personId?: string) {
   const sheet = await timesheet(req, from, to, storeIds);
-  const approved = sheet.entries.filter((e) => e.status === "APPROVED");
+  const entries = personId ? sheet.entries.filter((e) => e.userId === personId) : sheet.entries;
+  const approved = entries.filter((e) => e.status === "APPROVED");
   const people = new Map<string, { name: string; email: string; stores: Set<string>; shifts: number; minutes: number; pence: number; rates: Set<number>; noRate: boolean }>();
   for (const e of approved) {
     const p = people.get(e.userId) ?? {
@@ -397,15 +399,24 @@ async function payrollData(req: Request, from: string, to: string, storeIds: str
   return {
     showPay: sheet.showPay,
     approved,
-    waiting: sheet.entries.length - approved.length,
+    waiting: entries.length - approved.length,
     people: [...people.values()].sort((a, b) => a.name.localeCompare(b.name)),
     storesLabel: allStores ? "All stores" : sheet.stores.map((s) => s.name).join(", "),
     fileStores: sheet.stores.length === 1 && !allStores ? sheet.stores[0].name.toLowerCase().replace(/[^a-z0-9]+/g, "-") : "all-stores",
   };
 }
 
-export async function exportCsv(req: Request, from: string, to: string, storeIds: string[] | undefined, format: "summary" | "detail") {
-  const data = await payrollData(req, from, to, storeIds);
+// The person a one-person export is for: someone in this business
+async function exportPerson(req: Request, personId: string | undefined) {
+  if (!personId) return null;
+  const person = await prisma.user.findUnique({ where: { id: personId }, select: { id: true, firstName: true, lastName: true, businessId: true } });
+  if (!person || person.businessId !== req.user!.businessId) throw new NotFoundError("Person");
+  return { ...person, name: `${person.firstName} ${person.lastName}`, slug: `${person.firstName}-${person.lastName}`.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") };
+}
+
+export async function exportCsv(req: Request, from: string, to: string, storeIds: string[] | undefined, format: "summary" | "detail", personId?: string) {
+  const person = await exportPerson(req, personId);
+  const data = await payrollData(req, from, to, storeIds, person?.id);
   const pay = data.showPay;
   let rows: (string | number | null)[][];
   if (format === "detail") {
@@ -432,16 +443,47 @@ export async function exportCsv(req: Request, from: string, to: string, storeIds
       ...data.people.map((p) => [p.name, p.email, [...p.stores].join("; "), p.shifts, hours(p.minutes), ...(pay ? [pounds(p.pence), p.noRate ? "Some hours have no pay rate" : ""] : [])]),
     ];
   }
-  return { csv: toCsv(rows), waiting: data.waiting, filename: `payroll-${data.fileStores}-${from}-to-${to}-${format}.csv` };
+  return { csv: toCsv(rows), waiting: data.waiting, filename: `payroll-${person ? person.slug : data.fileStores}-${from}-to-${to}-${format}.csv` };
 }
 
 // The same hours as a printable PDF, laid out like the hours report
-export async function exportPdf(req: Request, from: string, to: string, storeIds: string[] | undefined, format: "summary" | "detail") {
-  const data = await payrollData(req, from, to, storeIds);
+export async function exportPdf(req: Request, from: string, to: string, storeIds: string[] | undefined, format: "summary" | "detail", personId?: string) {
+  const person = await exportPerson(req, personId);
+  const data = await payrollData(req, from, to, storeIds, person?.id);
   const [business, me] = await Promise.all([
     req.user!.businessId ? prisma.business.findUnique({ where: { id: req.user!.businessId }, select: { name: true } }) : null,
     prisma.user.findUnique({ where: { id: req.user!.userId }, select: { firstName: true, lastName: true } }),
   ]);
+  const shiftRows = data.approved.map((e) => ({
+    date: londonParts(e.clockIn).date,
+    name: `${e.user.firstName} ${e.user.lastName}`,
+    store: e.location?.name ?? "",
+    rota: e.shift ? `${e.shift.startTime}–${e.shift.endTime}` : "",
+    clocked: `${hhmm(e.clockIn)}–${hhmm(e.clockOut)}`,
+    breakMinutes: e.breakMinutes,
+    minutes: e.workedMinutes,
+    rate: data.showPay ? e.pencePerHour : null,
+    pence: data.showPay && e.pencePerHour !== null ? payFor(e.workedMinutes, e.pencePerHour) : null,
+    changed: !!e.editedById || e.clockOutUndone,
+  }));
+  // One person: their hours and pay together, every shift listed
+  if (person) {
+    const summary = data.people[0];
+    const pdf = await renderPersonPdf({
+      businessName: business?.name ?? "Rota",
+      storesLabel: summary?.stores.size ? [...summary.stores].join(", ") : data.storesLabel,
+      generatedBy: me ? `${me.firstName} ${me.lastName}` : "Rota",
+      from,
+      to,
+      showPay: data.showPay,
+      waiting: data.waiting,
+      name: person.name,
+      rates: summary ? [...summary.rates] : [],
+      noRate: summary?.noRate ?? false,
+      shifts: shiftRows,
+    });
+    return { pdf, waiting: data.waiting, filename: `hours-${person.slug}-${from}-to-${to}.pdf` };
+  }
   const pdf = await renderPayrollPdf({
     businessName: business?.name ?? "Rota",
     storesLabel: data.storesLabel,
@@ -451,20 +493,7 @@ export async function exportPdf(req: Request, from: string, to: string, storeIds
     showPay: data.showPay,
     waiting: data.waiting,
     people: data.people.map((p) => ({ name: p.name, stores: [...p.stores], shifts: p.shifts, minutes: p.minutes, pence: p.pence, rates: [...p.rates], noRate: p.noRate })),
-    shifts:
-      format === "detail"
-        ? data.approved.map((e) => ({
-            date: londonParts(e.clockIn).date,
-            name: `${e.user.firstName} ${e.user.lastName}`,
-            store: e.location?.name ?? "",
-            rota: e.shift ? `${e.shift.startTime}–${e.shift.endTime}` : "",
-            clocked: `${hhmm(e.clockIn)}–${hhmm(e.clockOut)}`,
-            breakMinutes: e.breakMinutes,
-            minutes: e.workedMinutes,
-            pence: data.showPay && e.pencePerHour !== null ? payFor(e.workedMinutes, e.pencePerHour) : null,
-            changed: !!e.editedById || e.clockOutUndone,
-          }))
-        : null,
+    shifts: format === "detail" ? shiftRows : null,
   });
   return { pdf, waiting: data.waiting, filename: `payroll-${data.fileStores}-${from}-to-${to}.pdf` };
 }

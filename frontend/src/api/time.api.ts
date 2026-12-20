@@ -230,9 +230,10 @@ export async function deleteEntry(id: string) {
 }
 
 // Downloads approved hours as a CSV; says how many entries were left out because they're not approved yet
-export async function exportPayroll(from: string, to: string, stores: string[] | undefined, format: "summary" | "detail", file: "csv" | "pdf" = "csv") {
+// person: one person's hours only
+export async function exportPayroll(from: string, to: string, stores: string[] | undefined, format: "summary" | "detail", file: "csv" | "pdf" = "csv", person?: string) {
   const res = await client.get("/time/export", {
-    params: { from, to, stores: stores?.join(",") || undefined, format, file: file === "pdf" ? "pdf" : undefined },
+    params: { from, to, stores: stores?.join(",") || undefined, format, file: file === "pdf" ? "pdf" : undefined, person: person || undefined },
     responseType: "blob",
   });
   const name = /filename="([^"]+)"/.exec(String(res.headers["content-disposition"] ?? ""))?.[1] ?? `payroll-${from}-to-${to}.${file}`;
