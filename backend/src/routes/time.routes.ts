@@ -16,6 +16,7 @@ import {
   dateAvailabilitySchema,
   entrySchema,
   estimateSchema,
+  leaveEarlySchema,
   newEntrySchema,
   payRateSchema,
   weeklyAvailabilitySchema,
@@ -129,6 +130,13 @@ timeRoutes.post(
 timeRoutes.post("/break/start", handle(async (req, res) => res.json(await time.startBreak(req.user!.userId))));
 timeRoutes.post("/break/end", handle(async (req, res) => res.json(await time.endBreak(req.user!.userId))));
 timeRoutes.post("/clock-out", handle(async (req, res) => res.json(await time.clockOut(req.user!.userId))));
+// Clock out part-way through a shift and tell the managers, so they can find cover
+timeRoutes.post(
+  "/leave-early",
+  validate(leaveEarlySchema),
+  auditLog("LEAVE_EARLY", "TimeEntry"),
+  handle(async (req, res) => res.json(await time.leaveEarly(req.user!.userId, req.body.reason))),
+);
 timeRoutes.post(
   "/undo-clock-out",
   validate(clockInSchema),

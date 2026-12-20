@@ -175,6 +175,13 @@ export async function clockOut() {
   return data;
 }
 
+// Clock out part-way through a shift; the managers are told why
+export async function leaveEarly(reason: string) {
+  const { data } = await client.post<TimeEntry>("/time/leave-early", { reason });
+  return data;
+}
+export const LEFT_EARLY = "Left early: ";
+
 type Person = { id: string; firstName: string; lastName: string; email: string };
 
 export interface SheetEntry extends TimeEntry {

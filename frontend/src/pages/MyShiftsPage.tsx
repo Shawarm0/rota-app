@@ -3,6 +3,7 @@ import { CalendarPlus, CalendarX, Clock, Users } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Menu } from "../components/ui/Menu";
 import { CantMakeIt } from "../components/shifts/CantMakeIt";
+import { useClockedShifts } from "../hooks/useTime";
 import { WhoIsOn } from "../components/shifts/WhoIsOn";
 import { useMyDaysOff } from "../hooks/useHolidays";
 import { TopBar } from "../components/layout/TopBar";
@@ -62,17 +63,20 @@ export function MyShiftsPage() {
   const booksHolidays = user?.role === "EMPLOYEE" || user?.role === "MANAGER";
   const daysOff = useMyDaysOff(user?.id);
   const [cantMake, setCantMake] = useState<Shift | null>(null);
+  const clocked = useClockedShifts();
   // The only place staff see who else is working: everyone on that day, read-only
   const [whoDay, setWhoDay] = useState<string | null>(null);
   const shiftAction = (s: Shift) => {
     const day = s.date.slice(0, 10);
     const off = daysOff.get(day);
     if (off) return <span className="text-[12px] font-medium text-fg-3">{off === "APPROVED" ? "Day off approved" : "Day off requested"}</span>;
+    // Already started: leaving early is on the clock card instead
+    const started = clocked.get(s.id);
     return (
       <Menu
         label={`Options for your ${new Date(s.date).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })} shift`}
         items={[
-          { label: "Can't make it", icon: CalendarX, onSelect: () => setCantMake(s), hidden: !booksHolidays },
+          { label: "Can't make it", icon: CalendarX, onSelect: () => setCantMake(s), hidden: !booksHolidays || !!started },
           { label: "See who's on that day", icon: Users, onSelect: () => setWhoDay(day) },
         ]}
       />

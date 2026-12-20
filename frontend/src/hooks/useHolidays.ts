@@ -36,6 +36,11 @@ export function useRequestHoliday() {
   });
 }
 
+// Approving a day off for a shift they'd already clocked in for: it stays theirs
+function warnWorked(worked: number) {
+  toast(`${worked === 1 ? "Their shift that day" : `${worked} of their shifts`} stayed on the rota because they'd already clocked in, so ${worked === 1 ? "it wasn't" : "they weren't"} put up for cover.`, "info");
+}
+
 export function useApproveHoliday() {
   const qc = useQueryClient();
   return useMutation({
@@ -60,8 +65,9 @@ export function useApproveHoliday() {
       qc.invalidateQueries({ queryKey: ["dashboard"] });
       qc.invalidateQueries({ queryKey: ["allShifts"] });
     },
-    onSuccess: () => {
+    onSuccess: (result: { workedShifts?: number } | undefined) => {
       toast("Holiday approved", "success");
+      if (result?.workedShifts) warnWorked(result.workedShifts);
     },
   });
 }
@@ -160,10 +166,15 @@ export function useHolidayBookingAction() {
                 : action === "cancel"
                   ? holidayApi.cancelHoliday(id)
                   : holidayApi.deleteHoliday(id);
-      for (const id of ids) await run(id);
-      return { count: ids.length, action };
+      let worked = 0;
+      for (const id of ids) {
+        const result = (await run(id)) as { workedShifts?: number } | undefined;
+        worked += result?.workedShifts ?? 0;
+      }
+      return { count: ids.length, action, worked };
     },
-    onSuccess: ({ count, action }, { ids }) => {
+    onSuccess: ({ count, action, worked }, { ids }) => {
+      if (worked) warnWorked(worked);
       const verb = { approve: "approved", "decide-approve": "approved", reject: "declined", "decide-reject": "declined", cancel: "cancelled", delete: "deleted" }[action];
       // A decline by mistake can be put back to pending (managers can set a holiday's status)
       const role = useAuthStore.getState().user?.role;

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ClockCard } from "../components/time/ClockCard";
+import { useClockedShifts } from "../hooks/useTime";
 import { Link } from "react-router-dom";
 import { CantMakeIt } from "../components/shifts/CantMakeIt";
 import { useMyDaysOff } from "../hooks/useHolidays";
@@ -48,6 +49,7 @@ export function DashboardPage() {
     .filter((s) => isUpcoming(s, now))
     .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime() || toHours(a.startTime) - toHours(b.startTime));
   const next = upcoming[0];
+  const clocked = useClockedShifts();
   const daysOff = useMyDaysOff(user?.id);
   const [cantMake, setCantMake] = useState<Shift | null>(null);
   const later = upcoming.slice(1, 6);
@@ -97,7 +99,12 @@ export function DashboardPage() {
               {next.notes && <p className="mt-3 rounded-[10px] bg-ink-2 px-3 py-2 text-[13px] text-[#d5d8de]">{next.notes}</p>}
               <div className="mt-4 grid grid-cols-2 gap-2">
                 {/* Asks for that day off, tied to this shift; once approved it opens for others */}
-                {daysOff.has(next.date.slice(0, 10)) ? (
+                {/* Started: leaving early is on the clock card, not a day off */}
+                {clocked.has(next.id) ? (
+                  <span className="flex h-[42px] items-center justify-center rounded-xl bg-ink-2 text-sm font-medium text-white/80">
+                    {clocked.get(next.id) === "open" ? "You're clocked in" : "Clocked out"}
+                  </span>
+                ) : daysOff.has(next.date.slice(0, 10)) ? (
                   <Link to="/holidays" className="flex h-[42px] items-center justify-center rounded-xl bg-ink-2 text-sm font-medium text-white/80 hover:bg-ink-3">
                     {daysOff.get(next.date.slice(0, 10)) === "APPROVED" ? "Day off approved" : "Day off requested"}
                   </Link>

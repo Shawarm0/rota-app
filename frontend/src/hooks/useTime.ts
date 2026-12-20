@@ -145,6 +145,15 @@ export function useMyClock(enabled = true) {
   return useQuery({ queryKey: ["myClock"], queryFn: timeApi.getMyClock, enabled, refetchInterval: 60_000 });
 }
 
+// Today's shifts they're clocked in for ("open") or have clocked out of ("done"): too late to ask for the day off
+export function useClockedShifts(enabled = true) {
+  const { data } = useMyClock(enabled);
+  const map = new Map<string, "open" | "done">();
+  for (const e of data?.done ?? []) if (e.shiftId) map.set(e.shiftId, "done");
+  if (data?.open?.shiftId) map.set(data.open.shiftId, "open");
+  return map;
+}
+
 function useClockAction<T>(fn: (arg: T) => Promise<timeApi.TimeEntry>, success: string | null, fallback: string) {
   const qc = useQueryClient();
   return useMutation({
@@ -171,6 +180,7 @@ export const useStartBreak = () => useClockAction(() => timeApi.startBreak(), "B
 export const useEndBreak = () => useClockAction(() => timeApi.endBreak(), "Welcome back", "Couldn't end your break");
 // The card says "Clocked out" itself, with an Undo
 export const useClockOut = () => useClockAction(() => timeApi.clockOut(), null, "Couldn't clock you out");
+export const useLeaveEarly = () => useClockAction((reason: string) => timeApi.leaveEarly(reason), null, "Couldn't clock you out");
 export const useUndoClockOut = () =>
   useClockAction((position: timeApi.Position | null | undefined) => timeApi.undoClockOut(position), "You're clocked in again", "Couldn't undo the clock-out");
 
