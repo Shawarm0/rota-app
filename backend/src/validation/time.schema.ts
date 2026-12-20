@@ -73,3 +73,8 @@ export const newEntrySchema = entrySchema.extend({
   locationId: z.string(),
   shiftId: z.string().optional().nullable(),
 });
+
+// Leaving part-way through a shift: why, so the manager can sort out cover
+export const leaveEarlySchema = z.object({
+  reason: z.string().trim().min(1, "Say why you're leaving").max(200),
+});

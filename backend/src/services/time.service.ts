@@ -6,6 +6,8 @@ import { shiftsAtStores, type Store } from "../lib/storeScope.js";
 import { UNDO_CLOCK_OUT_MINUTES, addDays, londonParts, shiftMinutes, toMinutes, workedMinutes } from "../lib/clock.js";
 import { payFor, rateOn, ratesFor } from "./pay.service.js";
 import { DEFAULT_CLOCK_RADIUS, judgeClockIn } from "../lib/geo.js";
+import { findStoreManagerIds } from "./recipients.service.js";
+import { sendPush } from "./push.service.js";
 import { renderPayrollPdf, renderPersonPdf } from "./payrollPdf.service.js";
 
 // Clocking in and out, and the timesheets managers approve and send to payroll
@@ -159,6 +161,31 @@ export async function clockOut(userId: string) {
     data: { clockOut: now, breakMinutes: entry.breakMinutes + breakSoFar(entry, now), breakStartedAt: null, status: "PENDING" },
     select: entrySelect,
   });
+}
+
+// Leaving before the end of the shift (feeling ill, an emergency): clock out with the reason on the
+// hours, and tell the store's managers straight away so they can cover the rest of the shift.
+export async function leaveEarly(userId: string, reason: string) {
+  const open = await openEntry(userId);
+  const entry = await clockOut(userId);
+  await prisma.timeEntry.update({ where: { id: open.id }, data: { note: `Left early: ${reason}`.slice(0, 200) } });
+  const person = await prisma.user.findUnique({ where: { id: userId }, select: { firstName: true, lastName: true, businessId: true } });
+  if (person?.businessId) {
+    const managerIds = await findStoreManagerIds(person.businessId, open.locationId, userId);
+    const left = entry.clockOut ? hhmm(new Date(entry.clockOut)) : "";
+    const shift = entry.shift ? `${entry.shift.startTime}–${entry.shift.endTime} shift` : "shift";
+    const notifications = managerIds.map((id) => ({
+      userId: id,
+      title: "Left early",
+      body: `${person.firstName} ${person.lastName} left their ${shift}${entry.location ? ` at ${entry.location.name}` : ""} at ${left}: ${reason}`,
+      data: { type: "LEFT_EARLY", timeEntryId: open.id, shiftId: open.shiftId },
+    }));
+    if (notifications.length) {
+      await prisma.notification.createMany({ data: notifications });
+      sendPush(notifications);
+    }
+  }
+  return { ...entry, note: `Left early: ${reason}`.slice(0, 200) };
 }
 
 // Clocked out by mistake: carry on as if they never had, for a short while afterwards. Not once a manager

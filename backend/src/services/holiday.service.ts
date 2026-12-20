@@ -16,6 +16,20 @@ export async function requestHoliday(userId: string, data: { date: string; days?
     dates.push(d);
   }
 
+  // Already clocked in for that shift (or another that day): it's started, so it's leaving early, not a day off
+  const clocked = await prisma.timeEntry.findFirst({
+    where: { userId, OR: [...(data.shiftId ? [{ shiftId: data.shiftId }] : []), { shift: { userId, date: { in: dates } } }] },
+    select: { id: true, status: true },
+  });
+  if (clocked) {
+    throw new AppError(
+      400,
+      clocked.status === "OPEN"
+        ? "You've already clocked in for this shift. If you need to go, use \"Need to leave early?\" on your clock card so your manager knows."
+        : "You've already worked a shift that day, so it can't be a day off. Talk to your manager.",
+    );
+  }
+
   for (const date of dates) {
     const existing = await prisma.holidayRequest.findFirst({
       where: { userId, date, status: { in: ["PENDING", "APPROVED"] } },
@@ -83,6 +97,12 @@ export async function requestHoliday(userId: string, data: { date: string; days?
   return requests;
 }
 
+// Their shifts that day that they've clocked in for, which approving a day off leaves with them
+type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
+async function workedShiftsOn(tx: Tx, userId: string, date: Date) {
+  return tx.shift.count({ where: { userId, date, status: { not: "AVAILABLE" }, timeEntries: { some: {} } } });
+}
+
 export async function approveHoliday(requestId: string) {
   const request = await prisma.holidayRequest.findUnique({
     where: { id: requestId },
@@ -112,13 +132,15 @@ export async function approveHoliday(requestId: string) {
         userId: request.userId,
         date: request.date,
         status: { not: "AVAILABLE" },
+        // Shifts they've clocked in for stay theirs: they've worked (or are working) them
+        timeEntries: { none: {} },
       },
       data: { status: "AVAILABLE", userId: null, crossStoreStatus: "NONE", requestedById: null },
     });
 
     await tx.notification.create({ data: notification });
 
-    return approved;
+    return { ...approved, workedShifts: await workedShiftsOn(tx, request.userId, request.date) };
   });
 
   sendPush([notification]);
@@ -215,11 +237,12 @@ export async function updateHoliday(requestId: string, data: { date?: string; re
           userId: request.userId,
           date: effectiveDate,
           status: { not: "AVAILABLE" },
+          timeEntries: { none: {} },
         },
         data: { status: "AVAILABLE", userId: null, crossStoreStatus: "NONE", requestedById: null },
       });
 
-      return updated;
+      return { ...updated, workedShifts: await workedShiftsOn(tx, request.userId, effectiveDate) };
     });
     await notifyDecision(request.userId, requestId, approved.date, "APPROVED");
     await notifyOtherStores(request.userId, approved.date);

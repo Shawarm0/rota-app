@@ -3,8 +3,10 @@ import { Coffee, LogIn, LogOut, MapPin, Timer } from "lucide-react";
 import { toast } from "../ui/Toast";
 import { currentPosition } from "../../lib/geolocation";
 import { Button } from "../ui/Button";
-import { useClockIn, useClockOut, useEndBreak, useMyClock, useStartBreak, useUndoClockOut } from "../../hooks/useTime";
-import { UNDO_CLOCK_OUT_MINUTES, type EntryShift, type TimeEntry } from "../../api/time.api";
+import { Input } from "../ui/Input";
+import { Modal } from "../ui/Modal";
+import { useClockIn, useClockOut, useEndBreak, useLeaveEarly, useMyClock, useStartBreak, useUndoClockOut } from "../../hooks/useTime";
+import { LEFT_EARLY, UNDO_CLOCK_OUT_MINUTES, type EntryShift, type TimeEntry } from "../../api/time.api";
 import { durationText } from "../../lib/durations";
 
 const timeOf = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
@@ -23,6 +25,9 @@ export function ClockCard() {
   const startBreak = useStartBreak();
   const endBreak = useEndBreak();
   const undoClockOut = useUndoClockOut();
+  const leaveEarly = useLeaveEarly();
+  const [leaving, setLeaving] = useState(false);
+  const [reason, setReason] = useState("");
   const [, tick] = useState(0);
   const [locating, setLocating] = useState(false);
   useEffect(() => {
@@ -32,7 +37,8 @@ export function ClockCard() {
   if (!data) return null;
 
   const { open, shifts, done } = data;
-  const busy = locating || clockIn.isPending || clockOut.isPending || startBreak.isPending || endBreak.isPending || undoClockOut.isPending;
+  const busy = locating || clockIn.isPending || clockOut.isPending || startBreak.isPending || endBreak.isPending || undoClockOut.isPending || leaveEarly.isPending;
+  const leftEarly = (e: TimeEntry) => !!e.note?.startsWith(LEFT_EARLY);
 
   // Stores with a location need them there; others don't ask
   const withPosition = async (fenced: boolean, then: (position?: Awaited<ReturnType<typeof currentPosition>>) => void) => {
@@ -58,6 +64,8 @@ export function ClockCard() {
     lastOut &&
     lastOut.status === "PENDING" &&
     !lastOut.editedById &&
+    // Leaving early was on purpose, and the manager has been told
+    !leftEarly(lastOut) &&
     Date.now() - new Date(lastOut.clockOut!).getTime() < UNDO_CLOCK_OUT_MINUTES * 60_000;
   const undoLine = undoable && (
     <p className="mt-3 flex flex-wrap items-center gap-x-2 border-t border-line-soft pt-3 text-[13px] text-fg-2">
@@ -76,7 +84,21 @@ export function ClockCard() {
     const onBreakFor = open.breakStartedAt ? (now - new Date(open.breakStartedAt).getTime()) / 60_000 : 0;
     const worked = (now - new Date(open.clockIn).getTime()) / 60_000 - open.breakMinutes - onBreakFor;
     const shift = open.shift;
+    // Before the shift is due to end, they can leave early and say why (overnight shifts always can)
+    const canLeaveEarly = !!shift && (toMin(shift.endTime) <= toMin(shift.startTime) || toMin(shift.endTime) - minutesNow() > 5);
+    const closeLeaving = () => {
+      setLeaving(false);
+      setReason("");
+    };
+    const leave = () =>
+      leaveEarly.mutate(reason.trim(), {
+        onSuccess: (entry) => {
+          closeLeaving();
+          toast(`Clocked out at ${timeOf(entry.clockOut ?? new Date().toISOString())}. Your manager knows you've left.`, "success");
+        },
+      });
     return (
+      <>
       <section aria-label="Clocked in" className="rounded-card border border-ok/40 bg-ok-soft/40 px-4 py-4 sm:px-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -109,15 +131,57 @@ export function ClockCard() {
             </Button>
           </div>
         </div>
+        {canLeaveEarly && (
+          <p className="mt-3 border-t border-ok/20 pt-3 text-[13px] text-fg-2">
+            Can't finish your shift?{" "}
+            <button type="button" onClick={() => setLeaving(true)} disabled={busy} className="font-medium text-iris underline-offset-2 hover:underline disabled:opacity-50">
+              Need to leave early?
+            </button>
+          </p>
+        )}
       </section>
+      <Modal
+        open={leaving}
+        onClose={closeLeaving}
+        dirty={!!reason.trim()}
+        title="Leaving early?"
+        description={shift ? `Your shift is ${shift.startTime}–${shift.endTime}${storeOf(shift, open) ? ` at ${storeOf(shift, open)}` : ""}` : undefined}
+        footer={
+          <div className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button variant="secondary" type="button" onClick={closeLeaving}>
+              Stay clocked in
+            </Button>
+            <Button type="button" onClick={leave} loading={leaveEarly.isPending} disabled={!reason.trim()}>
+              <LogOut className="h-4 w-4" /> Clock out and tell my manager
+            </Button>
+          </div>
+        }
+      >
+        <p className="text-sm text-fg-2">
+          This clocks you out now and lets your manager know straight away, so they can find someone to cover the rest of your shift. You're paid for the time you've worked.
+        </p>
+        <Input
+          id="leave-early-reason"
+          label="Why are you leaving?"
+          wrapperClassName="mt-4"
+          maxLength={180}
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          placeholder="e.g. Feeling unwell"
+          autoFocus
+        />
+      </Modal>
+      </>
     );
   }
 
   // The next shift today that hasn't finished. One they've already clocked out of can be clocked into again
   // (back from a break they clocked out for, or a clock-out too long ago to undo).
   const worked = new Set(done.map((e) => e.shiftId));
+  // A shift they left early is over for them
+  const left = new Set(done.filter(leftEarly).map((e) => e.shiftId));
   const now = minutesNow();
-  const next = shifts.find((s) => toMin(s.endTime) > now || toMin(s.endTime) <= toMin(s.startTime));
+  const next = shifts.find((s) => !left.has(s.id) && (toMin(s.endTime) > now || toMin(s.endTime) <= toMin(s.startTime)));
 
   if (next) {
     const diff = toMin(next.startTime) - now;
@@ -155,6 +219,7 @@ export function ClockCard() {
         <span className="tnum font-medium">
           {done.map((e) => `${timeOf(e.clockIn)}–${e.clockOut ? timeOf(e.clockOut) : "…"}`).join(", ")} · {durationText(total)}
         </span>
+        {done.some(leftEarly) && <span className="text-fg-3"> · You left early, and your manager knows</span>}
         {undoLine}
       </section>
     );
