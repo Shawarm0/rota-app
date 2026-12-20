@@ -1,5 +1,7 @@
 import { useState } from "react";
-import { CalendarPlus, CalendarX, Clock, Users } from "lucide-react";
+import { CalendarPlus, CalendarX, Clock, Map as MapIcon, Navigation, Users } from "lucide-react";
+import { useLocations } from "../hooks/useLocations";
+import { defaultMapName, openMap, placeOf } from "../lib/maps";
 import { Link } from "react-router-dom";
 import { Menu } from "../components/ui/Menu";
 import { CantMakeIt } from "../components/shifts/CantMakeIt";
@@ -64,6 +66,8 @@ export function MyShiftsPage() {
   const daysOff = useMyDaysOff(user?.id);
   const [cantMake, setCantMake] = useState<Shift | null>(null);
   const clocked = useClockedShifts();
+  // Stores with a location set can be opened in a map app
+  const { data: locations } = useLocations();
   // The only place staff see who else is working: everyone on that day, read-only
   const [whoDay, setWhoDay] = useState<string | null>(null);
   const shiftAction = (s: Shift) => {
@@ -72,12 +76,17 @@ export function MyShiftsPage() {
     if (off) return <span className="text-[12px] font-medium text-fg-3">{off === "APPROVED" ? "Day off approved" : "Day off requested"}</span>;
     // Already started: leaving early is on the clock card instead
     const started = clocked.get(s.id);
+    const place = placeOf(locations, s.location ?? s.rota?.location?.name);
+    const usual = defaultMapName();
     return (
       <Menu
         label={`Options for your ${new Date(s.date).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })} shift`}
         items={[
           { label: "Can't make it", icon: CalendarX, onSelect: () => setCantMake(s), hidden: !booksHolidays || !!started },
           { label: "See who's on that day", icon: Users, onSelect: () => setWhoDay(day) },
+          // Their phone's own map app first, Google Maps as the other choice
+          { label: `Directions${usual === "your map app" ? "" : ` (${usual})`}`, icon: Navigation, onSelect: () => place && openMap(place), hidden: !place },
+          { label: "Open in Google Maps", icon: MapIcon, onSelect: () => place && openMap(place, "google"), hidden: !place || usual === "Google Maps" },
         ]}
       />
     );
