@@ -3,7 +3,7 @@ import prisma from "../lib/db.js";
 import { AppError, ForbiddenError, NotFoundError } from "../lib/errors.js";
 import { getAccess } from "../middleware/authorize.js";
 import { shiftsAtStores, type Store } from "../lib/storeScope.js";
-import { addDays, londonParts, shiftMinutes, toMinutes, workedMinutes } from "../lib/clock.js";
+import { UNDO_CLOCK_OUT_MINUTES, addDays, londonParts, shiftMinutes, toMinutes, workedMinutes } from "../lib/clock.js";
 import { payFor, rateOn, ratesFor } from "./pay.service.js";
 import { DEFAULT_CLOCK_RADIUS, judgeClockIn } from "../lib/geo.js";
 
@@ -26,6 +26,7 @@ const entrySelect = {
   clockIn: true,
   clockInDistanceM: true,
   clockOut: true,
+  clockOutUndone: true,
   breakMinutes: true,
   breakStartedAt: true,
   status: true,
@@ -157,6 +158,26 @@ export async function clockOut(userId: string) {
     data: { clockOut: now, breakMinutes: entry.breakMinutes + breakSoFar(entry, now), breakStartedAt: null, status: "PENDING" },
     select: entrySelect,
   });
+}
+
+// Clocked out by mistake: carry on as if they never had, for a short while afterwards. Not once a manager
+// has changed or approved the hours, and at a store with a location only from there.
+export async function undoClockOut(userId: string, position?: Position | null) {
+  if (await prisma.timeEntry.findFirst({ where: { userId, status: "OPEN" }, select: { id: true } })) {
+    throw new AppError(409, "You're already clocked in");
+  }
+  const last = await prisma.timeEntry.findFirst({
+    where: { userId, clockOut: { not: null } },
+    orderBy: { clockOut: "desc" },
+    select: { id: true, status: true, editedById: true, clockOut: true, locationId: true },
+  });
+  const tooLate = !last?.clockOut || Date.now() - last.clockOut.getTime() > UNDO_CLOCK_OUT_MINUTES * 60_000;
+  if (!last || last.status !== "PENDING" || last.editedById || tooLate) {
+    throw new AppError(400, `You can only undo a clock-out in the ${UNDO_CLOCK_OUT_MINUTES} minutes after it. Clock in again, and ask your manager to fix the gap.`);
+  }
+  const fence = await fenceOf(last.locationId);
+  if (fence) checkDistance(fence, position);
+  return prisma.timeEntry.update({ where: { id: last.id }, data: { clockOut: null, status: "OPEN", clockOutUndone: true }, select: entrySelect });
 }
 
 export async function mine(userId: string, from: string, to: string) {

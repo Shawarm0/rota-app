@@ -370,6 +370,8 @@ model TimeEntry {
   // How far from the store they were when they clocked in, in metres (not where they were)
   clockInDistanceM Int?
   clockOut       DateTime?
+  // They clocked out, then undid it (a mistake), so the time ran on; shown to managers
+  clockOutUndone Boolean         @default(false)
   breakMinutes   Int             @default(0)
   // Set while they're on a break
   breakStartedAt DateTime?

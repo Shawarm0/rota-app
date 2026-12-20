@@ -125,6 +125,8 @@ export interface TimeEntry {
   // How far from the store they clocked in, in metres (stores with a location only)
   clockInDistanceM: number | null;
   clockOut: string | null;
+  // They clocked out and undid it, so the time ran on
+  clockOutUndone: boolean;
   breakMinutes: number;
   breakStartedAt: string | null;
   status: TimeEntryStatus;
@@ -158,6 +160,13 @@ export async function startBreak() {
 
 export async function endBreak() {
   const { data } = await client.post<TimeEntry>("/time/break/end");
+  return data;
+}
+
+// Clocked out by mistake: carry on, within half an hour (and from the store, if it has a location)
+export const UNDO_CLOCK_OUT_MINUTES = 30;
+export async function undoClockOut(position?: Position | null) {
+  const { data } = await client.post<TimeEntry>("/time/undo-clock-out", { position: position ?? null });
   return data;
 }
 

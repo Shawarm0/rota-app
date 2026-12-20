@@ -145,14 +145,14 @@ export function useMyClock(enabled = true) {
   return useQuery({ queryKey: ["myClock"], queryFn: timeApi.getMyClock, enabled, refetchInterval: 60_000 });
 }
 
-function useClockAction<T>(fn: (arg: T) => Promise<timeApi.TimeEntry>, success: string, fallback: string) {
+function useClockAction<T>(fn: (arg: T) => Promise<timeApi.TimeEntry>, success: string | null, fallback: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: fn,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["myClock"] });
       qc.invalidateQueries({ queryKey: ["timesheet"] });
-      toast(success, "success");
+      if (success) toast(success, "success");
     },
     onError: (err) => {
       qc.invalidateQueries({ queryKey: ["myClock"] });
@@ -169,7 +169,10 @@ export const useClockIn = () =>
   );
 export const useStartBreak = () => useClockAction(() => timeApi.startBreak(), "Break started", "Couldn't start your break");
 export const useEndBreak = () => useClockAction(() => timeApi.endBreak(), "Welcome back", "Couldn't end your break");
-export const useClockOut = () => useClockAction(() => timeApi.clockOut(), "Clocked out. Thanks!", "Couldn't clock you out");
+// The card says "Clocked out" itself, with an Undo
+export const useClockOut = () => useClockAction(() => timeApi.clockOut(), null, "Couldn't clock you out");
+export const useUndoClockOut = () =>
+  useClockAction((position: timeApi.Position | null | undefined) => timeApi.undoClockOut(position), "You're clocked in again", "Couldn't undo the clock-out");
 
 export function useTimesheet(from: string, to: string, stores: string[] | undefined, enabled = true) {
   return useQuery({

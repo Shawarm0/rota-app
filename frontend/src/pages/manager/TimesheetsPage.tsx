@@ -332,6 +332,7 @@ export function TimesheetsPage() {
                                   <Badge key={f} variant="yellow">{f}</Badge>
                                 ))}
                                 {e.editedById && <Badge variant="gray">Edited</Badge>}
+                                {e.clockOutUndone && <Badge variant="gray">Clock-out undone</Badge>}
                                 {e.clockInDistanceM !== null && e.clockInDistanceM > (e.location?.clockRadiusMeters ?? 100) && (
                                   <Badge variant="yellow">Clocked in {e.clockInDistanceM} m away</Badge>
                                 )}

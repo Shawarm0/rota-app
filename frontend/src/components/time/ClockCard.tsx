@@ -3,8 +3,8 @@ import { Coffee, LogIn, LogOut, MapPin, Timer } from "lucide-react";
 import { toast } from "../ui/Toast";
 import { currentPosition } from "../../lib/geolocation";
 import { Button } from "../ui/Button";
-import { useClockIn, useClockOut, useEndBreak, useMyClock, useStartBreak } from "../../hooks/useTime";
-import type { EntryShift, TimeEntry } from "../../api/time.api";
+import { useClockIn, useClockOut, useEndBreak, useMyClock, useStartBreak, useUndoClockOut } from "../../hooks/useTime";
+import { UNDO_CLOCK_OUT_MINUTES, type EntryShift, type TimeEntry } from "../../api/time.api";
 import { durationText } from "../../lib/durations";
 
 const timeOf = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
@@ -22,6 +22,7 @@ export function ClockCard() {
   const clockOut = useClockOut();
   const startBreak = useStartBreak();
   const endBreak = useEndBreak();
+  const undoClockOut = useUndoClockOut();
   const [, tick] = useState(0);
   const [locating, setLocating] = useState(false);
   useEffect(() => {
@@ -31,21 +32,44 @@ export function ClockCard() {
   if (!data) return null;
 
   const { open, shifts, done } = data;
-  const busy = locating || clockIn.isPending || clockOut.isPending || startBreak.isPending || endBreak.isPending;
+  const busy = locating || clockIn.isPending || clockOut.isPending || startBreak.isPending || endBreak.isPending || undoClockOut.isPending;
 
-  // Stores with a location check where the phone is first; others clock in straight away
-  const clockInFor = async (shift: EntryShift) => {
-    if (!shift.fence) return clockIn.mutate({ shiftId: shift.id });
+  // Stores with a location need them there; others don't ask
+  const withPosition = async (fenced: boolean, then: (position?: Awaited<ReturnType<typeof currentPosition>>) => void) => {
+    if (!fenced) return then();
     setLocating(true);
     try {
-      const position = await currentPosition();
-      clockIn.mutate({ shiftId: shift.id, position });
+      then(await currentPosition());
     } catch (err) {
       toast((err as Error).message, "error");
     } finally {
       setLocating(false);
     }
   };
+  const undo = (entry: TimeEntry) => withPosition(entry.location?.clockRadiusMeters != null, (position) => undoClockOut.mutate(position));
+  const finish = () =>
+    clockOut.mutate(undefined, {
+      onSuccess: (entry) => toast(`Clocked out at ${timeOf(entry.clockOut ?? new Date().toISOString())}`, "success", { action: { label: "Undo", onClick: () => undo(entry) } }),
+    });
+  // The last clock-out, if it can still be undone
+  const lastOut = [...data.done].filter((e) => e.clockOut).sort((a, b) => b.clockOut!.localeCompare(a.clockOut!))[0];
+  const undoable =
+    !open &&
+    lastOut &&
+    lastOut.status === "PENDING" &&
+    !lastOut.editedById &&
+    Date.now() - new Date(lastOut.clockOut!).getTime() < UNDO_CLOCK_OUT_MINUTES * 60_000;
+  const undoLine = undoable && (
+    <p className="mt-3 flex flex-wrap items-center gap-x-2 border-t border-line-soft pt-3 text-[13px] text-fg-2">
+      Clocked out at {timeOf(lastOut.clockOut!)} by mistake?
+      <Button size="sm" variant="secondary" onClick={() => undo(lastOut)} disabled={busy}>
+        Undo clock-out
+      </Button>
+    </p>
+  );
+
+  // Stores with a location check where the phone is first; others clock in straight away
+  const clockInFor = (shift: EntryShift) => withPosition(!!shift.fence, (position) => clockIn.mutate({ shiftId: shift.id, position }));
 
   if (open) {
     const now = Date.now();
@@ -80,7 +104,7 @@ export function ClockCard() {
                 <Coffee className="h-4 w-4" /> Start break
               </Button>
             )}
-            <Button onClick={() => clockOut.mutate(undefined)} loading={clockOut.isPending} disabled={busy}>
+            <Button onClick={finish} loading={clockOut.isPending} disabled={busy}>
               <LogOut className="h-4 w-4" /> Clock out
             </Button>
           </div>
@@ -89,14 +113,16 @@ export function ClockCard() {
     );
   }
 
-  // The next shift today that hasn't been worked yet and hasn't long finished
+  // The next shift today that hasn't finished. One they've already clocked out of can be clocked into again
+  // (back from a break they clocked out for, or a clock-out too long ago to undo).
   const worked = new Set(done.map((e) => e.shiftId));
   const now = minutesNow();
-  const next = shifts.find((s) => !worked.has(s.id) && (toMin(s.endTime) > now || toMin(s.endTime) <= toMin(s.startTime)));
+  const next = shifts.find((s) => toMin(s.endTime) > now || toMin(s.endTime) <= toMin(s.startTime));
 
   if (next) {
     const diff = toMin(next.startTime) - now;
-    const when = diff > 0 ? `Starts in ${durationText(diff)}` : diff === 0 ? "Starts now" : `Started ${durationText(-diff)} ago`;
+    const again = worked.has(next.id);
+    const when = again ? `You clocked out at ${timeOf(lastOut?.clockOut ?? new Date().toISOString())}` : diff > 0 ? `Starts in ${durationText(diff)}` : diff === 0 ? "Starts now" : `Started ${durationText(-diff)} ago`;
     return (
       <section aria-label="Clock in" className="rounded-card border border-line bg-white px-4 py-4 sm:px-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -113,9 +139,10 @@ export function ClockCard() {
             )}
           </div>
           <Button onClick={() => clockInFor(next)} loading={locating || clockIn.isPending}>
-            <LogIn className="h-4 w-4" /> {locating ? "Checking where you are…" : "Clock in"}
+            <LogIn className="h-4 w-4" /> {locating ? "Checking where you are…" : again ? "Clock in again" : "Clock in"}
           </Button>
         </div>
+        {undoLine}
       </section>
     );
   }
@@ -128,6 +155,7 @@ export function ClockCard() {
         <span className="tnum font-medium">
           {done.map((e) => `${timeOf(e.clockIn)}–${e.clockOut ? timeOf(e.clockOut) : "…"}`).join(", ")} · {durationText(total)}
         </span>
+        {undoLine}
       </section>
     );
   }
