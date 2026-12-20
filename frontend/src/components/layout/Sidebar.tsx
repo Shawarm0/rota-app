@@ -161,7 +161,7 @@ export function Sidebar() {
   const counts = useNavCounts();
   const { multi: multiStore } = useStoreView();
   const { layout, save } = useNavLayout();
-  const groups = applyNavLayout(sidebarGroups({ isManager, isAssistantManager, isSystemAdmin }), layout);
+  const groups = applyNavLayout(sidebarGroups({ isOwner: user?.role === "OWNER", isManager, isAssistantManager, isSystemAdmin }), layout);
   const [customising, setCustomising] = useState(false);
   const saveGroups = (next: LaidOutGroup[]) =>
     save({ order: next.flatMap((g) => g.items.map((i) => i.to)), hidden: next.flatMap((g) => g.items.filter((i) => i.hidden).map((i) => i.to)) });

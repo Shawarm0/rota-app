@@ -16,6 +16,7 @@ import { NotificationsPage } from "./pages/NotificationsPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { ManagerDashboardPage } from "./pages/manager/ManagerDashboardPage";
 import { EmployeesPage } from "./pages/manager/EmployeesPage";
+import { StoresPage } from "./pages/manager/StoresPage";
 import { RotaBuilderPage } from "./pages/manager/RotaBuilderPage";
 import { ReportsPage } from "./pages/manager/ReportsPage";
 import { TimesheetsPage } from "./pages/manager/TimesheetsPage";
@@ -66,6 +67,7 @@ function AppRoutes() {
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/manager" element={<ManagerDashboardPage />} />
           <Route path="/manager/employees" element={<EmployeesPage />} />
+          <Route path="/manager/stores" element={<StoresPage />} />
           <Route path="/manager/rota-builder" element={<RotaBuilderPage />} />
           <Route path="/manager/reports" element={<ReportsPage />} />
           <Route path="/manager/timesheets" element={<TimesheetsPage />} />

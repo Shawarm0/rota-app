@@ -19,6 +19,7 @@ import {
   Server,
   CalendarCheck,
   Timer,
+  Store,
   type LucideIcon,
 } from "lucide-react";
 import { term } from "./terms";
@@ -39,6 +40,8 @@ export interface NavGroup {
 }
 
 export interface NavAccess {
+  // Owners manage stores; store managers only categories
+  isOwner?: boolean;
   isManager: boolean;
   isAssistantManager: boolean;
   isSystemAdmin: boolean;
@@ -57,6 +60,7 @@ const item = {
   employees: { to: "/manager/employees", label: "Employees", icon: Users },
   reports: { to: "/manager/reports", label: "Reports", icon: BarChart3 },
   timesheets: { to: "/manager/timesheets", label: "Timesheets", icon: Timer },
+  stores: { to: "/manager/stores", label: "Stores", icon: Store },
   availability: { to: "/availability", label: "Availability", icon: CalendarCheck },
   requests: { to: "/requests", label: "Requests", icon: Inbox, badge: "requests" },
   notifications: { to: "/notifications", label: "Notifications", icon: Bell, badge: "notifications" },
@@ -70,7 +74,10 @@ const item = {
 } satisfies Record<string, NavItem>;
 
 // Sidebar groups for desktop
-export function sidebarGroups({ isManager, isAssistantManager, isSystemAdmin }: NavAccess): NavGroup[] {
+// Stores and categories: "Stores" (the business's word) for owners, who manage both; "Categories" for store managers
+const storesItem = (isOwner?: boolean): NavItem => ({ ...item.stores, label: isOwner ? term.Stores : "Categories" });
+
+export function sidebarGroups({ isOwner, isManager, isAssistantManager, isSystemAdmin }: NavAccess): NavGroup[] {
   if (isSystemAdmin) {
     return [
       { items: [item.admin] },
@@ -82,7 +89,7 @@ export function sidebarGroups({ isManager, isAssistantManager, isSystemAdmin }: 
     return [
       { items: [item.managerHome, item.requests] },
       { label: "Schedule", items: [item.rotaBuilder, item.calendar, item.cover, item.shiftPot, item.templates] },
-      { label: "Team", items: [item.employees, item.timesheets, item.holidays, item.reports] },
+      { label: "Team", items: [item.employees, storesItem(isOwner), item.timesheets, item.holidays, item.reports] },
       { label: "Me", items: [{ ...item.home, label: "My week" }, item.myShifts, item.availability] },
     ];
   }
@@ -99,14 +106,14 @@ export function sidebarGroups({ isManager, isAssistantManager, isSystemAdmin }: 
 export const sidebarFooter: NavItem[] = [item.notifications, item.settings];
 
 // Phone tab bar: four main tabs, everything else under More
-export function mobileTabs({ isManager, isAssistantManager, isSystemAdmin }: NavAccess): { tabs: NavItem[]; more: NavItem[] } {
+export function mobileTabs({ isOwner, isManager, isAssistantManager, isSystemAdmin }: NavAccess): { tabs: NavItem[]; more: NavItem[] } {
   if (isSystemAdmin) {
     return { tabs: [item.admin, item.adminBusinesses, item.adminPeople, item.adminActivity], more: [item.adminAnnounce, item.adminSystem, item.settings] };
   }
   if (isManager) {
     return {
       tabs: [item.managerHome, { ...item.rotaBuilder, label: "Rota" }, item.requests, { ...item.employees, label: "Team" }],
-      more: [item.timesheets, item.calendar, item.cover, item.shiftPot, item.holidays, item.templates, item.reports, { ...item.home, label: "My week" }, item.myShifts, item.availability, item.notifications, item.settings],
+      more: [item.timesheets, storesItem(isOwner), item.calendar, item.cover, item.shiftPot, item.holidays, item.templates, item.reports, { ...item.home, label: "My week" }, item.myShifts, item.availability, item.notifications, item.settings],
     };
   }
   if (isAssistantManager) {
