@@ -34,7 +34,7 @@ export function BottomNav() {
   const counts = useNavCounts();
   const logoutMutation = useLogout();
   const { pathname } = useLocation();
-  const { tabs, more: allMore } = mobileTabs({ isManager, isAssistantManager, isSystemAdmin });
+  const { tabs, more: allMore } = mobileTabs({ isOwner: user?.role === "OWNER", isManager, isAssistantManager, isSystemAdmin });
   // Pages they've hidden from their sidebar are left out of More too (Settings always stays)
   const hidden = new Set(user?.navLayout?.hidden ?? []);
   const more = allMore.filter((i) => i.to === "/settings" || !hidden.has(i.to));

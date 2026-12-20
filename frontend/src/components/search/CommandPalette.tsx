@@ -289,7 +289,7 @@ export function CommandPalette() {
       setOpen(false);
     };
     const out: Result[] = [];
-    const navAccess = { isManager, isAssistantManager, isSystemAdmin: role === "SYSTEM_ADMIN" };
+    const navAccess = { isOwner: role === "OWNER", isManager, isAssistantManager, isSystemAdmin: role === "SYSTEM_ADMIN" };
     const startCommand = (d: CommandDef): Result => ({
       id: `cmd-${d.id}`,
       kind: "suggest",

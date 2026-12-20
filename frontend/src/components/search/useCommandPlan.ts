@@ -977,7 +977,7 @@ export function useCommandPlan(
 
     // ---------- App ----------
     case "go": {
-      const access = { isManager, isAssistantManager: perms.isAssistantManager, isSystemAdmin: me?.role === "SYSTEM_ADMIN" };
+      const access = { isOwner: me?.role === "OWNER", isManager, isAssistantManager: perms.isAssistantManager, isSystemAdmin: me?.role === "SYSTEM_ADMIN" };
       const screens = allNavItems(access);
       const hits = args.name ? screens.filter((i) => matchesWords(i.label, args.name!)) : [];
       const target = hits[0];

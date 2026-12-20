@@ -16,37 +16,24 @@ import { confirmAction } from "../../lib/confirm";
 import { openPerson } from "../../lib/overlays";
 import { StorePicker } from "../../components/layout/StorePicker";
 import { useStoreView } from "../../hooks/useStoreView";
-import { useTabStores } from "../../hooks/useTabStores";
 import { PayRateSection } from "../../components/pay/PayRateSection";
 import { usePhotoMap, useRemovePhotoFor } from "../../hooks/usePhotos";
-import { StoreBudgets } from "../../components/pay/StoreBudgets";
-import { StoreClockAreas } from "../../components/pay/StoreClockAreas";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { useUsers, useCreateUser, useDisableUser, useEnableUser, useResetPassword, useUpdateUser, useDeleteUser } from "../../hooks/useUsers";
-import { useLocations, useCreateLocation, useDeleteLocation, useUpdateLocation } from "../../hooks/useLocations";
-import { useCategories, useCreateCategory, useDeleteCategory, useUpdateCategory } from "../../hooks/useCategories";
+import { useLocations } from "../../hooks/useLocations";
+import { useCategories } from "../../hooks/useCategories";
 import { useAuthStore } from "../../stores/authStore";
 import { usePermissions } from "../../hooks/usePermissions";
-import { Users, Plus, UserX, UserCheck, KeyRound, MapPin, Trash2, Search, ChevronsUpDown, Pencil, Tag, Check, IdCard, ImageOff } from "lucide-react";
+import { Users, Plus, UserX, UserCheck, KeyRound, MapPin, Trash2, Search, ChevronsUpDown, Pencil, IdCard, ImageOff } from "lucide-react";
 import { Card } from "../../components/ui/Card";
 import { Avatar } from "../../components/ui/Avatar";
 import { Badge } from "../../components/ui/Badge";
 import { compactFieldClass } from "../../components/ui/styles";
 import clsx from "clsx";
-import type { Category, Location, User } from "../../types";
+import type { User } from "../../types";
 import { STAFF_ROLES } from "../../types";
 import { term } from "../../lib/terms";
 
-const PRESET_COLORS = [
-  "#5B5BD6",
-  "#059669",
-  "#DC2626",
-  "#D97706",
-  "#7C3AED",
-  "#0891B2",
-  "#EA580C",
-  "#DB2777",
-];
 
 interface CreateEmployeeForm {
   email: string;
@@ -97,29 +84,14 @@ export function EmployeesPage() {
   const enableUser = useEnableUser();
   const resetPassword = useResetPassword();
   const deleteUserMut = useDeleteUser();
-  const createLocation = useCreateLocation();
-  const deleteLocation = useDeleteLocation();
-  const createCategory = useCreateCategory();
-  const deleteCategory = useDeleteCategory();
-  const updateCategory = useUpdateCategory();
-  const updateLocation = useUpdateLocation();
   const [params, setParams] = useSearchParams();
   const [showCreate, setShowCreate] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [resetUserId, setResetUserId] = useState<string | null>(null);
-  const [showLocations, setShowLocations] = useState(false);
-  const [showCategories, setShowCategories] = useState(false);
-  const [newLocationName, setNewLocationName] = useState("");
-  const [newCategoryName, setNewCategoryName] = useState("");
-  const [newCategoryColor, setNewCategoryColor] = useState(PRESET_COLORS[0]);
   // The owner picks which store a new category is for; store managers always use their own
-  const [newCategoryStore, setNewCategoryStore] = useState("");
   const [filter, setFilter] = useState("");
   // The store chosen in the sidebar; "" shows everyone
   const { storeId: sharedStore, inScope } = useStoreView("employees");
-  // A tab opened for one store changes only that store; a store open in its own tab is changed there
-  const { allowsId, lockedHere } = useTabStores();
-  const categoryStores = (locations ?? []).filter((l) => allowsId(l.id));
   const [categoryFilter, setCategoryFilter] = useState("");
   // Stores a store manager may also edit (owner only)
   const [storeAccess, setStoreAccess] = useState<Record<string, "view" | "edit">>({});
@@ -326,17 +298,6 @@ export function EmployeesPage() {
         subtitle={`${users?.length || 0} people`}
         actions={
           <>
-            {canSeeCategoryNames && (
-              <Button variant="secondary" onClick={() => setShowCategories(true)}>
-                <Tag className="h-4 w-4" /> Categories
-              </Button>
-            )}
-            {/* A tab locked to one store manages just that store; the main tab manages the rest */}
-            {isOwner && (
-              <Button variant="secondary" onClick={() => setShowLocations(true)}>
-                <MapPin className="h-4 w-4" /> {lockedHere ? term.Store : term.Stores}
-              </Button>
-            )}
             <Button onClick={() => setShowCreate(true)}>
               <Plus className="h-4 w-4" /> Add employee
             </Button>
@@ -655,136 +616,6 @@ export function EmployeesPage() {
         </form>
       </Modal>
 
-      {/* Manage Locations modal */}
-      <Modal
-        open={showLocations}
-        onClose={() => setShowLocations(false)}
-        title={lockedHere ? (locations?.find((l) => l.id === lockedHere)?.name ?? term.Store) : term.Stores}
-        description={lockedHere ? `This tab only changes this ${term.store}. Add or delete ${term.stores} in your main tab.` : undefined}
-      >
-        <div className="flex flex-col gap-4">
-          {!lockedHere && (
-          <div className="flex gap-2.5">
-            <Input
-              id="newLocation"
-              aria-label={`New ${term.store} name`}
-              placeholder={`New ${term.store} name`}
-              value={newLocationName}
-              onChange={(e) => setNewLocationName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && newLocationName.trim()) {
-                  createLocation.mutate(newLocationName.trim(), { onSuccess: () => setNewLocationName("") });
-                }
-              }}
-              wrapperClassName="flex-1"
-            />
-            <Button
-              onClick={() => {
-                if (newLocationName.trim()) {
-                  createLocation.mutate(newLocationName.trim(), {
-                    onSuccess: () => setNewLocationName(""),
-                  });
-                }
-              }}
-              loading={createLocation.isPending}
-            >
-              Add
-            </Button>
-          </div>
-          )}
-          {locations && locations.length > 0 ? (
-            <div className="divide-y divide-line-soft">
-              {/* In a tab locked to one store, only that store */}
-              {locations.filter((loc) => !lockedHere || loc.id === lockedHere).map((loc) => (
-                <StoreRow
-                  key={loc.id}
-                  store={loc}
-                  elsewhere={!allowsId(loc.id)}
-                  canDelete={!lockedHere}
-                  onRename={(name) => updateLocation.mutate({ id: loc.id, name })}
-                  onDelete={async () => {
-                    const n = loc._count?.users || 0;
-                    const ok = await confirmAction({
-                      title: `Delete ${loc.name}?`,
-                      body: n ? `${n} ${n === 1 ? "person is" : "people are"} based there and will have no home ${term.store}. Its rotas stay, without ${term.aStore}.` : `Its rotas stay, without ${term.aStore}.`,
-                      confirmLabel: `Delete ${term.store}`,
-                    });
-                    if (ok) deleteLocation.mutate(loc.id);
-                  }}
-                />
-              ))}
-            </div>
-          ) : (
-            <p className="text-sm text-fg-3">No {term.stores} yet. Add one above.</p>
-          )}
-          <StoreClockAreas stores={(locations ?? []).filter((l) => allowsId(l.id))} />
-          <StoreBudgets stores={(locations ?? []).filter((l) => allowsId(l.id))} />
-        </div>
-      </Modal>
-
-      {/* Manage Categories modal */}
-      <Modal open={showCategories} onClose={() => setShowCategories(false)} title="Categories">
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-col gap-2.5">
-            <div className="flex gap-2.5">
-              <Input
-                id="newCategory"
-                aria-label="New category name"
-                placeholder="New category name"
-                value={newCategoryName}
-                onChange={(e) => setNewCategoryName(e.target.value)}
-                wrapperClassName="flex-1"
-              />
-              <Button
-                onClick={() => {
-                  if (newCategoryName.trim()) {
-                    createCategory.mutate(
-                      // Shared staff: categories are business-wide
-                      { name: newCategoryName.trim(), color: newCategoryColor, locationId: sharedStaff ? undefined : newCategoryStore || categoryStores[0]?.id },
-                      { onSuccess: () => setNewCategoryName("") },
-                    );
-                  }
-                }}
-                loading={createCategory.isPending}
-              >
-                Add
-              </Button>
-            </div>
-            {isOwner && multiStore && !sharedStaff && (
-              <Select
-                id="newCategoryStore"
-                options={categoryStores.map((l) => ({ value: l.id, label: l.name }))}
-                value={newCategoryStore || categoryStores[0]?.id}
-                onChange={(e) => setNewCategoryStore(e.target.value)}
-              />
-            )}
-            <ColourSwatches value={newCategoryColor} onChange={setNewCategoryColor} />
-          </div>
-          {categories && categories.length > 0 ? (
-            <div className="divide-y divide-line-soft">
-              {categories.filter((cat) => !cat.locationId || allowsId(cat.locationId)).map((cat) => (
-                <CategoryRow
-                  key={cat.id}
-                  category={cat}
-                  storeLabel={isOwner && multiStore ? cat.location?.name : undefined}
-                  onSave={(data) => updateCategory.mutate({ id: cat.id, data })}
-                  onDelete={async () => {
-                    const n = cat._count?.users || 0;
-                    const ok = await confirmAction({
-                      title: `Delete ${cat.name}?`,
-                      body: n ? `${n} ${n === 1 ? "person loses" : "people lose"} this category. Their shifts keep the default colour.` : "No one is in it.",
-                      confirmLabel: "Delete category",
-                    });
-                    if (ok) deleteCategory.mutate(cat.id);
-                  }}
-                />
-              ))}
-            </div>
-          ) : (
-            <p className="text-sm text-fg-3">No categories yet. Add one above.</p>
-          )}
-        </div>
-      </Modal>
     </>
   );
 }
@@ -795,150 +626,5 @@ function Section({ title, children }: { title: string; children: React.ReactNode
       <h3 className="text-[12px] font-semibold uppercase tracking-[0.06em] text-fg-3">{title}</h3>
       {children}
     </section>
-  );
-}
-
-function ColourSwatches({ value, onChange }: { value: string; onChange: (c: string) => void }) {
-  return (
-    <div role="radiogroup" aria-label="Category colour" className="flex flex-wrap items-center gap-2">
-      {PRESET_COLORS.map((c) => {
-        const selected = value.toLowerCase() === c.toLowerCase();
-        return (
-          <button
-            key={c}
-            type="button"
-            role="radio"
-            aria-checked={selected}
-            aria-label={`Colour ${c}`}
-            onClick={() => onChange(c)}
-            className={clsx("flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition-transform", !selected && "hover:scale-110")}
-            style={{ backgroundColor: c, boxShadow: selected ? `0 0 0 2px #fff, 0 0 0 4px ${c}` : undefined }}
-          >
-            {selected && <Check className="h-3.5 w-3.5 text-white" strokeWidth={3} />}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-// A store with rename in place
-function StoreRow({
-  store,
-  elsewhere,
-  canDelete = true,
-  onRename,
-  onDelete,
-}: {
-  store: Location;
-  elsewhere?: boolean;
-  canDelete?: boolean;
-  onRename: (name: string) => void;
-  onDelete: () => void;
-}) {
-  const [editing, setEditing] = useState(false);
-  const [name, setName] = useState(store.name);
-  const save = () => {
-    if (name.trim() && name.trim() !== store.name) onRename(name.trim());
-    setEditing(false);
-  };
-  return (
-    <div className="flex items-center gap-2 py-3">
-      {editing ? (
-        <Input
-          aria-label={`${term.Store} name`}
-          autoFocus
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") save();
-            if (e.key === "Escape") {
-              e.stopPropagation();
-              setName(store.name);
-              setEditing(false);
-            }
-          }}
-          wrapperClassName="flex-1"
-        />
-      ) : (
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold">{store.name}</p>
-          <p className="text-xs text-fg-3">{elsewhere ? "Open in another tab, change it there" : `${store._count?.users || 0} ${store._count?.users === 1 ? "employee" : "employees"}`}</p>
-        </div>
-      )}
-      {elsewhere ? null : editing ? (
-        <Button size="sm" onClick={save}>Save</Button>
-      ) : (
-        <button onClick={() => setEditing(true)} className="flex h-8 w-8 items-center justify-center rounded-lg text-fg-3 hover:bg-line-soft hover:text-fg" aria-label={`Rename ${store.name}`} title="Rename">
-          <Pencil className="h-4 w-4" />
-        </button>
-      )}
-      {!elsewhere && canDelete && (
-        <button onClick={onDelete} className="flex h-8 w-8 items-center justify-center rounded-lg text-fg-3 transition-colors hover:bg-bad-soft hover:text-bad" aria-label={`Delete ${store.name}`} title={`Delete ${term.store}`}>
-          <Trash2 className="h-4 w-4" />
-        </button>
-      )}
-    </div>
-  );
-}
-
-// A category with rename and recolour in place
-function CategoryRow({
-  category,
-  storeLabel,
-  onSave,
-  onDelete,
-}: {
-  category: Category;
-  storeLabel?: string;
-  onSave: (data: { name?: string; color?: string }) => void;
-  onDelete: () => void;
-}) {
-  const [editing, setEditing] = useState(false);
-  const [name, setName] = useState(category.name);
-  const [color, setColor] = useState(category.color);
-  const save = () => {
-    const data: { name?: string; color?: string } = {};
-    if (name.trim() && name.trim() !== category.name) data.name = name.trim();
-    if (color !== category.color) data.color = color;
-    if (Object.keys(data).length) onSave(data);
-    setEditing(false);
-  };
-  if (editing) {
-    return (
-      <div className="flex flex-col gap-3 py-3">
-        <div className="flex gap-2">
-          <Input
-            aria-label="Category name"
-            autoFocus
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && save()}
-            wrapperClassName="flex-1"
-          />
-          <Button variant="secondary" onClick={() => setEditing(false)}>Cancel</Button>
-          <Button onClick={save}>Save</Button>
-        </div>
-        <ColourSwatches value={color} onChange={setColor} />
-      </div>
-    );
-  }
-  return (
-    <div className="flex items-center gap-2.5 py-3">
-      <span className="h-3.5 w-3.5 shrink-0 rounded-full" style={{ backgroundColor: category.color }} />
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-semibold">{category.name}</p>
-        <p className="text-xs text-fg-3">
-          {storeLabel ? `${storeLabel} · ` : ""}
-          {category._count?.users || 0} employees
-        </p>
-      </div>
-      <button onClick={() => setEditing(true)} className="flex h-8 w-8 items-center justify-center rounded-lg text-fg-3 hover:bg-line-soft hover:text-fg" aria-label={`Edit ${category.name}`} title="Rename or recolour">
-        <Pencil className="h-4 w-4" />
-      </button>
-      <button onClick={onDelete} className="flex h-8 w-8 items-center justify-center rounded-lg text-fg-3 transition-colors hover:bg-bad-soft hover:text-bad" aria-label={`Delete ${category.name}`} title="Delete category">
-        <Trash2 className="h-4 w-4" />
-      </button>
-    </div>
   );
 }
