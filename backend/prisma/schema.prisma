@@ -136,6 +136,8 @@ model User {
   calendarToken String?  @unique
   // Alert groups they've switched off for their phone (ROTA, COVER, SWAP, HOLIDAY, STAFF, ACCOUNT)
   mutedAlerts  String[]  @default([])
+  // Their own sidebar: page order and pages hidden, e.g. { "order": ["/manager", ...], "hidden": ["/manager/reports"] }
+  navLayout    Json?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 

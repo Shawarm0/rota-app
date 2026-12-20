@@ -50,6 +50,7 @@ export const me: RequestHandler = async (req, res, next) => {
         active: true,
         phone: true,
         mutedAlerts: true,
+        navLayout: true,
         calendarToken: true,
       },
     });
