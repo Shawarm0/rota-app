@@ -6,6 +6,7 @@ import { shiftsAtStores, type Store } from "../lib/storeScope.js";
 import { UNDO_CLOCK_OUT_MINUTES, addDays, londonParts, shiftMinutes, toMinutes, workedMinutes } from "../lib/clock.js";
 import { payFor, rateOn, ratesFor } from "./pay.service.js";
 import { DEFAULT_CLOCK_RADIUS, judgeClockIn } from "../lib/geo.js";
+import { renderPayrollPdf } from "./payrollPdf.service.js";
 
 // Clocking in and out, and the timesheets managers approve and send to payroll
 
@@ -366,21 +367,53 @@ const hhmm = (d: Date | null) => {
 const hours = (minutes: number) => (minutes / 60).toFixed(2);
 const pounds = (pence: number) => (pence / 100).toFixed(2);
 
-// Approved hours only. Owners get pay columns; store managers get hours.
-export async function exportCsv(req: Request, from: string, to: string, storeIds: string[] | undefined, format: "summary" | "detail") {
+// Approved hours for payroll: each shift worked and a total per person. Owners get pay; store managers hours.
+async function payrollData(req: Request, from: string, to: string, storeIds: string[] | undefined) {
   const sheet = await timesheet(req, from, to, storeIds);
   const approved = sheet.entries.filter((e) => e.status === "APPROVED");
-  const waiting = sheet.entries.length - approved.length;
-  const pay = sheet.showPay;
-  const name = (e: (typeof approved)[number]) => `${e.user.firstName} ${e.user.lastName}`;
+  const people = new Map<string, { name: string; email: string; stores: Set<string>; shifts: number; minutes: number; pence: number; rates: Set<number>; noRate: boolean }>();
+  for (const e of approved) {
+    const p = people.get(e.userId) ?? {
+      name: `${e.user.firstName} ${e.user.lastName}`,
+      email: e.user.email,
+      stores: new Set<string>(),
+      shifts: 0,
+      minutes: 0,
+      pence: 0,
+      rates: new Set<number>(),
+      noRate: false,
+    };
+    if (e.location) p.stores.add(e.location.name);
+    p.shifts += 1;
+    p.minutes += e.workedMinutes;
+    if (e.pencePerHour === null) p.noRate = true;
+    else {
+      p.rates.add(e.pencePerHour);
+      p.pence += payFor(e.workedMinutes, e.pencePerHour);
+    }
+    people.set(e.userId, p);
+  }
+  const allStores = !storeIds?.length;
+  return {
+    showPay: sheet.showPay,
+    approved,
+    waiting: sheet.entries.length - approved.length,
+    people: [...people.values()].sort((a, b) => a.name.localeCompare(b.name)),
+    storesLabel: allStores ? "All stores" : sheet.stores.map((s) => s.name).join(", "),
+    fileStores: sheet.stores.length === 1 && !allStores ? sheet.stores[0].name.toLowerCase().replace(/[^a-z0-9]+/g, "-") : "all-stores",
+  };
+}
 
+export async function exportCsv(req: Request, from: string, to: string, storeIds: string[] | undefined, format: "summary" | "detail") {
+  const data = await payrollData(req, from, to, storeIds);
+  const pay = data.showPay;
   let rows: (string | number | null)[][];
   if (format === "detail") {
     rows = [
       ["Date", "Employee", "Email", "Store", "Rota start", "Rota end", "Clock in", "Clock out", "Break (min)", "Paid hours", ...(pay ? ["Hourly rate (GBP)", "Pay (GBP)"] : []), "Note"],
-      ...approved.map((e) => [
+      ...data.approved.map((e) => [
         londonParts(e.clockIn).date,
-        name(e),
+        `${e.user.firstName} ${e.user.lastName}`,
         e.user.email,
         e.location?.name ?? "",
         e.shift?.startTime ?? "",
@@ -394,23 +427,44 @@ export async function exportCsv(req: Request, from: string, to: string, storeIds
       ]),
     ];
   } else {
-    const people = new Map<string, { name: string; email: string; stores: Set<string>; shifts: number; minutes: number; pence: number; noRate: boolean }>();
-    for (const e of approved) {
-      const p = people.get(e.userId) ?? { name: name(e), email: e.user.email, stores: new Set<string>(), shifts: 0, minutes: 0, pence: 0, noRate: false };
-      if (e.location) p.stores.add(e.location.name);
-      p.shifts += 1;
-      p.minutes += e.workedMinutes;
-      if (e.pencePerHour === null) p.noRate = true;
-      else p.pence += payFor(e.workedMinutes, e.pencePerHour);
-      people.set(e.userId, p);
-    }
     rows = [
       ["Employee", "Email", "Stores", "Shifts", "Paid hours", ...(pay ? ["Gross pay (GBP)", "Note"] : [])],
-      ...[...people.values()]
-        .sort((a, b) => a.name.localeCompare(b.name))
-        .map((p) => [p.name, p.email, [...p.stores].join("; "), p.shifts, hours(p.minutes), ...(pay ? [pounds(p.pence), p.noRate ? "Some hours have no pay rate" : ""] : [])]),
+      ...data.people.map((p) => [p.name, p.email, [...p.stores].join("; "), p.shifts, hours(p.minutes), ...(pay ? [pounds(p.pence), p.noRate ? "Some hours have no pay rate" : ""] : [])]),
     ];
   }
-  const stores = sheet.stores.length === 1 ? sheet.stores[0].name.toLowerCase().replace(/[^a-z0-9]+/g, "-") : "all-stores";
-  return { csv: toCsv(rows), waiting, filename: `payroll-${stores}-${from}-to-${to}-${format}.csv` };
+  return { csv: toCsv(rows), waiting: data.waiting, filename: `payroll-${data.fileStores}-${from}-to-${to}-${format}.csv` };
+}
+
+// The same hours as a printable PDF, laid out like the hours report
+export async function exportPdf(req: Request, from: string, to: string, storeIds: string[] | undefined, format: "summary" | "detail") {
+  const data = await payrollData(req, from, to, storeIds);
+  const [business, me] = await Promise.all([
+    req.user!.businessId ? prisma.business.findUnique({ where: { id: req.user!.businessId }, select: { name: true } }) : null,
+    prisma.user.findUnique({ where: { id: req.user!.userId }, select: { firstName: true, lastName: true } }),
+  ]);
+  const pdf = await renderPayrollPdf({
+    businessName: business?.name ?? "Rota",
+    storesLabel: data.storesLabel,
+    generatedBy: me ? `${me.firstName} ${me.lastName}` : "Rota",
+    from,
+    to,
+    showPay: data.showPay,
+    waiting: data.waiting,
+    people: data.people.map((p) => ({ name: p.name, stores: [...p.stores], shifts: p.shifts, minutes: p.minutes, pence: p.pence, rates: [...p.rates], noRate: p.noRate })),
+    shifts:
+      format === "detail"
+        ? data.approved.map((e) => ({
+            date: londonParts(e.clockIn).date,
+            name: `${e.user.firstName} ${e.user.lastName}`,
+            store: e.location?.name ?? "",
+            rota: e.shift ? `${e.shift.startTime}–${e.shift.endTime}` : "",
+            clocked: `${hhmm(e.clockIn)}–${hhmm(e.clockOut)}`,
+            breakMinutes: e.breakMinutes,
+            minutes: e.workedMinutes,
+            pence: data.showPay && e.pencePerHour !== null ? payFor(e.workedMinutes, e.pencePerHour) : null,
+            changed: !!e.editedById || e.clockOutUndone,
+          }))
+        : null,
+  });
+  return { pdf, waiting: data.waiting, filename: `payroll-${data.fileStores}-${from}-to-${to}.pdf` };
 }
