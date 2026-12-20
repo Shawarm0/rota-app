@@ -7,12 +7,14 @@ const categoryInclude = {
   _count: { select: { users: true } },
 } as const;
 
-export async function createCategory(businessId: string, locationId: string, name: string, color: string) {
-  const location = await prisma.location.findFirst({ where: { id: locationId, businessId } });
-  if (!location) throw new NotFoundError("Location");
-
-  const existing = await prisma.category.findUnique({ where: { locationId_name: { locationId, name } } });
-  if (existing) throw new ConflictError(`This ${term.store} already has a category with this name`);
+// locationId null: a business-wide category (staff shared across sites)
+export async function createCategory(businessId: string, locationId: string | null, name: string, color: string) {
+  if (locationId) {
+    const location = await prisma.location.findFirst({ where: { id: locationId, businessId } });
+    if (!location) throw new NotFoundError("Location");
+  }
+  const existing = await prisma.category.findFirst({ where: { businessId, locationId, name } });
+  if (existing) throw new ConflictError(locationId ? `This ${term.store} already has a category with this name` : "There's already a category with this name");
 
   return prisma.category.create({
     data: { name, color, businessId, locationId },
@@ -23,7 +25,8 @@ export async function createCategory(businessId: string, locationId: string, nam
 // locationIds: the stores whose categories to list, or null for every store
 export async function listCategories(businessId: string, locationIds: string[] | null) {
   return prisma.category.findMany({
-    where: { businessId, ...(locationIds ? { locationId: { in: locationIds } } : {}) },
+    // Business-wide categories (no store) show for everyone who sees categories
+    where: { businessId, ...(locationIds ? { OR: [{ locationId: { in: locationIds } }, { locationId: null }] } : {}) },
     orderBy: [{ location: { name: "asc" } }, { name: "asc" }],
     include: categoryInclude,
   });

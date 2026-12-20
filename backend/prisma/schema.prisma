@@ -53,6 +53,9 @@ model Business {
   // What the business calls its places of work ("site", "branch"...); null means "store"
   placeWord       String?
   placeWordPlural String?
+  // Staff work across every site instead of belonging to one: employees have no home site, any
+  // manager can schedule them anywhere without approval, and categories are business-wide
+  sharedStaff     Boolean @default(false)
   createdAt  DateTime   @default(now())
   updatedAt  DateTime   @updatedAt
   users      User[]

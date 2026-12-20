@@ -28,9 +28,40 @@ router.patch(
       const business = await prisma.business.update({
         where: { id: req.user!.businessId! },
         data: { placeWord: words?.one ?? null, placeWordPlural: words?.many ?? null },
-        select: { id: true, name: true, placeWord: true, placeWordPlural: true },
+        select: { id: true, name: true, placeWord: true, placeWordPlural: true, sharedStaff: true },
       });
       res.json(business);
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+// Whether staff work across every site. Turning it on frees employees from their home site (assistant
+// managers keep the site they look after), and approves any "work at another site" requests still
+// waiting, since none are needed any more. Turning it off leaves everyone where they are.
+router.patch(
+  "/shared-staff",
+  validate(z.object({ sharedStaff: z.boolean() })),
+  auditLog("UPDATE", "Business"),
+  async (req, res, next) => {
+    try {
+      const businessId = req.user!.businessId!;
+      const on = req.body.sharedStaff as boolean;
+      const result = await prisma.$transaction(async (tx) => {
+        const business = await tx.business.update({
+          where: { id: businessId },
+          data: { sharedStaff: on },
+          select: { id: true, name: true, placeWord: true, placeWordPlural: true, sharedStaff: true },
+        });
+        if (!on) return { business, freed: 0, approved: 0 };
+        const employees = { businessId, role: "EMPLOYEE" as const, isAssistantManager: false };
+        const freed = await tx.user.updateMany({ where: { ...employees, locationId: { not: null } }, data: { locationId: null } });
+        await tx.userWorkStore.deleteMany({ where: { user: employees } });
+        const approved = await tx.shift.updateMany({ where: { rota: { businessId }, crossStoreStatus: "PENDING" }, data: { crossStoreStatus: "APPROVED" } });
+        return { business, freed: freed.count, approved: approved.count };
+      });
+      res.json(result);
     } catch (err) {
       next(err);
     }

@@ -9,6 +9,8 @@ import { term } from "../lib/terms.js";
 async function manageableStoreIds(req: Request) {
   const access = await getAccess(req);
   if (access.role === "OWNER" || access.role === "SYSTEM_ADMIN") return null;
+  // Shared staff: categories are business-wide, and every manager looks after them
+  if (access.sharedStaff && access.role === "MANAGER") return null;
   return access.role === "MANAGER" && access.homeStore ? [access.homeStore.id] : [];
 }
 
@@ -23,9 +25,10 @@ async function assertCanManageCategory(req: Request, id: string) {
 export const createCategory: RequestHandler = async (req, res, next) => {
   try {
     const stores = await manageableStoreIds(req);
-    // Store managers always add to their own store; the owner picks the store
-    const locationId = stores ? stores[0] : req.body.locationId;
-    if (!locationId) throw new AppError(400, `Choose ${term.aStore} for the category`);
+    const shared = (await getAccess(req)).sharedStaff;
+    // Store managers always add to their own store; the owner picks the store. Shared staff: no store.
+    const locationId = shared ? null : stores ? stores[0] : req.body.locationId;
+    if (!locationId && !shared) throw new AppError(400, `Choose ${term.aStore} for the category`);
     const category = await categoryService.createCategory(req.user!.businessId!, locationId, req.body.name, req.body.color);
     res.status(201).json(category);
   } catch (err) {

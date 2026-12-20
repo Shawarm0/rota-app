@@ -9,7 +9,12 @@ import { term } from "../lib/terms.js";
 export const createUser: RequestHandler = async (req, res, next) => {
   try {
     const access = await getAccess(req);
-    if (access.editableStores !== null) {
+    // Shared staff: a new employee belongs to no site (assistant managers still look after one)
+    const shared = access.sharedStaff && (req.body.role ?? "EMPLOYEE") === "EMPLOYEE" && !req.body.isAssistantManager;
+    if (shared) {
+      req.body.locationId = null;
+      delete req.body.workStoreIds;
+    } else if (access.editableStores !== null) {
       // Store managers and store-based assistant managers add staff to their own stores
       req.body.locationId ??= access.homeStore?.id;
       if (!access.editableStores.some((s) => s.id === req.body.locationId)) {
@@ -34,12 +39,13 @@ export const listUsers: RequestHandler = async (req, res, next) => {
     const visible = await getVisibleStoreIds(req);
     const requested = req.query.locationId as string | undefined;
     const locationIds = requested ? (visible && !visible.includes(requested) ? [] : [requested]) : visible;
+    const access = await getAccess(req);
     const users = await userService.listUsers(
       req.user!.role === "SYSTEM_ADMIN" ? null : req.user!.businessId,
       roles,
       locationIds,
+      access.sharedStaff,
     );
-    const access = await getAccess(req);
     res.json(users.map((u) => redactCategory(access, u)));
   } catch (err) {
     next(err);
@@ -55,7 +61,10 @@ export const getUser: RequestHandler = async (req, res, next) => {
       req.user!.role === "SYSTEM_ADMIN" ||
       (user.businessId === req.user!.businessId &&
         (await canManageStaff(req)) &&
-        (!visible || (user.locationId !== null && visible.includes(user.locationId))));
+        (!visible ||
+          (user.locationId !== null && visible.includes(user.locationId)) ||
+          // Shared staff belong to the whole business
+          ((await getAccess(req)).sharedStaff && user.role === "EMPLOYEE")));
     if (!isSelf && !canSee) {
       throw new ForbiddenError("You can't view this person");
     }

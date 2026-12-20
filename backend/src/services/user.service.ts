@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 import crypto from "crypto";
 import { Role } from "@prisma/client";
 import prisma from "../lib/db.js";
-import { staffAtStores } from "../lib/storeScope.js";
+import { teamAtStores } from "../lib/storeScope.js";
 import { hashPassword, verifyPassword } from "../lib/password.js";
 import { AppError, ForbiddenError, NotFoundError, UnauthorizedError } from "../lib/errors.js";
 import { term } from "../lib/terms.js";
@@ -73,13 +73,14 @@ export async function createUser(input: CreateUserInput, creatorRole: Role, crea
   });
 }
 
-export async function listUsers(businessId: string | null, roles?: Role[], locationIds?: string[] | null) {
+export async function listUsers(businessId: string | null, roles?: Role[], locationIds?: string[] | null, sharedStaff = false) {
   return prisma.user.findMany({
     where: {
       ...(businessId ? { businessId } : {}),
       ...(roles?.length ? { role: { in: roles } } : {}),
       // Staff based at these stores or who also work at them
-      ...(locationIds ? staffAtStores(locationIds) : {}),
+      // (and every employee, when staff are shared across sites)
+      ...teamAtStores(locationIds ?? null, sharedStaff),
     },
     select: {
       id: true,
@@ -231,8 +232,12 @@ async function assertBelongsToBusiness(businessId: string, locationId?: string |
     const count = await prisma.location.count({ where: { businessId, id: { in: locationIds } } });
     if (count !== new Set(locationIds).size) throw new AppError(400, `Unknown ${term.store}`);
   }
-  // A category belongs to one store, so it can only be given to staff at that store
-  if (categoryId && !(await prisma.category.count({ where: { businessId, id: categoryId, locationId: locationId ?? "" } }))) {
+  // A category belongs to one store, so it can only be given to staff at that store; a business-wide one
+  // (staff shared across sites) can be given to anyone
+  // Staff shared across sites can have any of the business's categories
+  const shared = (await prisma.business.findUnique({ where: { id: businessId }, select: { sharedStaff: true } }))?.sharedStaff;
+  const fits = shared ? [{}] : locationId ? [{ locationId }, { locationId: null }] : [{ locationId: null }];
+  if (categoryId && !(await prisma.category.count({ where: { businessId, id: categoryId, OR: fits } }))) {
     throw new AppError(400, `That category belongs to a different ${term.store}`);
   }
 }
