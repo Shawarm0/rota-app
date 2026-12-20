@@ -12,8 +12,9 @@ export const authenticate: RequestHandler = (req, _res, next) => {
 
   let userId: string;
   let imp: string | undefined;
+  let issuedAt: number | undefined;
   try {
-    ({ userId, imp } = verifyAccessToken(header.slice(7)));
+    ({ userId, imp, iat: issuedAt } = verifyAccessToken(header.slice(7)));
   } catch {
     throw new UnauthorizedError("Invalid or expired token");
   }
@@ -21,11 +22,15 @@ export const authenticate: RequestHandler = (req, _res, next) => {
   // Checked against the database on every request so disabled accounts and role changes apply straight away.
   // "Sign in as" also needs the admin behind it to still be an active system admin.
   Promise.all([
-    prisma.user.findUnique({ where: { id: userId }, select: { role: true, businessId: true, active: true } }),
+    prisma.user.findUnique({ where: { id: userId }, select: { role: true, businessId: true, active: true, signedOutAt: true } }),
     imp ? prisma.user.findUnique({ where: { id: imp }, select: { role: true, active: true } }) : null,
   ])
     .then(([user, admin]) => {
       if (!user || !user.active) return next(new UnauthorizedError("Account not found or disabled"));
+      // Signed out of every device after this token was issued (iat is in whole seconds, so a token from that same second counts as before)
+      if (user.signedOutAt && (issuedAt ?? 0) <= Math.floor(user.signedOutAt.getTime() / 1000)) {
+        return next(new UnauthorizedError("You've been signed out. Sign in again."));
+      }
       if (imp && (!admin || !admin.active || admin.role !== "SYSTEM_ADMIN")) return next(new UnauthorizedError("Signed in as someone else by an admin who no longer can"));
       req.user = { userId, role: user.role, businessId: user.businessId, ...(imp && { impersonatorId: imp }) };
       if (imp) auditContext.run({ impersonatedBy: imp }, () => next());
