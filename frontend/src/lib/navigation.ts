@@ -17,6 +17,8 @@ import {
   History,
   Megaphone,
   Server,
+  CalendarCheck,
+  Timer,
   type LucideIcon,
 } from "lucide-react";
 
@@ -53,6 +55,8 @@ const item = {
   templates: { to: "/manager/shift-templates", label: "Templates", icon: LayoutTemplate },
   employees: { to: "/manager/employees", label: "Employees", icon: Users },
   reports: { to: "/manager/reports", label: "Reports", icon: BarChart3 },
+  timesheets: { to: "/manager/timesheets", label: "Timesheets", icon: Timer },
+  availability: { to: "/availability", label: "Availability", icon: CalendarCheck },
   requests: { to: "/requests", label: "Requests", icon: Inbox, badge: "requests" },
   notifications: { to: "/notifications", label: "Notifications", icon: Bell, badge: "notifications" },
   settings: { to: "/settings", label: "Settings", icon: Settings },
@@ -77,18 +81,18 @@ export function sidebarGroups({ isManager, isAssistantManager, isSystemAdmin }: 
     return [
       { items: [item.managerHome, item.requests] },
       { label: "Schedule", items: [item.rotaBuilder, item.calendar, item.cover, item.shiftPot, item.templates] },
-      { label: "Team", items: [item.employees, item.holidays, item.reports] },
-      { label: "Me", items: [{ ...item.home, label: "My week" }, item.myShifts] },
+      { label: "Team", items: [item.employees, item.timesheets, item.holidays, item.reports] },
+      { label: "Me", items: [{ ...item.home, label: "My week" }, item.myShifts, item.availability] },
     ];
   }
   if (isAssistantManager) {
     return [
-      { items: [item.home, item.myShifts] },
+      { items: [item.home, item.myShifts, item.availability] },
       { label: "Schedule", items: [item.calendar, item.cover, item.shiftPot] },
       { label: "Team", items: [item.employees, item.holidays, item.reports] },
     ];
   }
-  return [{ items: [item.home, item.myShifts, item.calendar, item.shiftPot, item.holidays] }];
+  return [{ items: [item.home, item.myShifts, item.calendar, item.shiftPot, item.holidays, item.availability] }];
 }
 
 export const sidebarFooter: NavItem[] = [item.notifications, item.settings];
@@ -101,18 +105,18 @@ export function mobileTabs({ isManager, isAssistantManager, isSystemAdmin }: Nav
   if (isManager) {
     return {
       tabs: [item.managerHome, { ...item.rotaBuilder, label: "Rota" }, item.requests, { ...item.employees, label: "Team" }],
-      more: [item.calendar, item.cover, item.shiftPot, item.holidays, item.templates, item.reports, { ...item.home, label: "My week" }, item.myShifts, item.notifications, item.settings],
+      more: [item.timesheets, item.calendar, item.cover, item.shiftPot, item.holidays, item.templates, item.reports, { ...item.home, label: "My week" }, item.myShifts, item.availability, item.notifications, item.settings],
     };
   }
   if (isAssistantManager) {
     return {
       tabs: [item.home, { ...item.myShifts, label: "Schedule" }, { ...item.cover, label: "Cover" }, { ...item.employees, label: "Team" }],
-      more: [item.calendar, item.shiftPot, item.holidays, item.reports, item.notifications, item.settings],
+      more: [item.calendar, item.shiftPot, item.holidays, item.reports, item.availability, item.notifications, item.settings],
     };
   }
   return {
     tabs: [item.home, { ...item.myShifts, label: "Schedule" }, item.shiftPot, item.holidays],
-    more: [item.calendar, item.notifications, item.settings],
+    more: [item.calendar, item.availability, item.notifications, item.settings],
   };
 }
 

@@ -1,0 +1,395 @@
+import type { Request } from "express";
+import prisma from "../lib/db.js";
+import { AppError, ForbiddenError, NotFoundError } from "../lib/errors.js";
+import { getAccess } from "../middleware/authorize.js";
+import { shiftsAtStores, type Store } from "../lib/storeScope.js";
+import { addDays, londonParts, shiftMinutes, toMinutes, workedMinutes } from "../lib/clock.js";
+import { payFor, rateOn, ratesFor } from "./pay.service.js";
+import { DEFAULT_CLOCK_RADIUS, judgeClockIn } from "../lib/geo.js";
+
+// Clocking in and out, and the timesheets managers approve and send to payroll
+
+const shiftSelect = {
+  id: true,
+  date: true,
+  startTime: true,
+  endTime: true,
+  location: true,
+  rota: { select: { locationId: true, location: { select: { id: true, name: true } } } },
+} as const;
+
+const entrySelect = {
+  id: true,
+  userId: true,
+  shiftId: true,
+  locationId: true,
+  clockIn: true,
+  clockInDistanceM: true,
+  clockOut: true,
+  breakMinutes: true,
+  breakStartedAt: true,
+  status: true,
+  editedById: true,
+  note: true,
+  approvedAt: true,
+  location: { select: { id: true, name: true, clockRadiusMeters: true } },
+  shift: { select: shiftSelect },
+} as const;
+
+export interface Position {
+  latitude: number;
+  longitude: number;
+  // How sure the phone is, in metres
+  accuracy: number;
+}
+
+// A store's clock-in area, if it has one
+async function fenceOf(locationId: string | null) {
+  if (!locationId) return null;
+  const store = await prisma.location.findUnique({ where: { id: locationId }, select: { name: true, latitude: true, longitude: true, clockRadiusMeters: true } });
+  if (!store || store.latitude === null || store.longitude === null) return null;
+  return { name: store.name, latitude: store.latitude, longitude: store.longitude, radius: store.clockRadiusMeters ?? DEFAULT_CLOCK_RADIUS };
+}
+
+// Whether someone is close enough to the store to clock in. Only the distance is kept, never where they were.
+function checkDistance(fence: NonNullable<Awaited<ReturnType<typeof fenceOf>>>, position: Position | null | undefined) {
+  const verdict = judgeClockIn(fence, position);
+  if (!verdict.ok) throw new AppError(verdict.status, verdict.message);
+  return verdict.distance;
+}
+
+const todayDate = () => londonParts(new Date()).date;
+const dayStart = (date: string) => new Date(`${date}T00:00:00Z`);
+
+// Today's published shifts for someone (not ones still waiting for another store's approval)
+function todaysShifts(userId: string) {
+  return prisma.shift.findMany({
+    where: { userId, date: dayStart(todayDate()), rota: { status: "PUBLISHED" }, crossStoreStatus: { not: "PENDING" } },
+    orderBy: { startTime: "asc" },
+    select: shiftSelect,
+  });
+}
+
+// The store a shift is at: a visiting shift names its store, otherwise it's the rota's
+async function storeOfShift(shift: { location: string | null; rota: { locationId: string | null; location: { name: string } | null } }, businessId: string) {
+  if (shift.location && shift.location !== shift.rota.location?.name) {
+    const store = await prisma.location.findFirst({ where: { businessId, name: shift.location }, select: { id: true } });
+    if (store) return store.id;
+  }
+  return shift.rota.locationId;
+}
+
+// ---------- Staff
+
+export async function current(userId: string, businessId: string | null) {
+  const [open, shifts, recent] = await Promise.all([
+    prisma.timeEntry.findFirst({ where: { userId, status: "OPEN" }, select: entrySelect }),
+    todaysShifts(userId),
+    // Finished entries from about the last day; the app keeps today's
+    prisma.timeEntry.findMany({
+      where: { userId, status: { not: "OPEN" }, clockIn: { gte: new Date(Date.now() - 26 * 3_600_000) } },
+      orderBy: { clockIn: "asc" },
+      select: entrySelect,
+    }),
+  ]);
+  // Which shifts need them at the store to clock in, so the app only asks for their location when it has to
+  const fenced = await Promise.all(
+    shifts.map(async (s) => {
+      const fence = businessId ? await fenceOf(await storeOfShift(s, businessId)) : null;
+      return { ...s, fence: fence ? { store: fence.name, radiusMeters: fence.radius } : null };
+    }),
+  );
+  return { open, shifts: fenced, done: recent.filter((e) => londonParts(e.clockIn).date === todayDate()) };
+}
+
+export async function clockIn(userId: string, businessId: string | null, shiftId?: string | null, position?: Position | null) {
+  if (await prisma.timeEntry.findFirst({ where: { userId, status: "OPEN" }, select: { id: true } })) {
+    throw new AppError(409, "You're already clocked in");
+  }
+  let shift: Awaited<ReturnType<typeof todaysShifts>>[number] | null = null;
+  if (shiftId) {
+    shift = await prisma.shift.findFirst({ where: { id: shiftId, userId }, select: shiftSelect });
+    if (!shift) throw new NotFoundError("Shift");
+    if (shift.date.toISOString().slice(0, 10) !== todayDate()) throw new AppError(400, "You can only clock in for today's shifts");
+  } else {
+    // The shift today that starts nearest to now
+    const now = londonParts(new Date()).minutes;
+    shift = (await todaysShifts(userId)).sort((a, b) => Math.abs(toMinutes(a.startTime) - now) - Math.abs(toMinutes(b.startTime) - now))[0] ?? null;
+  }
+  const home = await prisma.user.findUnique({ where: { id: userId }, select: { locationId: true } });
+  const locationId = shift && businessId ? await storeOfShift(shift, businessId) : home?.locationId ?? null;
+  // Stores with a location only let people clock in nearby
+  const fence = await fenceOf(locationId);
+  const clockInDistanceM = fence ? checkDistance(fence, position) : null;
+  return prisma.timeEntry.create({ data: { userId, shiftId: shift?.id ?? null, locationId, clockIn: new Date(), clockInDistanceM }, select: entrySelect });
+}
+
+async function openEntry(userId: string) {
+  const entry = await prisma.timeEntry.findFirst({ where: { userId, status: "OPEN" } });
+  if (!entry) throw new AppError(400, "You're not clocked in");
+  return entry;
+}
+
+const breakSoFar = (e: { breakStartedAt: Date | null }, now: Date) =>
+  e.breakStartedAt ? Math.max(0, Math.round((now.getTime() - e.breakStartedAt.getTime()) / 60_000)) : 0;
+
+export async function startBreak(userId: string) {
+  const entry = await openEntry(userId);
+  if (entry.breakStartedAt) throw new AppError(400, "You're already on a break");
+  return prisma.timeEntry.update({ where: { id: entry.id }, data: { breakStartedAt: new Date() }, select: entrySelect });
+}
+
+export async function endBreak(userId: string) {
+  const entry = await openEntry(userId);
+  if (!entry.breakStartedAt) throw new AppError(400, "You're not on a break");
+  return prisma.timeEntry.update({
+    where: { id: entry.id },
+    data: { breakMinutes: entry.breakMinutes + breakSoFar(entry, new Date()), breakStartedAt: null },
+    select: entrySelect,
+  });
+}
+
+export async function clockOut(userId: string) {
+  const entry = await openEntry(userId);
+  const now = new Date();
+  return prisma.timeEntry.update({
+    where: { id: entry.id },
+    data: { clockOut: now, breakMinutes: entry.breakMinutes + breakSoFar(entry, now), breakStartedAt: null, status: "PENDING" },
+    select: entrySelect,
+  });
+}
+
+export async function mine(userId: string, from: string, to: string) {
+  return prisma.timeEntry.findMany({
+    where: { userId, clockIn: { gte: new Date(dayStart(from).getTime() - 3_600_000), lt: dayStart(addDays(to, 1)) } },
+    orderBy: { clockIn: "desc" },
+    select: entrySelect,
+  });
+}
+
+// ---------- Managers
+
+// Stores whose hours this person looks after
+async function allowedStores(req: Request): Promise<Store[]> {
+  const businessId = req.user!.businessId;
+  if (!businessId) return [];
+  const access = await getAccess(req);
+  if (access.editableStores === null) return prisma.location.findMany({ where: { businessId }, select: { id: true, name: true } });
+  return access.editableStores;
+}
+
+async function assertEntriesAccess(req: Request, entries: { userId: string; locationId: string | null }[]) {
+  const stores = await allowedStores(req);
+  const people = await prisma.user.findMany({
+    where: { id: { in: [...new Set(entries.map((e) => e.userId))] } },
+    select: { id: true, businessId: true, locationId: true },
+  });
+  for (const e of entries) {
+    const person = people.find((p) => p.id === e.userId);
+    if (!person || person.businessId !== req.user!.businessId) throw new ForbiddenError("They're not in your business");
+    const storeId = e.locationId ?? person.locationId;
+    if (!stores.some((s) => s.id === storeId)) throw new ForbiddenError("Those hours are at a store you don't manage");
+  }
+}
+
+function checkTimes(clockIn: Date, clockOut: Date | null, breakMinutes: number) {
+  if (clockIn.getTime() > Date.now() + 5 * 60_000) throw new AppError(400, "Clock-in can't be in the future");
+  if (!clockOut) return;
+  const minutes = (clockOut.getTime() - clockIn.getTime()) / 60_000;
+  if (minutes <= 0) throw new AppError(400, "Clock-out must be after clock-in");
+  if (minutes > 24 * 60) throw new AppError(400, "That's more than 24 hours");
+  if (breakMinutes >= minutes) throw new AppError(400, "The break is longer than the time worked");
+}
+
+// The week (or any range) for the stores this person manages: every clocked entry and every rota'd shift,
+// so missing clock-ins show too. Owners also get pay.
+export async function timesheet(req: Request, from: string, to: string, storeIds?: string[]) {
+  const businessId = req.user!.businessId;
+  const stores = (await allowedStores(req)).filter((s) => !storeIds?.length || storeIds.includes(s.id));
+  if (!businessId || !stores.length) return { stores, showPay: false, entries: [], shifts: [] };
+  const ids = stores.map((s) => s.id);
+  const [entries, shifts] = await Promise.all([
+    prisma.timeEntry.findMany({
+      where: {
+        user: { businessId },
+        // An hour either side of the range covers the gap between UTC and UK time
+        clockIn: { gte: new Date(dayStart(from).getTime() - 3_600_000), lt: new Date(dayStart(addDays(to, 1)).getTime() + 3_600_000) },
+        OR: [{ locationId: { in: ids } }, { locationId: null, user: { locationId: { in: ids } } }],
+      },
+      orderBy: { clockIn: "asc" },
+      select: { ...entrySelect, user: { select: { id: true, firstName: true, lastName: true, email: true } } },
+    }),
+    prisma.shift.findMany({
+      where: {
+        date: { gte: dayStart(from), lte: dayStart(to) },
+        userId: { not: null },
+        crossStoreStatus: { not: "PENDING" },
+        rota: { businessId, status: "PUBLISHED" },
+        AND: [shiftsAtStores(stores)],
+      },
+      orderBy: [{ date: "asc" }, { startTime: "asc" }],
+      select: { ...shiftSelect, userId: true, user: { select: { id: true, firstName: true, lastName: true, email: true } } },
+    }),
+  ]);
+  const inRange = entries.filter((e) => {
+    const d = londonParts(e.clockIn).date;
+    return d >= from && d <= to;
+  });
+  const showPay = req.user!.role === "OWNER";
+  const rates = showPay ? await ratesFor([...new Set([...inRange.map((e) => e.userId), ...shifts.map((s) => s.userId!)])]) : null;
+  return {
+    stores,
+    showPay,
+    entries: inRange.map((e) => ({
+      ...e,
+      workedMinutes: workedMinutes(e),
+      pencePerHour: rates ? rateOn(rates.get(e.userId), londonParts(e.clockIn).date) : null,
+    })),
+    shifts: shifts.map((s) => ({
+      ...s,
+      minutes: shiftMinutes(s.startTime, s.endTime),
+      pencePerHour: rates ? rateOn(rates.get(s.userId!), s.date.toISOString().slice(0, 10)) : null,
+    })),
+  };
+}
+
+export async function approve(req: Request, ids: string[]) {
+  const entries = await prisma.timeEntry.findMany({ where: { id: { in: ids } }, select: { id: true, userId: true, locationId: true, status: true } });
+  await assertEntriesAccess(req, entries);
+  const ready = entries.filter((e) => e.status === "PENDING").map((e) => e.id);
+  if (ready.length) {
+    await prisma.timeEntry.updateMany({ where: { id: { in: ready } }, data: { status: "APPROVED", approvedById: req.user!.userId, approvedAt: new Date() } });
+  }
+  return { approved: ready.length, skipped: entries.length - ready.length };
+}
+
+// A manager fixing times; it goes back to waiting for approval
+export async function updateEntry(req: Request, id: string, input: { clockIn: string; clockOut?: string | null; breakMinutes: number; note?: string | null }) {
+  const entry = await prisma.timeEntry.findUnique({ where: { id }, select: { userId: true, locationId: true, status: true } });
+  if (!entry) throw new NotFoundError("Hours");
+  await assertEntriesAccess(req, [entry]);
+  const clockIn = new Date(input.clockIn);
+  const clockOut = input.clockOut ? new Date(input.clockOut) : null;
+  if (!clockOut && entry.status !== "OPEN") throw new AppError(400, "Add a clock-out time");
+  checkTimes(clockIn, clockOut, input.breakMinutes);
+  return prisma.timeEntry.update({
+    where: { id },
+    data: {
+      clockIn,
+      clockOut,
+      breakMinutes: input.breakMinutes,
+      note: input.note || null,
+      ...(clockOut && { breakStartedAt: null }),
+      status: clockOut ? "PENDING" : "OPEN",
+      editedById: req.user!.userId,
+      approvedById: null,
+      approvedAt: null,
+    },
+    select: entrySelect,
+  });
+}
+
+// Hours a manager adds for someone who forgot to clock in
+export async function createEntry(
+  req: Request,
+  input: { userId: string; locationId: string; shiftId?: string | null; clockIn: string; clockOut?: string | null; breakMinutes: number; note?: string | null },
+) {
+  const stores = await allowedStores(req);
+  if (!stores.some((s) => s.id === input.locationId)) throw new ForbiddenError("That's a store you don't manage");
+  const person = await prisma.user.findUnique({ where: { id: input.userId }, select: { businessId: true } });
+  if (!person || person.businessId !== req.user!.businessId) throw new ForbiddenError("They're not in your business");
+  if (!input.clockOut) throw new AppError(400, "Add a clock-out time");
+  const clockIn = new Date(input.clockIn);
+  const clockOut = new Date(input.clockOut);
+  checkTimes(clockIn, clockOut, input.breakMinutes);
+  if (input.shiftId && !(await prisma.shift.findFirst({ where: { id: input.shiftId, userId: input.userId }, select: { id: true } }))) {
+    throw new AppError(400, "That shift isn't theirs");
+  }
+  return prisma.timeEntry.create({
+    data: {
+      userId: input.userId,
+      locationId: input.locationId,
+      shiftId: input.shiftId || null,
+      clockIn,
+      clockOut,
+      breakMinutes: input.breakMinutes,
+      note: input.note || null,
+      status: "PENDING",
+      editedById: req.user!.userId,
+    },
+    select: entrySelect,
+  });
+}
+
+export async function removeEntry(req: Request, id: string) {
+  const entry = await prisma.timeEntry.findUnique({ where: { id }, select: { userId: true, locationId: true } });
+  if (!entry) throw new NotFoundError("Hours");
+  await assertEntriesAccess(req, [entry]);
+  await prisma.timeEntry.delete({ where: { id } });
+}
+
+// ---------- Payroll export
+
+const csvCell = (v: string | number | null | undefined) => {
+  const s = v === null || v === undefined ? "" : String(v);
+  // Quote anything with a comma, quote or line break; stop spreadsheets treating it as a formula
+  const safe = /^[=+\-@]/.test(s) ? `'${s}` : s;
+  return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+};
+const toCsv = (rows: (string | number | null | undefined)[][]) => rows.map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
+const hhmm = (d: Date | null) => {
+  if (!d) return "";
+  const m = londonParts(d).minutes;
+  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+};
+const hours = (minutes: number) => (minutes / 60).toFixed(2);
+const pounds = (pence: number) => (pence / 100).toFixed(2);
+
+// Approved hours only. Owners get pay columns; store managers get hours.
+export async function exportCsv(req: Request, from: string, to: string, storeIds: string[] | undefined, format: "summary" | "detail") {
+  const sheet = await timesheet(req, from, to, storeIds);
+  const approved = sheet.entries.filter((e) => e.status === "APPROVED");
+  const waiting = sheet.entries.length - approved.length;
+  const pay = sheet.showPay;
+  const name = (e: (typeof approved)[number]) => `${e.user.firstName} ${e.user.lastName}`;
+
+  let rows: (string | number | null)[][];
+  if (format === "detail") {
+    rows = [
+      ["Date", "Employee", "Email", "Store", "Rota start", "Rota end", "Clock in", "Clock out", "Break (min)", "Paid hours", ...(pay ? ["Hourly rate (GBP)", "Pay (GBP)"] : []), "Note"],
+      ...approved.map((e) => [
+        londonParts(e.clockIn).date,
+        name(e),
+        e.user.email,
+        e.location?.name ?? "",
+        e.shift?.startTime ?? "",
+        e.shift?.endTime ?? "",
+        hhmm(e.clockIn),
+        hhmm(e.clockOut),
+        e.breakMinutes,
+        hours(e.workedMinutes),
+        ...(pay ? [e.pencePerHour === null ? "" : pounds(e.pencePerHour), e.pencePerHour === null ? "" : pounds(payFor(e.workedMinutes, e.pencePerHour))] : []),
+        e.note ?? "",
+      ]),
+    ];
+  } else {
+    const people = new Map<string, { name: string; email: string; stores: Set<string>; shifts: number; minutes: number; pence: number; noRate: boolean }>();
+    for (const e of approved) {
+      const p = people.get(e.userId) ?? { name: name(e), email: e.user.email, stores: new Set<string>(), shifts: 0, minutes: 0, pence: 0, noRate: false };
+      if (e.location) p.stores.add(e.location.name);
+      p.shifts += 1;
+      p.minutes += e.workedMinutes;
+      if (e.pencePerHour === null) p.noRate = true;
+      else p.pence += payFor(e.workedMinutes, e.pencePerHour);
+      people.set(e.userId, p);
+    }
+    rows = [
+      ["Employee", "Email", "Stores", "Shifts", "Paid hours", ...(pay ? ["Gross pay (GBP)", "Note"] : [])],
+      ...[...people.values()]
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map((p) => [p.name, p.email, [...p.stores].join("; "), p.shifts, hours(p.minutes), ...(pay ? [pounds(p.pence), p.noRate ? "Some hours have no pay rate" : ""] : [])]),
+    ];
+  }
+  const stores = sheet.stores.length === 1 ? sheet.stores[0].name.toLowerCase().replace(/[^a-z0-9]+/g, "-") : "all-stores";
+  return { csv: toCsv(rows), waiting, filename: `payroll-${stores}-${from}-to-${to}-${format}.csv` };
+}

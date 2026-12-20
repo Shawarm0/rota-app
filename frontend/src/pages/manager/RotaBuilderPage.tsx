@@ -22,6 +22,9 @@ import { useUsers } from "../../hooks/useUsers";
 import { useLocations, useSetStaffTargets } from "../../hooks/useLocations";
 import { useApprovedHolidays } from "../../hooks/useHolidays";
 import { overlaps } from "../../hooks/useAvailability";
+import { useLabourCost, useTeamAvailability } from "../../hooks/useTime";
+import { availabilityClash } from "../../lib/availabilityRules";
+import { pounds } from "../../lib/money";
 import * as rotaApi from "../../api/rota.api";
 import { usePermissions } from "../../hooks/usePermissions";
 import { useIsDesktop } from "../../hooks/useMediaQuery";
@@ -328,8 +331,14 @@ export function RotaBuilderPage() {
   const rotaFrom = days.length ? toDateString(days[0]) : undefined;
   const rotaTo = days.length ? toDateString(days[days.length - 1]) : undefined;
   const { data: rotaHolidays } = useApprovedHolidays(rotaFrom, rotaTo, !!rotaFrom);
+  // When people said they can't work
+  const { data: rotaAvailability } = useTeamAvailability(rotaFrom, rotaTo, !!rotaFrom);
+  // What the draft costs, against the store's weekly budget (owners and store managers)
+  const { data: cost } = useLabourCost(localShifts, store?.id, !!selectedRotaId);
+  const costOn = (ds: string) => cost?.days[ds];
+  const weekCost = (dates: string[]) => dates.reduce((p, ds) => p + (cost?.days[ds]?.pence ?? 0), 0);
 
-  // Things to check before publishing: holidays, double bookings and long weeks
+  // Things to check before publishing: holidays, availability, double bookings and long weeks
   const warnings = useMemo(() => {
     const out: RotaWarning[] = [];
     const holidayOf = new Map((rotaHolidays ?? []).map((h) => [`${h.userId}|${h.date.slice(0, 10)}`, h.status]));
@@ -340,9 +349,11 @@ export function RotaBuilderPage() {
       else if (hol === "PENDING") out.push({ localId: s.localId, userId: s.userId, date: s.date, text: "Holiday requested" });
       const other = localShifts.find((o) => o.localId !== s.localId && o.userId === s.userId && o.date === s.date && overlaps(o, s));
       if (other) out.push({ localId: s.localId, userId: s.userId, date: s.date, text: `Overlaps ${other.startTime}–${other.endTime}` });
+      const unavailable = availabilityClash(rotaAvailability, s.userId, s.date, s);
+      if (unavailable) out.push({ localId: s.localId, userId: s.userId, date: s.date, text: unavailable });
     }
     return out;
-  }, [localShifts, rotaHolidays]);
+  }, [localShifts, rotaHolidays, rotaAvailability]);
   const warningsFor = (localId: string) => warnings.filter((w) => w.localId === localId).map((w) => w.text);
   const longWeeks = useMemo(() => {
     const totals = new Map<string, number>();
@@ -626,7 +637,14 @@ export function RotaBuilderPage() {
           {(open > 0 || checkCount > 0) && (
             <ul className="space-y-1 text-[13px]">
               {open > 0 && <li className="text-fg-2">{open} open {open === 1 ? "shift" : "shifts"} for anyone to pick up</li>}
-              {checkCount > 0 && <li className="text-bad">{checkCount} {checkCount === 1 ? "thing" : "things"} to check: holidays, overlaps or long weeks</li>}
+              {checkCount > 0 && <li className="text-bad">{checkCount} {checkCount === 1 ? "thing" : "things"} to check: holidays, availability, overlaps or long weeks</li>}
+              {cost && cost.totalPence > 0 && (
+                <li className={clsx(cost.budgetPence !== null && cost.totalPence > cost.budgetPence ? "text-bad" : "text-fg-2")}>
+                  Labour cost {pounds(cost.totalPence)}
+                  {cost.budgetPence !== null && ` of a ${pounds(cost.budgetPence)} weekly budget`}
+                  {cost.missingRates > 0 && ` (${cost.missingRates} without a pay rate)`}
+                </li>
+              )}
             </ul>
           )}
           <p className="text-[13px]">Everyone on it gets a notification.</p>
@@ -891,7 +909,7 @@ export function RotaBuilderPage() {
                 <span className="block text-sm font-semibold">
                   {checkCount} {checkCount === 1 ? "thing" : "things"} to check before publishing
                 </span>
-                <span className="block truncate text-[13px] text-fg-3">Holidays, overlapping shifts and weeks over {LONG_WEEK_HOURS}h</span>
+                <span className="block truncate text-[13px] text-fg-3">Holidays, availability, overlapping shifts and weeks over {LONG_WEEK_HOURS}h</span>
               </span>
               <ChevronDown className={clsx("h-4 w-4 flex-shrink-0 text-fg-3 transition-transform", showWarnings && "rotate-180")} />
             </button>
@@ -965,6 +983,7 @@ export function RotaBuilderPage() {
                           </span>{" "}
                           · {formatHours(hoursOf(onDay.filter((s) => s.userId)))}
                         </div>
+                        {!!costOn(ds)?.pence && <div className="text-xs text-fg-3">{pounds(costOn(ds)!.pence)}</div>}
                       </div>
                     );
                   })}
@@ -1079,6 +1098,20 @@ export function RotaBuilderPage() {
                   {visibleDays.reduce((n, d) => n + shiftsOn(toDateString(d)).length, 0)} shifts ·{" "}
                   {formatHours(hoursOf(visibleDays.flatMap((d) => shiftsOn(toDateString(d)).filter((s) => s.userId))))}
                 </strong>
+                {cost && (cost.totalPence > 0 || cost.missingRates > 0) && (() => {
+                  const spend = weekCost(visibleDays.map(toDateString));
+                  const over = cost.budgetPence !== null && spend > cost.budgetPence;
+                  return (
+                    <span
+                      className={clsx(over && "font-semibold text-bad")}
+                      title={cost.missingRates ? `${cost.missingRates} ${cost.missingRates === 1 ? "person has" : "people have"} no pay rate, so the cost is low. Owners set rates on Employees.` : undefined}
+                    >
+                      {" "}· {pounds(spend)}
+                      {cost.budgetPence !== null && ` of ${pounds(cost.budgetPence)} budget`}
+                      {cost.missingRates > 0 && " *"}
+                    </span>
+                  );
+                })()}
               </span>
             </div>
           </div>

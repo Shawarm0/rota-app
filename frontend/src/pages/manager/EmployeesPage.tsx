@@ -17,6 +17,9 @@ import { openPerson } from "../../lib/overlays";
 import { StorePicker } from "../../components/layout/StorePicker";
 import { useStoreView } from "../../hooks/useStoreView";
 import { useTabStores } from "../../hooks/useTabStores";
+import { PayRateSection } from "../../components/pay/PayRateSection";
+import { StoreBudgets } from "../../components/pay/StoreBudgets";
+import { StoreClockAreas } from "../../components/pay/StoreClockAreas";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { useUsers, useCreateUser, useDisableUser, useEnableUser, useResetPassword, useUpdateUser, useDeleteUser } from "../../hooks/useUsers";
 import { useLocations, useCreateLocation, useDeleteLocation, useUpdateLocation } from "../../hooks/useLocations";
@@ -569,6 +572,7 @@ export function EmployeesPage() {
             </Section>
           )}
         </form>
+        {isOwner && editingUser && <PayRateSection userId={editingUser.id} firstName={editingUser.firstName} />}
       </Modal>
 
       {/* Reset Password modal */}
@@ -661,6 +665,8 @@ export function EmployeesPage() {
           ) : (
             <p className="text-sm text-fg-3">No stores yet. Add one above.</p>
           )}
+          <StoreClockAreas stores={(locations ?? []).filter((l) => allowsId(l.id))} />
+          <StoreBudgets stores={(locations ?? []).filter((l) => allowsId(l.id))} />
         </div>
       </Modal>
 

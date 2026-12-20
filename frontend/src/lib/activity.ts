@@ -107,6 +107,19 @@ export function describeActivity(log: ActivityEntry) {
     if (log.action === "DELETE") return { summary: `deleted the store ${name}`, detail: null };
   }
 
+  // Time and pay
+  if (log.entity === "TimeEntry") {
+    if (log.action === "APPROVE") return { summary: "approved hours on the timesheet", detail: null };
+    if (log.action === "EXPORT") return { summary: "exported hours for payroll", detail: null };
+    if (log.action === "CREATE") return { summary: "added hours for someone who didn't clock in", detail: null };
+    if (log.action === "UPDATE") return { summary: "changed someone's clocked hours", detail: null };
+    if (log.action === "DELETE") return { summary: "deleted clocked hours", detail: null };
+  }
+  if (log.action === "SET_PAY_RATE" || log.action === "DELETE_PAY_RATE") return { summary: "changed a pay rate", detail: null };
+  if (log.action === "SET_BUDGET") return { summary: "changed a store's wage budget", detail: null };
+  if (log.action === "SET_CLOCK_AREA") return { summary: "changed where staff can clock in", detail: null };
+  if (log.entity === "Availability") return { summary: "updated their availability", detail: null };
+
   // Anything else, in plain words: "added a person", "changed a rota"
   const verbs: Record<string, string> = { CREATE: "added", UPDATE: "changed", DELETE: "deleted", PUBLISH: "published", APPROVE: "approved", REJECT: "declined" };
   const nouns: Record<string, string> = {

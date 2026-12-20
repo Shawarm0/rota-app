@@ -66,6 +66,12 @@ model Location {
   business   Business @relation(fields: [businessId], references: [id])
   // How many people the store wants on each day, Monday first; 0 or missing means no target
   staffTargets Int[]  @default([])
+  // What the store aims to spend on wages each week, in pence; null means no budget
+  weeklyBudgetPence Int?
+  // Where the store is, for clocking in: staff must be within clockRadiusMeters of it. Null means anywhere.
+  latitude          Float?
+  longitude         Float?
+  clockRadiusMeters Int?
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
   users      User[]
@@ -74,6 +80,7 @@ model Location {
   categories Category[]
   templates  ShiftTemplate[]
   workers    UserWorkStore[]
+  timeEntries TimeEntry[]
 
   @@unique([businessId, name])
 }
@@ -142,6 +149,9 @@ model User {
   sessions         Session[]
   storeAccess      StoreAccess[]
   workStores       UserWorkStore[]
+  availability     Availability[]
+  payRates         PayRate[]
+  timeEntries      TimeEntry[]
 
   @@index([businessId])
   @@index([locationId])
@@ -197,6 +207,7 @@ model Shift {
 
   holidayRequests HolidayRequest[]
   swapRequests    SwapRequest[]
+  timeEntries     TimeEntry[]
 
   @@index([rotaId])
   @@index([userId, date])
@@ -300,4 +311,78 @@ model UserWorkStore {
 
   @@id([userId, locationId])
   @@index([locationId])
+}
+
+enum AvailabilityKind {
+  // Can't work: all day, or between the times
+  UNAVAILABLE
+  // Weekly only: can work only between the times
+  ONLY
+}
+
+// When someone can and can't work: a weekly pattern (dayOfWeek, Monday = 0) or a one-off date
+model Availability {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dayOfWeek Int?
+  date      DateTime?
+  kind      AvailabilityKind
+  startTime String?
+  endTime   String?
+  note      String?
+  createdAt DateTime         @default(now())
+
+  @@index([userId])
+}
+
+// Hourly pay in pence from a date, so a pay rise doesn't change past weeks
+model PayRate {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pencePerHour  Int
+  effectiveFrom DateTime
+  createdAt     DateTime @default(now())
+
+  @@unique([userId, effectiveFrom])
+  @@index([userId])
+}
+
+enum TimeEntryStatus {
+  // Clocked in now
+  OPEN
+  // Clocked out, waiting for a manager
+  PENDING
+  APPROVED
+}
+
+// Time actually worked: clocked in and out on the phone, or added by a manager
+model TimeEntry {
+  id             String          @id @default(cuid())
+  userId         String
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  shiftId        String?
+  shift          Shift?          @relation(fields: [shiftId], references: [id], onDelete: SetNull)
+  locationId     String?
+  location       Location?       @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  clockIn        DateTime
+  // How far from the store they were when they clocked in, in metres (not where they were)
+  clockInDistanceM Int?
+  clockOut       DateTime?
+  breakMinutes   Int             @default(0)
+  // Set while they're on a break
+  breakStartedAt DateTime?
+  status         TimeEntryStatus @default(OPEN)
+  // A manager added or changed the times
+  editedById     String?
+  note           String?
+  approvedById   String?
+  approvedAt     DateTime?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@index([userId, clockIn])
+  @@index([locationId, clockIn])
+  @@index([shiftId])
 }
