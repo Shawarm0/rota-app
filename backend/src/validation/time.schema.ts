@@ -28,10 +28,13 @@ export const dateAvailabilitySchema = z
   })
   .refine((d) => !d.startTime === !d.endTime, "Give both times, or neither for the whole day");
 
-export const payRateSchema = z.object({
-  pencePerHour: z.number().int().min(0).max(100_000),
-  effectiveFrom: date,
-});
+// Hourly, or a salary paid the same whatever the hours
+export const payRateSchema = z.union([
+  z.object({ pencePerHour: z.number().int().min(0).max(100_000), effectiveFrom: date }).strict(),
+  z
+    .object({ salaryPence: z.number().int().min(1).max(100_000_000), salaryPeriod: z.enum(["WEEK", "MONTH", "YEAR"]), effectiveFrom: date })
+    .strict(),
+]);
 
 export const budgetSchema = z.object({
   weeklyBudgetPence: z.number().int().min(0).max(100_000_000).nullable(),

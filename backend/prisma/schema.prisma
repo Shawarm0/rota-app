@@ -337,11 +337,21 @@ model Availability {
 }
 
 // Hourly pay in pence from a date, so a pay rise doesn't change past weeks
+// How often a salary is quoted. It's paid the same whatever hours they work.
+enum SalaryPeriod {
+  WEEK
+  MONTH
+  YEAR
+}
+
+// Each row is either an hourly rate (pencePerHour) or a salary (salaryPence per salaryPeriod)
 model PayRate {
   id            String   @id @default(cuid())
   userId        String
   user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  pencePerHour  Int
+  pencePerHour  Int?
+  salaryPence   Int?
+  salaryPeriod  SalaryPeriod?
   effectiveFrom DateTime
   createdAt     DateTime @default(now())
 

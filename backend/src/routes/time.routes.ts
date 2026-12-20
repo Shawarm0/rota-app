@@ -84,7 +84,7 @@ payRoutes.put(
   authorize("OWNER"),
   validate(payRateSchema),
   auditLog("SET_PAY_RATE", "User"),
-  handle(async (req, res) => res.json(await pay.setRate(req, String(req.params.userId), req.body.pencePerHour, req.body.effectiveFrom))),
+  handle(async (req, res) => res.json(await pay.setRate(req, String(req.params.userId), req.body))),
 );
 payRoutes.delete(
   "/rates/entry/:id",

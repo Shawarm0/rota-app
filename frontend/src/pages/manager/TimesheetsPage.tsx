@@ -124,14 +124,17 @@ export function TimesheetsPage() {
   const clockedIn = data?.entries.filter((e) => e.status === "OPEN") ?? [];
   const rotaMinutes = data?.shifts.reduce((m, s) => m + s.minutes, 0) ?? 0;
   const workedMinutes = data?.entries.reduce((m, e) => m + e.workedMinutes, 0) ?? 0;
-  const workedPay = data?.entries.reduce((p, e) => p + (payOf(e.workedMinutes, e.pencePerHour) ?? 0), 0) ?? 0;
+  const salaries = data?.salaries ?? [];
+  const salaryTotal = salaries.reduce((p, s) => p + s.pence, 0);
+  // Hourly pay for the hours worked, plus salaries for the week (paid whatever the hours)
+  const workedPay = (data?.entries.reduce((p, e) => p + (e.salaried ? 0 : (payOf(e.workedMinutes, e.pencePerHour) ?? 0)), 0) ?? 0) + salaryTotal;
   const missing = days.reduce((n, d) => n + d.rows.filter((r) => r.shift && !r.entries.length && (d.date < today || (d.date === today && toMin(r.shift.endTime) < nowMin))).length, 0);
 
   // Per person for the week
   const people = useMemo(() => {
-    const map = new Map<string, { id: string; name: string; rota: number; worked: number; pay: number; noRate: boolean }>();
+    const map = new Map<string, { id: string; name: string; rota: number; worked: number; pay: number; noRate: boolean; salary: string | null }>();
     const row = (u: { id: string; firstName: string; lastName: string }) => {
-      const r = map.get(u.id) ?? { id: u.id, name: `${u.firstName} ${u.lastName}`, rota: 0, worked: 0, pay: 0, noRate: false };
+      const r = map.get(u.id) ?? { id: u.id, name: `${u.firstName} ${u.lastName}`, rota: 0, worked: 0, pay: 0, noRate: false, salary: null };
       map.set(u.id, r);
       return r;
     };
@@ -139,9 +142,16 @@ export function TimesheetsPage() {
     for (const e of data?.entries ?? []) {
       const r = row(e.user);
       r.worked += e.workedMinutes;
+      if (e.salaried) continue;
       const p = payOf(e.workedMinutes, e.pencePerHour);
       if (p === null) r.noRate = true;
       else r.pay += p;
+    }
+    // Salaried people show even with no hours: they're paid anyway
+    for (const s of data?.salaries ?? []) {
+      const r = row(s.user);
+      r.pay += s.pence;
+      r.salary = s.salary;
     }
     return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
   }, [data]);
@@ -293,7 +303,7 @@ export function TimesheetsPage() {
             ["Worked", durationText(workedMinutes)],
             ["Waiting for approval", String(pending.length)],
             ["Missing clock-ins", String(missing)],
-            ...(showPay ? [["Pay so far", pounds(workedPay)]] : []),
+            ...(showPay ? [[salaryTotal ? "Pay inc. salaries" : "Pay so far", pounds(workedPay)]] : []),
           ].map(([label, value]) => (
             <div key={label} className="rounded-card border border-line bg-white px-4 py-3">
               <p className="text-[13px] text-fg-3">{label}</p>
@@ -347,7 +357,7 @@ export function TimesheetsPage() {
                                   {e.breakMinutes > 0 && <span className="text-fg-3"> · {durationText(e.breakMinutes)} break</span>}
                                 </span>
                                 <span className="tnum text-sm font-semibold">{durationText(e.workedMinutes)}</span>
-                                {showPay && <span className="tnum text-[13px] text-fg-2">{pay === null ? "No rate" : pounds(pay)}</span>}
+                                {showPay && <span className="tnum text-[13px] text-fg-2">{e.salaried ? "Salary" : pay === null ? "No rate" : pounds(pay)}</span>}
                                 {flags.map((f) => (
                                   <Badge key={f} variant="yellow">{f}</Badge>
                                 ))}
@@ -412,6 +422,7 @@ export function TimesheetsPage() {
                       <td className="px-2 py-2 text-right">
                         {p.noRate && !p.pay ? <span className="text-fg-3">No rate</span> : pounds(p.pay)}
                         {p.noRate && p.pay > 0 && <span className="text-fg-3"> + hours with no rate</span>}
+                        {p.salary && <span className="block text-[12px] text-fg-3">Salary, {p.salary}</span>}
                       </td>
                     )}
                     <td className="px-2 py-1 pr-3 text-right sm:pr-4">
@@ -558,7 +569,7 @@ export function TimesheetsPage() {
               : exportFile === "pdf" && exportFormat === "detail"
                 ? "Each person's total, then every shift. "
                 : ""}
-            {showPay ? "Includes hourly rates and pay." : "Hours only. The owner's export includes pay."} Hours waiting for approval aren't included.
+            {showPay ? "Includes pay, with salaries for the period." : "Hours only. The owner's export includes pay."} Hours waiting for approval aren't included.
           </p>
         </div>
       </Modal>
