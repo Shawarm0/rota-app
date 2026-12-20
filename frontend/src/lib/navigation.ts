@@ -137,3 +137,17 @@ export function allNavItems(access: NavAccess): NavItem[] {
     return true;
   });
 }
+
+// Someone's own sidebar: each group's pages in their order (pages they haven't placed, e.g. new ones,
+// keep their usual place after those they have), with hidden pages marked
+export function applyNavLayout(groups: NavGroup[], layout: { order: string[]; hidden: string[] } | null | undefined) {
+  const hidden = new Set(layout?.hidden ?? []);
+  const rank = new Map((layout?.order ?? []).map((to, i) => [to, i]));
+  return groups.map((g) => ({
+    ...g,
+    items: g.items
+      .map((it, i) => ({ it, key: rank.get(it.to) ?? 1000 + i }))
+      .sort((a, b) => a.key - b.key)
+      .map(({ it }) => ({ ...it, hidden: hidden.has(it.to) })),
+  }));
+}

@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import crypto from "crypto";
 import { Role } from "@prisma/client";
 import prisma from "../lib/db.js";
@@ -308,16 +309,18 @@ export async function changePassword(userId: string, currentPassword: string, ne
 // Someone changing their own name, phone number or which phone alerts they get
 export async function updateProfile(
   userId: string,
-  data: { firstName?: string; lastName?: string; phone?: string | null; mutedAlerts?: string[] },
+  data: { firstName?: string; lastName?: string; phone?: string | null; mutedAlerts?: string[]; navLayout?: { order: string[]; hidden: string[] } | null },
 ) {
+  const { navLayout, ...rest } = data;
   return prisma.user.update({
     where: { id: userId },
     data: {
-      ...data,
+      ...rest,
+      ...(navLayout !== undefined ? { navLayout: navLayout === null ? Prisma.DbNull : { order: [...new Set(navLayout.order)], hidden: [...new Set(navLayout.hidden)] } } : {}),
       ...(data.phone !== undefined ? { phone: data.phone?.trim() || null } : {}),
       ...(data.mutedAlerts ? { mutedAlerts: [...new Set(data.mutedAlerts)] } : {}),
     },
-    select: { id: true, firstName: true, lastName: true, phone: true, mutedAlerts: true },
+    select: { id: true, firstName: true, lastName: true, phone: true, mutedAlerts: true, navLayout: true },
   });
 }
 
