@@ -5,6 +5,7 @@ import { currentPosition } from "../../lib/geolocation";
 import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
 import { Modal } from "../ui/Modal";
+import { DirectionsLink } from "../shifts/DirectionsLink";
 import { useClockIn, useClockOut, useEndBreak, useLeaveEarly, useMyClock, useStartBreak, useUndoClockOut } from "../../hooks/useTime";
 import { LEFT_EARLY, UNDO_CLOCK_OUT_MINUTES, type EntryShift, type TimeEntry } from "../../api/time.api";
 import { durationText } from "../../lib/durations";
@@ -198,7 +199,8 @@ export function ClockCard() {
             </p>
             {next.fence && (
               <p className="mt-0.5 flex items-center gap-1 text-xs text-fg-3">
-                <MapPin className="h-3 w-3" /> Clock in when you're at {next.fence.store}. Rota checks your location once, when you tap.
+                <MapPin className="h-3 w-3" /> Clock in when you're at {next.fence.store}. Rota checks your location once, when you tap.{" "}
+                <DirectionsLink storeName={next.fence.store} className="text-iris" />
               </p>
             )}
           </div>

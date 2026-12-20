@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ClockCard } from "../components/time/ClockCard";
+import { DirectionsLink } from "../components/shifts/DirectionsLink";
 import { useClockedShifts } from "../hooks/useTime";
 import { Link } from "react-router-dom";
 import { CantMakeIt } from "../components/shifts/CantMakeIt";
@@ -94,6 +95,7 @@ export function DashboardPage() {
                     {next.location ?? next.rota?.location?.name}
                   </span>
                 )}
+                <DirectionsLink storeName={next.location ?? next.rota?.location?.name} className="text-[#c7c8fa]" />
                 {next.status !== "ASSIGNED" && <span>{SHIFT_STATUS_LABELS[next.status]}</span>}
               </div>
               {next.notes && <p className="mt-3 rounded-[10px] bg-ink-2 px-3 py-2 text-[13px] text-[#d5d8de]">{next.notes}</p>}
