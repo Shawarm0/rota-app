@@ -172,8 +172,15 @@ export async function undoClockOut(userId: string, position?: Position | null) {
     orderBy: { clockOut: "desc" },
     select: { id: true, status: true, editedById: true, clockOut: true, locationId: true },
   });
+  // Say why it can't be undone: a manager has already dealt with the hours, or it's too late
+  if (last?.status === "APPROVED") {
+    throw new AppError(400, "Your manager has already approved those hours. Clock in again, and ask them to fix the gap.");
+  }
+  if (last?.editedById) {
+    throw new AppError(400, "Your manager has already changed those hours. Clock in again, and ask them to fix the gap.");
+  }
   const tooLate = !last?.clockOut || Date.now() - last.clockOut.getTime() > UNDO_CLOCK_OUT_MINUTES * 60_000;
-  if (!last || last.status !== "PENDING" || last.editedById || tooLate) {
+  if (!last || last.status !== "PENDING" || tooLate) {
     throw new AppError(400, `You can only undo a clock-out in the ${UNDO_CLOCK_OUT_MINUTES} minutes after it. Clock in again, and ask your manager to fix the gap.`);
   }
   const fence = await fenceOf(last.locationId);
