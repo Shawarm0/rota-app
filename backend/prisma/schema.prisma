@@ -156,6 +156,7 @@ model User {
   @@index([businessId])
   @@index([locationId])
   @@index([categoryId])
+  photo            UserPhoto?
 }
 
 model Session {
@@ -397,4 +398,15 @@ model TimeEntry {
   @@index([userId, clockIn])
   @@index([locationId, clockIn])
   @@index([shiftId])
+}
+
+// A profile picture: a small square image (resized in the browser). The key is random and changes with
+// each upload, so the picture's link can be public and cached for good.
+model UserPhoto {
+  userId      String   @id
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  key         String   @unique
+  data        Bytes
+  contentType String
+  updatedAt   DateTime @updatedAt
 }

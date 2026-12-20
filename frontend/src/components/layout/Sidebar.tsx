@@ -141,7 +141,7 @@ export function Sidebar() {
         ))}
         {user && (
           <div className="mt-2.5 flex items-center gap-2.5 border-t border-ink-2 px-1.5 pt-3">
-            <Avatar firstName={user.firstName} lastName={user.lastName} className="!bg-[#2b2f3a] !text-white" />
+            <Avatar userId={user.id} firstName={user.firstName} lastName={user.lastName} className="!bg-[#2b2f3a] !text-white" />
             <div className="min-w-0 flex-1">
               <p className="truncate text-[13px] font-semibold text-white">
                 {user.firstName} {user.lastName}

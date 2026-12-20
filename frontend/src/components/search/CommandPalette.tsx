@@ -399,7 +399,7 @@ export function CommandPalette() {
               : theirs.length
                 ? theirs.map((s) => `${s.startTime}–${s.endTime} (${formatDuration(shiftHours(s.startTime, s.endTime))})${s.location ? ` at ${s.location}` : ""}`).join(", ")
                 : "Not working",
-          icon: <Avatar firstName={p.firstName} lastName={p.lastName} size="xs" />,
+          icon: <Avatar userId={p.id} firstName={p.firstName} lastName={p.lastName} size="xs" />,
           run: go(`/calendar?view=day&date=${ds}`),
         });
       }
@@ -411,7 +411,7 @@ export function CommandPalette() {
           kind: "person",
           label: `${p.firstName} ${p.lastName}`,
           sub: [p.location?.name, p.active === false ? "Deactivated" : null].filter(Boolean).join(" · ") || undefined,
-          icon: <Avatar firstName={p.firstName} lastName={p.lastName} size="xs" />,
+          icon: <Avatar userId={p.id} firstName={p.firstName} lastName={p.lastName} size="xs" />,
           run: () => openPerson(p.id),
           recall: { label: `${p.firstName} ${p.lastName}`, sub: "Person", personId: p.id },
         });
@@ -560,7 +560,7 @@ export function CommandPalette() {
         kind: "choice",
         label: c.label,
         sub: c.sub,
-        icon: c.person ? <Avatar firstName={c.person.firstName} lastName={c.person.lastName} size="xs" /> : icon(CornerDownLeft),
+        icon: c.person ? <Avatar userId={c.person.id} firstName={c.person.firstName} lastName={c.person.lastName} size="xs" /> : icon(CornerDownLeft),
         fill: c.fill,
         action: c.action,
         group: c.group,

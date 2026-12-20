@@ -995,7 +995,7 @@ export function RotaBuilderPage() {
                   return (
                     <div key={emp.id} className="grid border-b border-line-soft" style={{ gridTemplateColumns: "200px repeat(7, minmax(100px, 1fr)) 72px" }}>
                       <div className="flex min-w-0 items-center gap-2.5 px-4 py-2">
-                        <Avatar firstName={emp.firstName} lastName={emp.lastName} />
+                        <Avatar userId={emp.id} firstName={emp.firstName} lastName={emp.lastName} />
                         <div className="min-w-0">
                           <PersonLink userId={emp.id} className="block truncate text-sm font-medium">
                             {emp.firstName} {emp.lastName}
@@ -1454,7 +1454,7 @@ function MobileDayView({ days, weeks, dayIndex, setDayIndex, shiftsOn, employeeB
                     onClick={() => onEdit(dateStr, s)}
                     className="flex w-full items-center gap-3 border-b border-line-soft px-3.5 py-2.5 text-left last:border-b-0"
                   >
-                    <Avatar firstName={emp?.firstName ?? "Open"} lastName={emp?.lastName ?? ""} />
+                    <Avatar userId={emp?.id} firstName={emp?.firstName ?? "Open"} lastName={emp?.lastName ?? ""} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium">{emp ? `${emp.firstName} ${emp.lastName}` : "Open shift"}</span>
                       <span className={clsx("tnum block text-[13px]", issues.length ? "font-medium text-bad" : "text-fg-3")}>

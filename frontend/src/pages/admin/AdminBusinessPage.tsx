@@ -183,7 +183,7 @@ export function AdminBusinessPage() {
               {people.map((p) => (
                   <li key={p.id} className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
                     <div className="flex min-w-0 items-center gap-3">
-                      <Avatar firstName={p.firstName} lastName={p.lastName} className={!p.active ? "opacity-50" : undefined} />
+                      <Avatar userId={p.id} firstName={p.firstName} lastName={p.lastName} className={!p.active ? "opacity-50" : undefined} />
                       <div className="min-w-0">
                         <Link to={`/admin/people/${p.id}`} className="text-sm font-medium hover:underline">
                           {p.firstName} {p.lastName}

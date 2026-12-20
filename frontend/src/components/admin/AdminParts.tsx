@@ -34,7 +34,7 @@ export function ActivityRow({ entry, showBusiness = true }: { entry: AdminActivi
   const name = `${entry.user.firstName} ${entry.user.lastName}`;
   return (
     <li className="flex gap-3 px-4 py-3 sm:px-5">
-      <Avatar firstName={entry.user.firstName} lastName={entry.user.lastName} size="sm" />
+      <Avatar userId={entry.user.id} firstName={entry.user.firstName} lastName={entry.user.lastName} size="sm" />
       <div className="min-w-0 flex-1">
         <p className="text-sm">
           {entry.user.role === "SYSTEM_ADMIN" ? (

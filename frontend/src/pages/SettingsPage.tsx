@@ -6,7 +6,7 @@ import { Bell, CalendarDays, Check, Copy, KeyRound, LogOut, Moon, RefreshCw, Use
 import clsx from "clsx";
 import { TopBar } from "../components/layout/TopBar";
 import { Card, CardHeader } from "../components/ui/Card";
-import { Avatar } from "../components/ui/Avatar";
+import { ProfilePhoto } from "../components/people/ProfilePhoto";
 import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
 import { Badge } from "../components/ui/Badge";
@@ -141,7 +141,7 @@ function ProfileCard() {
   return (
     <Card padding={false} id="profile" className="scroll-mt-6">
       <div className="flex items-center gap-4 border-b border-line-soft px-4 py-4 sm:px-5 sm:py-5">
-        <Avatar firstName={user?.firstName} lastName={user?.lastName} size="lg" self className="!h-12 !w-12 !text-base" />
+        {user && <ProfilePhoto user={user} />}
         <div className="min-w-0 flex-1">
           <p className="truncate text-[17px] font-semibold">
             {user?.firstName} {user?.lastName}

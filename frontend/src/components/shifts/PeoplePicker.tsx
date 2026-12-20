@@ -114,7 +114,7 @@ export function PeoplePicker({ id, label, people, value, onChange, noneLabel, no
       >
         {selected ? (
           <>
-            <Avatar firstName={selected.firstName} lastName={selected.lastName} size="sm" />
+            <Avatar userId={selected.id} firstName={selected.firstName} lastName={selected.lastName} size="sm" />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-medium leading-5 text-fg">
                 {selected.firstName} {selected.lastName}
@@ -195,7 +195,7 @@ export function PeoplePicker({ id, label, people, value, onChange, noneLabel, no
                   </>
                 ) : (
                   <>
-                    <Avatar firstName={o.person.firstName} lastName={o.person.lastName} size="sm" />
+                    <Avatar userId={o.person.id} firstName={o.person.firstName} lastName={o.person.lastName} size="sm" />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium">
                         {o.person.firstName} {o.person.lastName}

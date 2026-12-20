@@ -1,4 +1,6 @@
+import { useState } from "react";
 import clsx from "clsx";
+import { usePhotoMap } from "../../hooks/usePhotos";
 
 // Soft tints for initials, picked from the name so a person keeps the same colour everywhere
 const tints = [
@@ -22,6 +24,8 @@ const sizes = {
 };
 
 interface AvatarProps {
+  // Shows their profile picture, if they have one
+  userId?: string | null;
   firstName?: string | null;
   lastName?: string | null;
   size?: keyof typeof sizes;
@@ -30,10 +34,27 @@ interface AvatarProps {
   self?: boolean;
 }
 
-export function Avatar({ firstName, lastName, size = "md", className, self }: AvatarProps) {
+export function Avatar({ userId, firstName, lastName, size = "md", className, self }: AvatarProps) {
   const first = firstName || "";
   const last = lastName || "";
   const initials = `${first[0] || ""}${last[0] || ""}`.toUpperCase() || "?";
+  const photo = usePhotoMap().get(userId ?? "");
+  // A picture that won't load falls back to initials
+  const [failed, setFailed] = useState<string | null>(null);
+  if (photo && failed !== photo) {
+    return (
+      <img
+        src={photo}
+        alt=""
+        aria-hidden="true"
+        loading="lazy"
+        decoding="async"
+        draggable={false}
+        onError={() => setFailed(photo)}
+        className={clsx("inline-block flex-shrink-0 rounded-full bg-line-soft object-cover", sizes[size], className)}
+      />
+    );
+  }
   return (
     <span
       aria-hidden="true"

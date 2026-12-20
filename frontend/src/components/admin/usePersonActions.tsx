@@ -6,8 +6,9 @@ import { confirmAction } from "../../lib/confirm";
 import { useDeleteUser, useDisableUser, useEnableUser, useSignOutEverywhere } from "../../hooks/useUsers";
 import { useBusinesses } from "../../hooks/useBusinesses";
 import { useSignInAs } from "../../hooks/useAdmin";
+import { usePhotoMap, useRemovePhotoFor } from "../../hooks/usePhotos";
 import { ChangeRoleModal, EditPersonModal, SetPasswordModal, type PersonBasics, type PersonLike } from "./AdminDialogs";
-import { Trash2, KeyRound, Pencil, LogOut, UserX, UserCheck, Eye, LogIn, BadgeCheck } from "lucide-react";
+import { Trash2, KeyRound, Pencil, LogOut, UserX, UserCheck, Eye, LogIn, BadgeCheck, ImageOff } from "lucide-react";
 
 // Everything an admin can do to a person, as menu items plus the dialogs they open.
 // Used by the people list, a business's page and a person's page.
@@ -20,6 +21,8 @@ export function usePersonActions() {
   const enableUser = useEnableUser();
   const signOut = useSignOutEverywhere();
   const signInAs = useSignInAs();
+  const photos = usePhotoMap();
+  const removePhoto = useRemovePhotoFor();
   const [passwordFor, setPasswordFor] = useState<PersonLike | null>(null);
   const [editing, setEditing] = useState<PersonLike | null>(null);
   const [roleFor, setRoleFor] = useState<PersonLike | null>(null);
@@ -80,6 +83,17 @@ export function usePersonActions() {
       { label: "Change role or store", icon: BadgeCheck, onSelect: () => setRoleFor(u), hidden: admin },
       { label: "Reset password", icon: KeyRound, onSelect: () => setPasswordFor(u) },
       { label: "Sign out of every device", icon: LogOut, onSelect: () => signOutEverywhere(u) },
+      {
+        label: "Remove profile picture",
+        icon: ImageOff,
+        hidden: !photos.has(u.id),
+        onSelect: () =>
+          confirmAction({
+            title: `Remove ${u.firstName}'s profile picture?`,
+            body: `Their initials show instead. ${u.firstName} is told, and can add a different one.`,
+            confirmLabel: "Remove picture",
+          }).then((ok) => ok && removePhoto.mutate(u.id)),
+      },
       { label: "Deactivate", icon: UserX, onSelect: () => deactivate(u), danger: true, hidden: !active },
       { label: "Reactivate", icon: UserCheck, onSelect: () => reactivate(u), hidden: active },
       { label: "Delete for good", icon: Trash2, onSelect: () => remove(u, opts.afterDelete), danger: true, hidden: admin },

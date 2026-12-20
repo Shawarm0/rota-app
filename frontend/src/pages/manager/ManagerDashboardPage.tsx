@@ -149,7 +149,7 @@ export function ManagerDashboardPage() {
                 </div>
                 <div className="mt-3 flex h-[26px]">
                   {onNow.slice(0, 5).map((s, i) => (
-                    <Avatar key={s.id} firstName={s.user?.firstName} lastName={s.user?.lastName} size="xs" className={clsx("!h-[26px] !w-[26px] ring-2 ring-white", i > 0 && "-ml-1.5")} />
+                    <Avatar key={s.id} userId={s.user?.id} firstName={s.user?.firstName} lastName={s.user?.lastName} size="xs" className={clsx("!h-[26px] !w-[26px] ring-2 ring-white", i > 0 && "-ml-1.5")} />
                   ))}
                 </div>
               </StatTile>

@@ -18,6 +18,7 @@ import { StorePicker } from "../../components/layout/StorePicker";
 import { useStoreView } from "../../hooks/useStoreView";
 import { useTabStores } from "../../hooks/useTabStores";
 import { PayRateSection } from "../../components/pay/PayRateSection";
+import { usePhotoMap, useRemovePhotoFor } from "../../hooks/usePhotos";
 import { StoreBudgets } from "../../components/pay/StoreBudgets";
 import { StoreClockAreas } from "../../components/pay/StoreClockAreas";
 import { EmptyState } from "../../components/ui/EmptyState";
@@ -26,7 +27,7 @@ import { useLocations, useCreateLocation, useDeleteLocation, useUpdateLocation }
 import { useCategories, useCreateCategory, useDeleteCategory, useUpdateCategory } from "../../hooks/useCategories";
 import { useAuthStore } from "../../stores/authStore";
 import { usePermissions } from "../../hooks/usePermissions";
-import { Users, Plus, UserX, UserCheck, KeyRound, MapPin, Trash2, Search, ChevronsUpDown, Pencil, Tag, Check, IdCard } from "lucide-react";
+import { Users, Plus, UserX, UserCheck, KeyRound, MapPin, Trash2, Search, ChevronsUpDown, Pencil, Tag, Check, IdCard, ImageOff } from "lucide-react";
 import { Card } from "../../components/ui/Card";
 import { Avatar } from "../../components/ui/Avatar";
 import { Badge } from "../../components/ui/Badge";
@@ -263,6 +264,16 @@ export function EmployeesPage() {
   // A lone "No category" heading would just be noise
   const showHeadings = groups.length > 1 || Boolean(groups[0]?.key);
 
+  const photos = usePhotoMap();
+  const removePhoto = useRemovePhotoFor();
+  // Owners (and system admins) can take down an unsuitable picture
+  const removePhotoOf = async (user: User) =>
+    (await confirmAction({
+      title: `Remove ${user.firstName}'s profile picture?`,
+      body: `Their initials show instead. ${user.firstName} is told, and can add a different one.`,
+      confirmLabel: "Remove picture",
+    })) && removePhoto.mutate(user.id);
+
   const rowActions = (user: User) => (
     <Menu
       label={`Actions for ${user.firstName} ${user.lastName}`}
@@ -270,6 +281,12 @@ export function EmployeesPage() {
         { label: "View details", icon: IdCard, onSelect: () => openPerson(user.id) },
         { label: "Edit employee", icon: Pencil, onSelect: () => setEditingUser(user), hidden: !canEdit(user) },
         { label: "Reset password", icon: KeyRound, onSelect: () => setResetUserId(user.id), hidden: !canEdit(user) },
+        {
+          label: "Remove profile picture",
+          icon: ImageOff,
+          onSelect: () => removePhotoOf(user),
+          hidden: !photos.has(user.id) || (!isOwner && currentUser?.role !== "SYSTEM_ADMIN") || user.id === currentUser?.id,
+        },
         { label: "Deactivate", icon: UserX, onSelect: () => deactivate(user), danger: true, hidden: !canEdit(user) || !user.active },
         { label: "Reactivate", icon: UserCheck, onSelect: () => enableUser.mutate(user.id), hidden: !canEdit(user) || !!user.active },
         {
@@ -374,7 +391,7 @@ export function EmployeesPage() {
                 {group.users.map((user) => (
                   <li key={user.id} className="flex flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-3 sm:px-5">
                     <div className="flex min-w-0 flex-1 basis-[260px] items-center gap-3">
-                      <Avatar firstName={user.firstName} lastName={user.lastName} size="lg" className={!user.active ? "opacity-50" : undefined} />
+                      <Avatar userId={user.id} firstName={user.firstName} lastName={user.lastName} size="lg" className={!user.active ? "opacity-50" : undefined} />
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                           {/* Assistant managers see a category's colour but not its name */}

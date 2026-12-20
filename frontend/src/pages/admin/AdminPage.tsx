@@ -84,7 +84,7 @@ export function AdminPage() {
               {requests.map(({ person, ids, at }) => (
                 <li key={person.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5">
                   <div className="flex min-w-0 items-center gap-3">
-                    <Avatar firstName={person.firstName} lastName={person.lastName} />
+                    <Avatar userId={person.id} firstName={person.firstName} lastName={person.lastName} />
                     <div className="min-w-0">
                       <p className="text-sm font-medium">{person.firstName} {person.lastName}</p>
                       <p className="truncate text-[13px] text-fg-3">
@@ -155,7 +155,7 @@ export function AdminPage() {
               {admins.map((u) => (
                 <li key={u.id} className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
                   <div className="flex min-w-0 items-center gap-3">
-                    <Avatar firstName={u.firstName} lastName={u.lastName} className={!u.active ? "opacity-50" : undefined} />
+                    <Avatar userId={u.id} firstName={u.firstName} lastName={u.lastName} className={!u.active ? "opacity-50" : undefined} />
                     <div className="min-w-0">
                       <p className="text-sm font-medium">{u.firstName} {u.lastName}</p>
                       <p className="truncate text-[13px] text-fg-3">{u.email}</p>

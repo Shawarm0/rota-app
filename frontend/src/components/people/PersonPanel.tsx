@@ -57,7 +57,7 @@ export function PersonPanel() {
         ) : (
           <div className="flex flex-col gap-5">
             <div className="flex items-center gap-3.5">
-              <Avatar firstName={person.firstName} lastName={person.lastName} size="lg" className="h-14 w-14 text-base" />
+              <Avatar userId={person.id} firstName={person.firstName} lastName={person.lastName} size="lg" className="h-14 w-14 text-base" />
               <div className="min-w-0">
                 <p className="text-sm font-medium">{roleLabel(person.role, !!person.isAssistantManager)}</p>
                 <p className="truncate text-[13px] text-fg-3">

@@ -52,7 +52,7 @@ export function BottomNav() {
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-line-strong" aria-hidden="true" />
             {user && (
               <div className="mb-3 flex items-center gap-3 rounded-card bg-canvas px-3 py-3">
-                <Avatar firstName={user.firstName} lastName={user.lastName} size="lg" self />
+                <Avatar userId={user.id} firstName={user.firstName} lastName={user.lastName} size="lg" self />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[15px] font-semibold">
                     {user.firstName} {user.lastName}

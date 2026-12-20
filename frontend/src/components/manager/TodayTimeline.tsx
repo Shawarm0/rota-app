@@ -40,7 +40,7 @@ export function TodayTimeline({ shifts, now = new Date(), onOpen }: { shifts: Sh
       label: (
         <>
           {first.user ? (
-            <Avatar firstName={first.user.firstName} lastName={first.user.lastName} size="sm" />
+            <Avatar userId={first.user.id} firstName={first.user.firstName} lastName={first.user.lastName} size="sm" />
           ) : (
             <span className="hatch-open flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full border border-line text-[11px] font-semibold text-fg-2">?</span>
           )}
@@ -82,7 +82,7 @@ export function TodayTimeline({ shifts, now = new Date(), onOpen }: { shifts: Sh
               onClick={onOpen ? () => onOpen(first) : undefined}
             >
               {first.user ? (
-                <Avatar firstName={first.user.firstName} lastName={first.user.lastName} size="md" />
+                <Avatar userId={first.user.id} firstName={first.user.firstName} lastName={first.user.lastName} size="md" />
               ) : (
                 <span className="hatch-open flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full border border-line text-xs font-semibold text-fg-2">?</span>
               )}

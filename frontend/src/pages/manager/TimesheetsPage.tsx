@@ -330,7 +330,7 @@ export function TimesheetsPage() {
                   return (
                     <li key={r.key} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-5">
                       <div className="flex min-w-[170px] flex-1 items-center gap-3">
-                        <Avatar firstName={r.person.firstName} lastName={r.person.lastName} size="sm" />
+                        <Avatar userId={r.person.id} firstName={r.person.firstName} lastName={r.person.lastName} size="sm" />
                         <div className="min-w-0">
                           <p className="text-sm font-medium">{r.person.firstName} {r.person.lastName}</p>
                           <p className="tnum text-[13px] text-fg-3">{r.shift ? `Rota ${r.shift.startTime}–${r.shift.endTime}` : "Not on the rota"}</p>

@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import { AlertCircle, ArrowLeftRight, Bell, CalendarCheck, CalendarPlus, Check, ChevronRight, KeyRound, LogOut, Store, Sun, UserCheck, X, Megaphone } from "lucide-react";
+import { AlertCircle, ArrowLeftRight, Bell, CalendarCheck, CalendarPlus, Check, ChevronRight, ImageOff, KeyRound, LogOut, Store, Sun, UserCheck, X, Megaphone } from "lucide-react";
 import clsx from "clsx";
 import { useMarkRead } from "../../hooks/useNotifications";
 import { useHolidayBookingAction, useHolidayRequests } from "../../hooks/useHolidays";
@@ -17,6 +17,7 @@ const looks: Record<string, Look> = {
   SHIFT_ADDITIONAL: { icon: CalendarPlus, tile: "bg-ok-soft text-ok" },
   SHIFT_COVER: { icon: AlertCircle, tile: "bg-warn-soft text-warn" },
   LEFT_EARLY: { icon: LogOut, tile: "bg-warn-soft text-warn" },
+  PHOTO_REMOVED: { icon: ImageOff, tile: "bg-line-soft text-fg-2" },
   SHIFT_CLAIMED: { icon: UserCheck, tile: "bg-ok-soft text-ok" },
   SWAP_REQUEST: { icon: ArrowLeftRight, tile: "bg-line-soft text-fg-2" },
   SWAP_ACCEPTED: { icon: ArrowLeftRight, tile: "bg-line-soft text-fg-2" },
@@ -44,6 +45,8 @@ function linkFor(n: Notification, isManager: boolean): string | null {
       return "/my-shifts";
     case "SHIFT_COVER":
       return "/shift-pot";
+    case "PHOTO_REMOVED":
+      return "/settings#profile";
     case "LEFT_EARLY":
       return isManager ? "/manager/timesheets" : null;
     case "HOLIDAY_APPROVED":

@@ -65,7 +65,7 @@ export function AdminPersonPage() {
         }
         title={
           <span className="flex items-center gap-3">
-            <Avatar firstName={p.firstName} lastName={p.lastName} className={!p.active ? "opacity-50" : undefined} />
+            <Avatar userId={p.id} firstName={p.firstName} lastName={p.lastName} className={!p.active ? "opacity-50" : undefined} />
             {p.firstName} {p.lastName}
           </span>
         }

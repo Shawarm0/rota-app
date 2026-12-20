@@ -214,7 +214,7 @@ function CoverRow({ shift, people, editable, onAssign, onOpen, onRequestCover, r
                   title={`Give this shift to ${p.firstName} ${p.lastName}`}
                   className="group inline-flex h-8 items-center gap-1.5 rounded-full border border-line-strong bg-white pl-1 pr-3 text-[13px] font-medium transition-colors hover:border-iris hover:bg-iris-soft hover:text-iris-ink"
                 >
-                  <Avatar firstName={p.firstName} lastName={p.lastName} size="xs" />
+                  <Avatar userId={p.id} firstName={p.firstName} lastName={p.lastName} size="xs" />
                   {p.firstName} {p.lastName[0]}.
                   <span className="hidden text-iris sm:group-hover:inline">· Assign</span>
                 </button>
