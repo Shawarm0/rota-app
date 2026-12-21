@@ -13,8 +13,13 @@ const envSchema = z.object({
     .string()
     .transform((v) => v === "true")
     .default("true"),
+  // "Report a problem": your Tickets site's address and Rota's key from it (Apps and keys).
+  // Leave unset and the option doesn't appear.
+  TICKETS_URL: z.string().url().optional(),
+  TICKETS_KEY: z.string().optional(),
   // Set by Railway on everything it runs
   RAILWAY_ENVIRONMENT_ID: z.string().optional(),
+  RAILWAY_GIT_COMMIT_SHA: z.string().optional(),
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
 });
 

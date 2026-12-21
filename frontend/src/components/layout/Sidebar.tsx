@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { NavLink } from "react-router-dom";
-import { Bell, Eye, EyeOff, GripVertical, LogOut, Search, SlidersHorizontal } from "lucide-react";
+import { Bell, Eye, EyeOff, GripVertical, LifeBuoy, LogOut, Search, SlidersHorizontal } from "lucide-react";
+import { openSupport, useSupportConfig } from "../../lib/support";
 import clsx from "clsx";
 import { useAuthStore } from "../../stores/authStore";
 import { useLogout } from "../../hooks/useAuth";
@@ -167,6 +168,7 @@ export function Sidebar() {
     save({ order: next.flatMap((g) => g.items.map((i) => i.to)), hidden: next.flatMap((g) => g.items.filter((i) => i.hidden).map((i) => i.to)) });
   const hiddenCount = groups.reduce((n, g) => n + g.items.filter((i) => i.hidden).length, 0);
   const footer = sidebarFooter.filter((i) => i.to !== "/notifications");
+  const { data: support } = useSupportConfig();
   const setSearchOpen = useOverlays((s) => s.setSearchOpen);
   const [bellOpen, setBellOpen] = useState(false);
   const bellRef = useRef<HTMLButtonElement>(null);
@@ -279,6 +281,16 @@ export function Sidebar() {
         {footer.map((item) => (
           <SidebarLink key={item.to} item={item} counts={counts} />
         ))}
+        {support?.enabled && (
+          <button
+            type="button"
+            onClick={openSupport}
+            className="flex h-[34px] w-full items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium text-sidebar-fg transition-colors hover:bg-[#1a1d24] hover:text-white"
+          >
+            <LifeBuoy className="h-4 w-4" strokeWidth={1.9} />
+            <span className="flex-1 text-left">Report a problem</span>
+          </button>
+        )}
         {user && (
           <div className="mt-2.5 flex items-center gap-2.5 border-t border-ink-2 px-1.5 pt-3">
             <Avatar userId={user.id} firstName={user.firstName} lastName={user.lastName} className="!bg-[#2b2f3a] !text-white" />

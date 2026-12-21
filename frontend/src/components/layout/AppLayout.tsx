@@ -7,6 +7,7 @@ import { useAuthStore } from "../../stores/authStore";
 import { syncPushSubscription } from "../../lib/push";
 import { getMe } from "../../api/auth.api";
 import { adoptPlaceWords, placeWordsOf } from "../../lib/terms";
+import { useSupportWidget } from "../../lib/support";
 import { useIsDesktop } from "../../hooks/useMediaQuery";
 import { usePermissions } from "../../hooks/usePermissions";
 import { PersonPanel } from "../people/PersonPanel";
@@ -22,6 +23,8 @@ import { SignedInAsBanner } from "./SignedInAsBanner";
 
 export function AppLayout() {
   const userId = useAuthStore((s) => s.user?.id);
+  // "Report a problem", when a Tickets site is set up
+  useSupportWidget();
   const setUser = useAuthStore((s) => s.setUser);
   const role = useAuthStore((s) => s.user?.role);
   const { pathname, search } = useLocation();
