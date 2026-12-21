@@ -30,7 +30,9 @@ import {
   Terminal,
   UserPlus,
   Users,
+  LifeBuoy,
 } from "lucide-react";
+import { openSupport, useSupportConfig } from "../../lib/support";
 import clsx from "clsx";
 import { useOverlays } from "../../lib/overlays";
 import { allNavItems } from "../../lib/navigation";
@@ -132,6 +134,7 @@ export function CommandPalette() {
   const theme = useTheme((s) => s.choice);
   const setTheme = useTheme((s) => s.setChoice);
   const markAllRead = useMarkAllRead();
+  const { data: support } = useSupportConfig();
   const logout = useLogout();
   const { data: people } = useUsers(STAFF_ROLES, canManageStaff && open);
   const { data: rotas } = useRotas();
@@ -270,6 +273,9 @@ export function CommandPalette() {
       : []),
     ...(access.booksHolidays
       ? [{ id: "a-holiday", kind: "action" as const, label: "Request holiday", keywords: "time off leave annual book days", tip: "holiday 22-24 dec", icon: icon(Sun), run: goTo("/holidays?request=1") }]
+      : []),
+    ...(support?.enabled
+      ? [{ id: "a-report", kind: "action" as const, label: "Report a problem", keywords: "bug broken issue help support feedback not working error", icon: icon(LifeBuoy), run: () => { setOpen(false); openSupport(); } }]
       : []),
     { id: "a-read", kind: "action" as const, label: "Mark all notifications read", keywords: "clear notifications alerts", tip: "read all", icon: icon(Bell), run: () => { markAllRead.mutate(); setOpen(false); } },
     { id: "a-feed", kind: "action" as const, label: "Add my shifts to my calendar", keywords: "calendar feed google apple outlook ics subscribe", icon: icon(CalendarDays), run: goTo("/settings#calendar") },

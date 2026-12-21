@@ -1,6 +1,7 @@
 import { NavLink, useLocation } from "react-router-dom";
 import { useEffect, useState } from "react";
-import { LogOut, Menu, X } from "lucide-react";
+import { LogOut, Menu, X, LifeBuoy } from "lucide-react";
+import { openSupport, useSupportConfig } from "../../lib/support";
 import clsx from "clsx";
 import { useAuthStore } from "../../stores/authStore";
 import { useLogout } from "../../hooks/useAuth";
@@ -39,6 +40,7 @@ export function BottomNav() {
   const hidden = new Set(user?.navLayout?.hidden ?? []);
   const more = allMore.filter((i) => i.to === "/settings" || !hidden.has(i.to));
   const moreActive = more.some((i) => pathname.startsWith(i.to));
+  const { data: support } = useSupportConfig();
 
   useEffect(() => setMoreOpen(false), [pathname]);
 
@@ -96,6 +98,19 @@ export function BottomNav() {
                   </NavLink>
                 );
               })}
+              {support?.enabled && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMoreOpen(false);
+                    openSupport();
+                  }}
+                  className="flex flex-col items-center gap-1.5 rounded-card border border-line px-2 py-3 text-center text-[13px] font-medium text-fg"
+                >
+                  <LifeBuoy className="h-5 w-5" strokeWidth={1.9} />
+                  Report a problem
+                </button>
+              )}
             </div>
           </div>
         </div>

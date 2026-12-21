@@ -13,6 +13,7 @@ import { generalLimiter } from "./middleware/rateLimiter.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 import authRoutes from "./routes/auth.routes.js";
 import healthRoutes from "./routes/health.routes.js";
+import supportRoutes from "./routes/support.routes.js";
 import userRoutes from "./routes/user.routes.js";
 import rotaRoutes from "./routes/rota.routes.js";
 import shiftRoutes from "./routes/shift.routes.js";
@@ -43,6 +44,7 @@ app.use("/api/v1/photos/file", publicPhotoRoutes);
 app.use("/api", generalLimiter);
 
 app.use("/api/v1/health", healthRoutes);
+app.use("/api/v1/support", supportRoutes);
 app.use("/api/v1/auth", authRoutes);
 app.use("/api/v1/users", userRoutes);
 app.use("/api/v1/rotas", rotaRoutes);
