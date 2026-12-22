@@ -63,6 +63,8 @@ interface ShiftSheetProps {
   extra?: React.ReactNode;
   variant?: "dialog" | "panel";
   noneLabel?: string;
+  // A shift has to be somewhere, so staff there can see it and managers can find it
+  needsStore?: boolean;
 }
 
 // The one shift form: Additional shift, the rota builder, the calendar and Shifts to cover all use it
@@ -86,11 +88,12 @@ export function ShiftSheet({
   extra,
   variant = "panel",
   noneLabel = "Open shift",
+  needsStore,
 }: ShiftSheetProps) {
   const formId = useId();
   const blank: ShiftValues = { userId: "", date: "", startTime: "", endTime: "", location: "", notes: "", status: "ASSIGNED", requestCover: true };
   const [v, setV] = useState<ShiftValues>({ ...blank, ...initial });
-  const [errors, setErrors] = useState<{ date?: string; time?: string }>({});
+  const [errors, setErrors] = useState<{ date?: string; time?: string; store?: string }>({});
   // What it opened with, to tell whether anything's been changed
   const [opened, setOpened] = useState<ShiftValues>({ ...blank, ...initial });
   const dirty = (Object.keys(v) as (keyof ShiftValues)[]).some((k) => (v[k] ?? "") !== (opened[k] ?? ""));
@@ -109,11 +112,18 @@ export function ShiftSheet({
   const availability = useDayAvailability(v.date, { localShifts, localRotaId, enabled: open });
   const forPerson = (userId: string) => availability(userId, v, selfKey);
 
+  const homeStoreOf = (userId: string) => {
+    const name = people.find((p) => p.id === userId)?.location?.name;
+    return name && stores.some((s) => s.value === name) ? name : "";
+  };
+
   // Picking a person fills an open shift; choosing Open clears the person
   const pickPerson = (userId: string) =>
     setV((prev) => ({
       ...prev,
       userId,
+      // With no store chosen yet, start with where they're based
+      location: prev.location || (needsStore ? homeStoreOf(userId) : ""),
       status: statusChoice ? (userId ? (prev.status === "AVAILABLE" ? "ASSIGNED" : prev.status) : "AVAILABLE") : prev.status,
     }));
   const pickStatus = (status: ShiftStatus) => setV((prev) => ({ ...prev, status, userId: status === "AVAILABLE" ? "" : prev.userId }));
@@ -124,6 +134,7 @@ export function ShiftSheet({
     if (pickDate && !v.date) next.date = "Pick a day";
     if (!validTime(v.startTime) || !validTime(v.endTime)) next.time = "Set a start and end time";
     else if (v.startTime === v.endTime) next.time = "The end needs to be after the start";
+    if (needsStore && !v.location) next.store = `Pick ${term.aStore}`;
     setErrors(next);
     if (Object.keys(next).length) return;
     onSubmit(v);
@@ -134,6 +145,9 @@ export function ShiftSheet({
   const overnight = hours !== null && v.endTime <= v.startTime;
   const dayLabel = v.date ? fromDateString(v.date).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) : null;
   const clash = person ? forPerson(person.id) : null;
+  // Changing only the note, say, on a shift that already clashes is still fine
+  const sameSlot = (["userId", "date", "startTime", "endTime"] as const).every((k) => v[k] === opened[k]);
+  const blocked = !!clash?.blocked && !(sameSlot && selfKey);
   const label = submitLabel ? submitLabel(v) : "Save";
 
   return (
@@ -154,7 +168,7 @@ export function ShiftSheet({
             <Button variant="secondary" type="button" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" form={formId} loading={submitting}>
+            <Button type="submit" form={formId} loading={submitting} disabled={blocked}>
               {label}
             </Button>
           </div>
@@ -191,7 +205,11 @@ export function ShiftSheet({
         />
         {clash && clash.tone === "bad" && (
           <p className="-mt-2 rounded-lg bg-bad-soft px-3 py-2 text-[13px] text-bad" role="status">
-            {person?.firstName} is {clash.label === "On holiday" ? "on holiday that day" : `already working ${clash.label.replace("Clashes ", "")}`}. You can still save it.
+            {clash.label === "On holiday"
+              ? `${person?.firstName} is on holiday that day. Pick someone else or another day.`
+              : clash.blocked
+                ? `${person?.firstName} is already working ${clash.label.replace("Clashes ", "")}. Change the times or pick someone else.`
+                : `${person?.firstName}: ${clash.label.charAt(0).toLowerCase()}${clash.label.slice(1)}. You can still save it.`}
           </p>
         )}
         {coverChoice && !v.userId && (
@@ -226,6 +244,7 @@ export function ShiftSheet({
             value={v.location}
             onChange={(e) => set("location", e.target.value)}
             // A shift with no store of its own uses the rota's; say so rather than look like the first store
+            error={errors.store}
             options={stores.some((o) => o.value === v.location) ? stores : [{ value: v.location, label: v.location || `Rota's ${term.store}` }, ...stores]}
           />
         )}

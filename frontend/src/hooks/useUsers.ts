@@ -17,7 +17,7 @@ export function useCreateUser() {
     onSuccess: (_user, input) => {
       qc.invalidateQueries({ queryKey: ["users"] });
       qc.invalidateQueries({ queryKey: ["businesses"] });
-      toast(input.role === "SYSTEM_ADMIN" ? "Admin added" : input.role === "OWNER" ? "Owner added" : "Employee created", "success");
+      toast(input.role === "SYSTEM_ADMIN" ? "Admin added" : input.role === "OWNER" ? "Owner added" : "Employee added", "success");
     },
     onError: (err: any) => toast(err.response?.data?.error?.message || "Failed to create employee", "error"),
   });
@@ -41,8 +41,9 @@ export function useDisableUser() {
   return useMutation({
     mutationFn: userApi.disableUser,
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["users"] });
+      for (const key of ["users", "allShifts", "shiftsToCover", "availableShifts", "dashboard", "rota"]) qc.invalidateQueries({ queryKey: [key] });
     },
+    onError: (err: any) => toast(err.response?.data?.error?.message || "Couldn't deactivate them", "error"),
   });
 }
 
@@ -52,7 +53,7 @@ export function useEnableUser() {
     mutationFn: userApi.enableUser,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["users"] });
-      toast("User enabled", "success");
+      toast("They can sign in again", "success");
     },
   });
 }
@@ -83,7 +84,7 @@ export function useResetPassword() {
   return useMutation({
     mutationFn: ({ id, newPassword }: { id: string; newPassword: string }) =>
       userApi.resetPassword(id, newPassword),
-    onSuccess: () => toast("Password reset", "success"),
+    onSuccess: () => toast("New password set. They're signed out everywhere until they use it.", "success"),
     onError: (err: any) => toast(err.response?.data?.error?.message || "Failed to reset password", "error"),
   });
 }

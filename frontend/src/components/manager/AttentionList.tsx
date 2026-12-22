@@ -8,6 +8,7 @@ import { useCrossStoreRequests, useDecideCrossStoreRequest } from "../../hooks/u
 import { useApprovedHolidays, useHolidayBookingAction, useHolidayRequests } from "../../hooks/useHolidays";
 import * as shiftApi from "../../api/shift.api";
 import { groupHolidays, bookingDates } from "../../lib/holidayGroups";
+import { askDeclineReason } from "../../lib/declineHoliday";
 import { formatDayRange, fromDateString } from "../../lib/dateUtils";
 import { Button } from "../ui/Button";
 import { useStoreView } from "../../hooks/useStoreView";
@@ -36,6 +37,8 @@ export interface AttentionItem {
   details?: string[];
   onApprove?: () => void;
   onDecline?: () => void;
+  // Asks why first, then declines; resolves to whether it was. onDecline declines straight away (several at once).
+  askDecline?: () => Promise<boolean>;
 }
 
 function shortDate(date: string) {
@@ -142,7 +145,7 @@ export function AttentionList({ limit, selectable, selectedId, onSelect, screen 
       const impact = !rangeShifts
         ? undefined
         : theirs.length === 0
-          ? "No shifts affected"
+          ? "No published shifts affected"
           : theirs.length === 1
             ? `${first}'s ${theirs[0].startTime}–${theirs[0].endTime} becomes an open shift`
             : `${theirs.length} of ${first}'s shifts become open`;
@@ -158,13 +161,19 @@ export function AttentionList({ limit, selectable, selectedId, onSelect, screen 
         details: theirs.map(shiftLabel),
         onApprove: () => bookingAction.mutate({ ids: b.ids, action: "decide-approve" }),
         onDecline: () => bookingAction.mutate({ ids: b.ids, action: "decide-reject" }),
+        askDecline: async () => {
+          const reason = await askDeclineReason(b.user?.firstName ?? "this", formatDayRange(b.start, b.end));
+          if (reason === null) return false;
+          bookingAction.mutate({ ids: b.ids, action: "decide-reject", reason: reason || undefined });
+          return true;
+        },
       });
     }
     // Only the sidebar's store; anything we can't place stays visible. A store open in its own tab
     // is decided there, so other tabs don't approve or decline for it.
     return list
       .filter((i) => inScope(i.storeId))
-      .map((i) => (allowsId(i.storeId) ? i : { ...i, onApprove: undefined, onDecline: undefined }))
+      .map((i) => (allowsId(i.storeId) ? i : { ...i, onApprove: undefined, onDecline: undefined, askDecline: undefined }))
       .sort((a, b) => a.date.slice(0, 10).localeCompare(b.date.slice(0, 10)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [toCover, crossStore, bookings, rangeShifts, approvedOff, inScope, allowsId, staff, locations]);
@@ -307,7 +316,7 @@ export function AttentionList({ limit, selectable, selectedId, onSelect, screen 
                 ) : (
                   <div className="grid grid-cols-2 gap-2 sm:flex sm:gap-1.5" onClick={(e) => e.stopPropagation()}>
                     {/* Labelled on the Requests screen; icons (with tooltips) in Home's narrow panel */}
-                    <Button variant="secondary" size="sm" onClick={item.onDecline} aria-label={`Decline ${item.title}`} title="Decline" className={selectable ? undefined : "sm:w-8 sm:px-0"}>
+                    <Button variant="secondary" size="sm" onClick={item.askDecline ?? item.onDecline} aria-label={`Decline ${item.title}`} title="Decline" className={selectable ? undefined : "sm:w-8 sm:px-0"}>
                       <X className="hidden h-4 w-4 sm:block" />
                       <span className={selectable ? undefined : "sm:hidden"}>Decline</span>
                     </Button>

@@ -4,7 +4,7 @@ import { authenticate } from "../middleware/auth.js";
 import { authorize } from "../middleware/authorize.js";
 import { validate } from "../middleware/validate.js";
 import { auditLog } from "../middleware/auditLog.js";
-import { createHolidaySchema, updateHolidaySchema, rejectHolidaySchema } from "../validation/holiday.schema.js";
+import { createHolidaySchema, decideBookingSchema, updateHolidaySchema, rejectHolidaySchema } from "../validation/holiday.schema.js";
 
 const router = Router();
 
@@ -13,6 +13,8 @@ router.use(authenticate);
 router.post("/", validate(createHolidaySchema), holidayController.requestHoliday);
 router.get("/", holidayController.listHolidayRequests);
 router.get("/approved", holidayController.getApprovedHolidays);
+
+router.post("/decide", authorize("MANAGER", "ASSISTANT_MANAGER"), validate(decideBookingSchema), holidayController.decideBooking);
 
 router.post(
   "/:id/approve",

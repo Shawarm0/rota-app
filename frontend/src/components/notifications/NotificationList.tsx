@@ -7,7 +7,8 @@ import { useHolidayBookingAction, useHolidayRequests } from "../../hooks/useHoli
 import { useCrossStoreRequests, useDecideCrossStoreRequest } from "../../hooks/useShifts";
 import { usePermissions } from "../../hooks/usePermissions";
 import { groupHolidays } from "../../lib/holidayGroups";
-import { isSameDay } from "../../lib/dateUtils";
+import { askDeclineReason } from "../../lib/declineHoliday";
+import { formatDayRange, isSameDay } from "../../lib/dateUtils";
 import { Button } from "../ui/Button";
 import type { Notification } from "../../types";
 
@@ -164,8 +165,12 @@ export function NotificationList({ notifications, compact, onNavigate }: Notific
                       <Button
                         size="sm"
                         variant="secondary"
-                        onClick={() => {
-                          if (booking) bookingAction.mutate({ ids: booking.ids, action: "decide-reject" });
+                        onClick={async () => {
+                          if (booking) {
+                            const reason = await askDeclineReason(booking.user?.firstName ?? "this", formatDayRange(booking.start, booking.end));
+                            if (reason === null) return;
+                            bookingAction.mutate({ ids: booking.ids, action: "decide-reject", reason: reason || undefined });
+                          }
                           if (store) decideStore.mutate({ id: store.id, approve: false });
                           if (!n.read) markRead.mutate(n.id);
                         }}

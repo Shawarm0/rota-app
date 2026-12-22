@@ -20,6 +20,8 @@ export type AvailabilityTone = "ok" | "warn" | "bad";
 export interface Availability {
   tone: AvailabilityTone;
   label: string;
+  // Can't be saved: they're off, or already working. (Not being available is only a warning.)
+  blocked?: boolean;
 }
 
 // Minutes from midnight, with an end at or before the start running past midnight
@@ -68,11 +70,11 @@ export function useDayAvailability(date: string | null | undefined, { localShift
     const dayHolidays = on ? (holidays ?? []).filter((h) => h.date.slice(0, 10) === date) : [];
     const fn = (userId: string, times?: { startTime?: string; endTime?: string }, excludeKey?: string): Availability => {
       const hol = dayHolidays.find((h) => h.userId === userId);
-      if (hol?.status === "APPROVED") return { tone: "bad", label: "On holiday" };
+      if (hol?.status === "APPROVED") return { tone: "bad", label: "On holiday", blocked: true };
       const theirs = shifts.filter((s) => s.userId === userId && s.key !== excludeKey);
       const valid = times?.startTime && times?.endTime;
       const clash = valid ? theirs.find((s) => overlaps(s, times as { startTime: string; endTime: string })) : undefined;
-      if (clash) return { tone: "bad", label: `Clashes ${clash.startTime}–${clash.endTime}` };
+      if (clash) return { tone: "bad", label: `Clashes ${clash.startTime}–${clash.endTime}`, blocked: true };
       const unavailable = date ? availabilityClash(rules, userId, date, times) : null;
       if (unavailable) return { tone: "bad", label: unavailable };
       if (hol) return { tone: "warn", label: "Holiday requested" };

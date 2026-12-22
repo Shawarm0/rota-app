@@ -1,9 +1,10 @@
 import { z } from "zod";
+import { emailField } from "../lib/email.js";
 
 export const createBusinessSchema = z.object({
   name: z.string().trim().min(1).max(100),
   owner: z.object({
-    email: z.string().email(),
+    email: emailField,
     password: z.string().min(8),
     firstName: z.string().min(1).max(100),
     lastName: z.string().min(1).max(100),

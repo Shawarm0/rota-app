@@ -116,6 +116,7 @@ export function ShiftsToCoverPage() {
                 endTime: editingShift.endTime,
                 userId: "",
                 location: editingShift.location || "",
+                notes: editingShift.notes || "",
                 status: "AVAILABLE",
               }
             : {}
@@ -126,7 +127,7 @@ export function ShiftsToCoverPage() {
           updateShift.mutate(
             {
               id: editingShift!.id,
-              data: { date: v.date || undefined, startTime: v.startTime, endTime: v.endTime, userId: v.userId || null, location: v.location, notes: v.notes || undefined, status: v.status },
+              data: { date: v.date || undefined, startTime: v.startTime, endTime: v.endTime, userId: v.userId || null, location: v.location, notes: v.notes, status: v.status },
             },
             { onSuccess: () => setEditingShift(null) },
           )
@@ -227,7 +228,7 @@ function CoverRow({ shift, people, editable, onAssign, onOpen, onRequestCover, r
               )}
             </>
           ) : (
-            <span className="text-[12px] text-fg-3">No one at {store ?? `the ${term.store}`} is free then. Ask the team to see who can swap.</span>
+            <span className="text-[12px] text-fg-3">No one at {store ?? `the ${term.store}`} is free then. Ask the team in case someone can help.</span>
           )}
         </div>
       )}

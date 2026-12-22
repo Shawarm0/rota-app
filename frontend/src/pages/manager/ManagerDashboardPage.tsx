@@ -163,7 +163,7 @@ export function ManagerDashboardPage() {
                 <div className="mt-3 flex flex-wrap gap-1.5 text-xs font-medium">
                   {cover > 0 && <span className="rounded-md bg-warn-soft px-1.5 py-0.5 text-warn">{cover} cover</span>}
                   {holidays > 0 && <span className="rounded-md bg-iris-soft px-1.5 py-0.5 text-iris-ink">{holidays} {holidays === 1 ? "holiday" : "holidays"}</span>}
-                  {otherStores > 0 && <span className="rounded-md bg-line-soft px-1.5 py-0.5 text-fg-2">{otherStores} other {otherStores === 1 ? "store" : "stores"}</span>}
+                  {otherStores > 0 && <span className="rounded-md bg-line-soft px-1.5 py-0.5 text-fg-2">{otherStores} other {otherStores === 1 ? term.store : term.stores}</span>}
                   {attention === 0 && <span className="text-fg-3">All caught up</span>}
                 </div>
               </StatTile>

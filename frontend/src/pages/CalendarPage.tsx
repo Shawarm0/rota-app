@@ -197,7 +197,7 @@ export function CalendarPage() {
 
   const locationOptions = oneStoreAtATime
     ? calendarStores.map((l) => ({ value: l.name === homeStore?.name ? "" : l.name, label: l.name }))
-    : [{ value: "", label: "All locations" }, ...(locations?.map((l) => ({ value: l.name, label: l.name })) || [])];
+    : [{ value: "", label: `All ${term.stores}` }, ...(locations?.map((l) => ({ value: l.name, label: l.name })) || [])];
 
   const navButton = "flex h-9 w-9 items-center justify-center rounded-lg border border-line-strong bg-white text-fg-2 transition-colors hover:bg-canvas";
   const viewProps = { shifts, holidays, colorOf, canEdit, onEdit: handleEditShift, showStore };

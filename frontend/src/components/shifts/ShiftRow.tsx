@@ -6,7 +6,7 @@ import { formatHours, shiftHours } from "../../lib/time";
 import { isSameDay } from "../../lib/dateUtils";
 
 // One shift in a list: a date block, the times and where, and its status
-export function ShiftRow({ shift, action, className, warning }: { shift: Shift; action?: React.ReactNode; className?: string; warning?: string | null }) {
+export function ShiftRow({ shift, action, className, warning, hideStatus }: { shift: Shift; action?: React.ReactNode; className?: string; warning?: string | null; hideStatus?: boolean }) {
   const date = new Date(shift.date);
   const today = isSameDay(date, new Date());
   const store = shift.location ?? shift.rota?.location?.name ?? null;
@@ -45,7 +45,7 @@ export function ShiftRow({ shift, action, className, warning }: { shift: Shift; 
         )}
       </div>
       <div className="flex flex-shrink-0 flex-col items-end gap-2">
-        <ShiftBadge status={shift.status} />
+        {!hideStatus && <ShiftBadge status={shift.status} />}
         {action}
       </div>
     </div>

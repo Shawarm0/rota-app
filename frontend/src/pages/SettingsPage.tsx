@@ -182,7 +182,6 @@ function ProfileCard() {
 const ALERTS: { key: string; label: string; description: string; managers?: boolean }[] = [
   { key: "ROTA", label: "New rotas and shifts", description: "A rota is published or you're given an extra shift" },
   { key: "COVER", label: "Shifts needing cover", description: "Someone's asked for a shift to be picked up" },
-  { key: "SWAP", label: "Shift swaps", description: "Requests to swap and their outcome" },
   { key: "HOLIDAY", label: "Holidays", description: "Decisions on your holidays, and requests from your team" },
   { key: "STAFF", label: `Staff from other ${term.stores}`, description: `Approvals for staff working at another ${term.store}`, managers: true },
   { key: "ACCOUNT", label: "Password requests", description: "Someone can't sign in and needs a new password", managers: true },

@@ -399,11 +399,12 @@ export function TimesheetsPage() {
         {people.length > 0 && (
           <Card padding={false} className="overflow-hidden">
             <p className="border-b border-line-soft bg-canvas px-4 py-2 text-[13px] font-medium text-fg-2 sm:px-5">Week by person</p>
+            <div className="relative overflow-x-auto">
             <table className="tnum w-full text-sm">
               <thead>
                 <tr className="text-left text-[13px] text-fg-3">
                   <th className="px-4 py-2 font-normal sm:px-5">Person</th>
-                  <th className="px-2 py-2 text-right font-normal">Rota'd</th>
+                  <th className="hidden px-2 py-2 text-right font-normal sm:table-cell">Rota'd</th>
                   <th className="px-2 py-2 text-right font-normal">Worked</th>
                   <th className="px-2 py-2 text-right font-normal">Difference</th>
                   {showPay && <th className="px-2 py-2 text-right font-normal">Pay</th>}
@@ -414,7 +415,7 @@ export function TimesheetsPage() {
                 {people.map((p) => (
                   <tr key={p.id}>
                     <td className="px-4 py-2 sm:px-5">{p.name}</td>
-                    <td className="px-2 py-2 text-right">{durationText(p.rota)}</td>
+                    <td className="hidden px-2 py-2 text-right sm:table-cell">{durationText(p.rota)}</td>
                     <td className="px-2 py-2 text-right">{durationText(p.worked)}</td>
                     <td className={clsx("px-2 py-2 text-right", p.worked - p.rota > 30 ? "text-warn" : p.rota - p.worked > 30 ? "text-bad" : "text-fg-3")}>
                       {p.worked === p.rota ? "—" : `${p.worked > p.rota ? "+" : "−"}${durationText(Math.abs(p.worked - p.rota))}`}
@@ -441,6 +442,7 @@ export function TimesheetsPage() {
                 ))}
               </tbody>
             </table>
+            </div>
           </Card>
         )}
       </div>

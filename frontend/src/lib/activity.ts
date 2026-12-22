@@ -99,6 +99,12 @@ export function describeActivity(log: ActivityEntry) {
     return { summary: `signed everyone at ${d?.business ?? "a business"} out`, detail: `${Number(d?.sessions ?? 0)} sign-ins ended` };
   }
   if (log.action === "SIGN_OUT") return { summary: "signed someone out of every device", detail: null };
+  if (log.entity === "User") {
+    if (log.action === "DISABLE") return { summary: "deactivated a person", detail: null };
+    if (log.action === "ENABLE") return { summary: "reactivated a person", detail: null };
+    if (log.action === "RESET_PASSWORD") return { summary: "set someone a new password", detail: null };
+  }
+  if (log.action === "COPY" && log.entity === "Rota") return { summary: "copied a rota", detail: null };
   if (log.action === "CLEAN_UP") {
     return { summary: d?.what === "sessions" ? "cleared out old sign-ins" : "cleared out old notifications", detail: `${Number(d?.removed ?? 0)} removed` };
   }
@@ -130,7 +136,7 @@ export function describeActivity(log: ActivityEntry) {
     Shift: "a shift",
     HolidayRequest: "a holiday",
     Business: "a business",
-    Category: "a colour group",
+    Category: "a category",
     ShiftTemplate: "a template",
     Notification: "a notification",
   };

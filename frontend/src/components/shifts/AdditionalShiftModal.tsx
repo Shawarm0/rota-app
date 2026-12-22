@@ -5,6 +5,7 @@ import { useLocations } from "../../hooks/useLocations";
 import { useStoreView } from "../../hooks/useStoreView";
 import { usePermissions } from "../../hooks/usePermissions";
 import { STAFF_ROLES } from "../../types";
+import { term } from "../../lib/terms";
 
 // A one-off shift for someone, or an open shift for anyone to pick up
 export function AdditionalShiftModal({
@@ -27,9 +28,15 @@ export function AdditionalShiftModal({
   const { editableStores, storeOptions } = usePermissions();
   const { globalStore } = useStoreView();
   // Only stores this tab may change; it starts on the tab's store
-  const stores = storeOptions(locations);
+  // With one store it's that one; with several, one has to be picked
+  const real = storeOptions(locations).filter((o) => o.value);
+  const stores = real.length > 1 ? [{ value: "", label: `Pick ${term.aStore}` }, ...real] : real;
   const offered = (name: string | null | undefined) => !!name && stores.some((o) => o.value === name);
-  const defaultStore = [globalStore?.name, editableStores?.[0]?.name].find(offered) ?? "";
+  const defaultStore = [globalStore?.name, editableStores?.[0]?.name].find(offered) ?? (real.length === 1 ? real[0].value : "");
+
+  // Adding one for someone in particular: where they're based
+  const personHome = employees?.find((e) => e.id === defaultUserId)?.location?.name;
+  const personStore = offered(personHome) ? personHome! : "";
 
   return (
     <ShiftSheet
@@ -39,12 +46,13 @@ export function AdditionalShiftModal({
       title="Additional shift"
       pickDate
       coverChoice
+      needsStore={real.length > 0}
       people={(employees ?? []).filter((e) => e.active !== false)}
       stores={stores}
       initial={{
         userId: defaultUserId ?? "",
         date: defaultDate ?? "",
-        location: offered(preset?.location) ? preset!.location! : defaultStore || stores[0]?.value || "",
+        location: offered(preset?.location) ? preset!.location! : defaultStore || personStore,
         startTime: preset?.startTime ?? "",
         endTime: preset?.endTime ?? "",
         notes: preset?.notes ?? "",

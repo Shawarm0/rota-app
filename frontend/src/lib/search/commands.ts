@@ -8,6 +8,7 @@ import {
   takePerson,
   takeStore,
   takeTimeRange,
+  takeWeeks,
   takeWord,
   tokenize,
   unused,
@@ -98,7 +99,7 @@ export const COMMANDS: CommandDef[] = [
   { id: "cover", verbs: ["cover", "cant make", "can't make"], key: "ac", label: "Can't make your shift", syntax: "cover ‹day› [‹time›] [\"reason\"]", examples: ["cover fri", "cover sat \"dentist\""], group: "You", can: (a) => a.booksHolidays, parts: ["‹day›"] },
   { id: "coverOpen", verbs: ["cover open", "ask team"], key: "at", label: "Ask the team to cover an open shift", syntax: `cover open ‹day› [‹time›] [at ‹${term.store}›]`, examples: ["cover open sat 12-8"], group: "Shifts", can: staff, parts: ["‹day›", "‹time›"] },
   { id: "claim", verbs: ["claim", "take", "pickup"], key: "cl", label: "Pick up an open shift", syntax: "claim ‹day› [‹time›]", examples: ["claim sat", "claim fri 12-8"], group: "You", can: (a) => !a.isSystemAdmin, parts: ["‹day›"] },
-  { id: "newRota", verbs: ["new rota", "rota new"], key: "nr", label: "Start a new rota", syntax: `new rota [‹${term.store}›] [‹week›] ["name"]`, examples: ["new rota", "new rota ormskirk 14 dec", "new rota \"Christmas\""], group: "Rotas", can: managers, parts: [`‹${term.store}›`, "‹week›"] },
+  { id: "newRota", verbs: ["new rota", "rota new"], key: "nr", label: "Start a new rota", syntax: `new rota [‹${term.store}›] [‹week›] [‹length›] ["name"]`, examples: ["new rota", "new rota ormskirk 14 dec", "new rota 4 weeks", "new rota \"Christmas\""], group: "Rotas", can: managers, parts: [`‹${term.store}›`, "‹week›", "‹length›"] },
   { id: "publish", verbs: ["publish"], key: "pr", label: "Publish a rota", syntax: `publish [‹${term.store}›] [‹week›]`, examples: ["publish", "publish euxton", "publish 14 dec"], group: "Rotas", can: managers, parts: [`‹${term.store}›`, "‹week›"] },
   { id: "copy", verbs: ["copy", "repeat"], key: "cr", label: "Copy a rota to another week", syntax: `copy [‹${term.store}›] [‹week›] to ‹week›`, examples: ["copy to 4 jan", "copy ormskirk 14 dec to 28 dec"], group: "Rotas", can: managers, parts: ["‹rota›", "to ‹week›"] },
   { id: "hours", verbs: ["hours", "hrs"], key: "hr", label: "Hours worked", syntax: `hours [‹person›] [‹period›] [at ‹${term.store}›]`, examples: ["hours", "hours tom nov", "hours last week"], group: "Answers", ask: true, can: anyone, parts: ["‹person›", "‹period›"] },
@@ -187,6 +188,8 @@ export interface Args {
   openShift?: boolean;
   date?: Date | null;
   toDate?: Date | null;
+  // How long a new rota is
+  weeks?: number | null;
   span?: DateSpan | null;
   period?: (DateSpan & { label: string }) | null;
   time?: TimeRange | null;
@@ -325,6 +328,8 @@ export function readArgs(id: CommandId, rest: string, data: ReadData): Args {
     }
     case "newRota":
     case "publish": {
+      // Before the date, which would read "4" as a day
+      if (id === "newRota") a.weeks = takeWeeks(t);
       a.store = takeStore(t, data.stores, { allowBare: true });
       a.date = takeDate(t, now);
       a.name = a.note;

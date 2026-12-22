@@ -1,6 +1,7 @@
 import { Request, RequestHandler } from "express";
 import * as holidayService from "../services/holiday.service.js";
 import { param } from "../lib/params.js";
+import { writeAuditLog } from "../middleware/auditLog.js";
 import { assertCanManageUser, canManageStaff, canManageTarget, getAccess, getVisibleStoreIds } from "../middleware/authorize.js";
 
 // Only someone who manages the requester can approve, reject, edit or delete their leave,
@@ -36,6 +37,26 @@ export const listHolidayRequests: RequestHandler = async (req, res, next) => {
       const requests = await holidayService.getMyHolidayRequests(req.user!.userId);
       res.json(requests);
     }
+  } catch (err) {
+    next(err);
+  }
+};
+
+// Every day of one person's booking in one go
+export const decideBooking: RequestHandler = async (req, res, next) => {
+  try {
+    const { ids, status, reason } = req.body as { ids: string[]; status: "APPROVED" | "REJECTED"; reason?: string };
+    for (const id of ids) await assertCanManageUser(req, await holidayService.getRequestOwnerId(id));
+    const isManager = req.user!.role === "MANAGER" || req.user!.role === "OWNER";
+    const result = await holidayService.decideBooking(ids, status, reason || undefined, isManager);
+    writeAuditLog({
+      userId: req.user!.userId,
+      action: status === "APPROVED" ? "APPROVE" : "REJECT",
+      entity: "HolidayRequest",
+      entityId: ids[0],
+      details: { days: ids.length, ...(req.user!.impersonatorId && { impersonatedBy: req.user!.impersonatorId }) },
+    });
+    res.json(result);
   } catch (err) {
     next(err);
   }

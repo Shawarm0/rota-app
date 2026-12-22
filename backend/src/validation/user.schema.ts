@@ -1,7 +1,8 @@
 import { z } from "zod";
+import { emailField } from "../lib/email.js";
 
 export const createUserSchema = z.object({
-  email: z.string().email(),
+  email: emailField,
   password: z.string().min(8),
   firstName: z.string().min(1).max(100),
   lastName: z.string().min(1).max(100),
@@ -14,7 +15,7 @@ export const createUserSchema = z.object({
 export const updateUserSchema = z.object({
   firstName: z.string().min(1).max(100).optional(),
   lastName: z.string().min(1).max(100).optional(),
-  email: z.string().email().optional(),
+  email: emailField.optional(),
   locationId: z.string().nullable().optional(),
   categoryId: z.string().nullable().optional(),
   isAssistantManager: z.boolean().optional(),

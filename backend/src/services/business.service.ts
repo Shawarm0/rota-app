@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import prisma from "../lib/db.js";
+import { assertEmailFree } from "../lib/email.js";
 import { hashPassword } from "../lib/password.js";
 import { AppError, ConflictError, NotFoundError } from "../lib/errors.js";
 
@@ -51,9 +52,7 @@ export async function createBusiness(data: {
   name: string;
   owner: { email: string; password: string; firstName: string; lastName: string };
 }) {
-  if (await prisma.user.findUnique({ where: { email: data.owner.email } })) {
-    throw new ConflictError("Someone already uses that email");
-  }
+  await assertEmailFree(data.owner.email);
   const passwordHash = await hashPassword(data.owner.password);
   return prisma.business.create({
     data: {

@@ -1,13 +1,18 @@
 import prisma from "../lib/db.js";
-import { hashPassword, verifyPassword } from "../lib/password.js";
+import { hashPassword, verifyNoAccount, verifyPassword } from "../lib/password.js";
 import { signAccessToken, signRefreshToken, verifyRefreshToken, TokenPayload } from "../lib/jwt.js";
 import { UnauthorizedError } from "../lib/errors.js";
 import { findStoreManagerIds } from "./recipients.service.js";
 import { sendPush } from "./push.service.js";
 
 export async function login(email: string, password: string) {
-  const user = await prisma.user.findUnique({ where: { email }, include: { location: { select: { id: true, name: true } } } });
+  const include = { location: { select: { id: true, name: true } } };
+  // As typed first, then ignoring capitals (phones like to add one)
+  const user =
+    (await prisma.user.findUnique({ where: { email }, include })) ??
+    (await prisma.user.findFirst({ where: { email: { equals: email, mode: "insensitive" } }, include }));
   if (!user || !user.active) {
+    await verifyNoAccount(password);
     throw new UnauthorizedError("Invalid email or password");
   }
 

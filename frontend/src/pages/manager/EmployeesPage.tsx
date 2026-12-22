@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useForm } from "react-hook-form";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { TopBar } from "../../components/layout/TopBar";
 import { Button } from "../../components/ui/Button";
 import { Input } from "../../components/ui/Input";
@@ -23,6 +23,8 @@ import { useUsers, useCreateUser, useDisableUser, useEnableUser, useResetPasswor
 import { useLocations } from "../../hooks/useLocations";
 import { useCategories } from "../../hooks/useCategories";
 import { useAuthStore } from "../../stores/authStore";
+import * as shiftApi from "../../api/shift.api";
+import { addDays, toDateString } from "../../lib/dateUtils";
 import { usePermissions } from "../../hooks/usePermissions";
 import { Users, Plus, UserX, UserCheck, KeyRound, MapPin, Trash2, Search, ChevronsUpDown, Pencil, IdCard, ImageOff } from "lucide-react";
 import { Card } from "../../components/ui/Card";
@@ -84,6 +86,7 @@ export function EmployeesPage() {
   const enableUser = useEnableUser();
   const resetPassword = useResetPassword();
   const deleteUserMut = useDeleteUser();
+  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [showCreate, setShowCreate] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
@@ -98,6 +101,7 @@ export function EmployeesPage() {
   // Other stores this person also works at (set by the owner or a store manager)
   const [workStoreIds, setWorkStoreIds] = useState<string[]>([]);
   const { register, handleSubmit, reset, watch, setValue, formState: { errors, isDirty: createDirty } } = useForm<CreateEmployeeForm>();
+  const createStore = watch("locationId");
   const editForm = useForm<EditEmployeeForm>();
   const resetForm = useForm<{ newPassword: string }>();
 
@@ -164,6 +168,14 @@ export function EmployeesPage() {
 
   // Staff can only be placed at stores this person runs
   const locationOptions = storeOptions(locations, "id");
+  // A new person: the store in view, the only one, or one to pick
+  const newLocations = locationOptions.filter((o) => o.value);
+  const createOptions = newLocations.length > 1 ? [{ value: "", label: `Pick ${term.aStore}` }, ...newLocations] : newLocations;
+  const createDefault = newLocations.find((o) => o.value === (sharedStore ?? homeStore?.id))?.value ?? (newLocations.length === 1 ? newLocations[0].value : "");
+  useEffect(() => {
+    if (showCreate && createDefault && !createStore) setValue("locationId", createDefault);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showCreate, createDefault]);
 
   const multiStore = (locations?.length ?? 0) > 1;
   const categoryLabel = (c: { name: string; location?: { name: string } | null }) =>
@@ -176,16 +188,34 @@ export function EmployeesPage() {
   ];
   // Shared staff: plain employees belong to no site (managers and assistant managers still look after one)
   const sitelessRole = (role: string | undefined, assistant: boolean | undefined) => sharedStaff && (role ?? "EMPLOYEE") === "EMPLOYEE" && !assistant;
-  const createStore = watch("locationId");
 
-  // Deactivating is easy to undo: it's one tap back
-  const deactivate = (user: User) =>
-    disableUser.mutate(user.id, {
-      onSuccess: () =>
-        toast(`${user.firstName} ${user.lastName} deactivated`, "info", {
-          action: { label: "Undo", onClick: () => enableUser.mutate(user.id) },
-        }),
+  // They can't sign in any more, and shifts they still have open up for others
+  const deactivate = async (user: User) => {
+    const today = toDateString(new Date());
+    // Published shifts still to come; if they can't be counted it still says what happens
+    const coming = await shiftApi
+      .getAllShifts(today, toDateString(addDays(new Date(), 365)))
+      .then((all) => all.filter((s) => s.userId === user.id).length)
+      .catch(() => null);
+    const ok = await confirmAction({
+      title: `Deactivate ${user.firstName} ${user.lastName}?`,
+      body: `${user.firstName} won't be able to sign in. ${
+        coming === 0
+          ? "They have no published shifts coming up."
+          : `${coming === null ? "Any shifts" : coming === 1 ? "The 1 shift" : `The ${coming} shifts`} they still have ${coming === 1 ? "becomes" : "become"} open, for you to cover.`
+      } Their past hours are kept, and you can reactivate them later.`,
+      confirmLabel: "Deactivate",
     });
+    if (!ok) return;
+    disableUser.mutate(user.id, {
+      onSuccess: ({ openedShifts }) =>
+        toast(
+          `${user.firstName} ${user.lastName} deactivated${openedShifts ? `. ${openedShifts} ${openedShifts === 1 ? "shift is" : "shifts are"} now open` : ""}`,
+          "success",
+          openedShifts ? { action: { label: "Find cover", onClick: () => navigate("/manager/shifts-to-cover") } } : undefined,
+        ),
+    });
+  };
 
   const alsoWorksAt = (user: User) =>
     user.workStores
@@ -432,7 +462,13 @@ export function EmployeesPage() {
             {sharedStaff ? (
               <p className="text-[13px] text-fg-3">They can be put on any {term.store}'s rota.</p>
             ) : (
-              <Select id="locationId" label={`Home ${term.store}`} options={locationOptions} {...register("locationId")} />
+              <Select
+                id="locationId"
+                label={`Home ${term.store}`}
+                options={createOptions.length ? createOptions : [{ value: "", label: `No ${term.stores} yet` }]}
+                error={errors.locationId?.message}
+                {...register("locationId", { validate: (id) => !newLocations.length || !!id || `Pick ${term.aStore}` })}
+              />
             )}
             {seesCategoryNamesFor(createStore) && <Select id="categoryId" label="Category" options={categoryOptionsFor(createStore)} {...register("categoryId")} />}
           </div>

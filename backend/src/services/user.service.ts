@@ -2,6 +2,8 @@ import { Prisma } from "@prisma/client";
 import crypto from "crypto";
 import { Role } from "@prisma/client";
 import prisma from "../lib/db.js";
+import { assertEmailFree } from "../lib/email.js";
+import { notFinished, ukNow } from "../lib/ukTime.js";
 import { teamAtStores } from "../lib/storeScope.js";
 import { hashPassword, verifyPassword } from "../lib/password.js";
 import { AppError, ForbiddenError, NotFoundError, UnauthorizedError } from "../lib/errors.js";
@@ -41,6 +43,8 @@ export async function createUser(input: CreateUserInput, creatorRole: Role, crea
   }
   if (businessId) await assertBelongsToBusiness(businessId, input.locationId, input.categoryId);
   if (input.role === "MANAGER") await assertStoreHasNoManager(input.locationId);
+
+  await assertEmailFree(input.email);
 
   const passwordHash = await hashPassword(input.password);
 
@@ -150,6 +154,8 @@ export async function updateUser(
     throw new AppError(400, `Only staff can be made ${term.store} managers or employees`);
   }
 
+  if (data.email) await assertEmailFree(data.email, id);
+
   const role = data.role ?? target.role;
   const locationId = data.locationId !== undefined ? data.locationId : target.locationId;
   const storeIds = [...(data.storeAccess?.map((a) => a.locationId) ?? []), ...(data.workStoreIds ?? [])];
@@ -242,11 +248,20 @@ async function assertBelongsToBusiness(businessId: string, locationId?: string |
   }
 }
 
+// Someone who's left can't work the shifts they still have, so those open up for others. Shifts they've
+// clocked in for, and past ones, stay theirs.
 export async function disableUser(id: string) {
-  return prisma.user.update({
-    where: { id },
-    data: { active: false },
-    select: { id: true, active: true },
+  return prisma.$transaction(async (tx) => {
+    const coming = await tx.shift.findMany({
+      where: { userId: id, date: { gte: ukNow().start }, status: { not: "AVAILABLE" }, timeEntries: { none: {} } },
+      select: { id: true, date: true, startTime: true, endTime: true },
+    });
+    const { count } = await tx.shift.updateMany({
+      where: { id: { in: coming.filter((s) => notFinished(s)).map((s) => s.id) } },
+      data: { userId: null, status: "AVAILABLE", crossStoreStatus: "NONE", requestedById: null },
+    });
+    const user = await tx.user.update({ where: { id }, data: { active: false }, select: { id: true, active: true } });
+    return { ...user, openedShifts: count };
   });
 }
 
@@ -297,10 +312,11 @@ export async function signOutEverywhere(id: string) {
 
 export async function resetPassword(id: string, newPassword: string) {
   const passwordHash = await hashPassword(newPassword);
-  await prisma.user.update({
-    where: { id },
-    data: { passwordHash },
-  });
+  // Anyone signed in with the old password is signed out
+  await prisma.$transaction([
+    prisma.session.deleteMany({ where: { userId: id } }),
+    prisma.user.update({ where: { id }, data: { passwordHash, signedOutAt: new Date() } }),
+  ]);
 }
 
 export async function changePassword(userId: string, currentPassword: string, newPassword: string) {

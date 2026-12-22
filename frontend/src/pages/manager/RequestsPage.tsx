@@ -34,9 +34,11 @@ export function RequestsPage() {
   }, [items, isWide]);
   if (!isManager) return <Navigate to="/" replace />;
 
-  const decide = (approve: boolean) => {
+  const decide = async (approve: boolean) => {
     if (!selected) return;
-    (approve ? selected.onApprove : selected.onDecline)?.();
+    if (!approve && selected.askDecline) {
+      if (!(await selected.askDecline())) return;
+    } else (approve ? selected.onApprove : selected.onDecline)?.();
     // On to the next one straight away; the decided one drops out of the list when it reloads
     const i = items.findIndex((x) => x.id === selected.id);
     const rest = items.filter((x) => x.id !== selected.id);
