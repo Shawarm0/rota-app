@@ -17,7 +17,7 @@ import { Avatar } from "../../components/ui/Avatar";
 import { Badge } from "../../components/ui/Badge";
 import { Segmented } from "../../components/ui/Segmented";
 import { buttonClass, compactFieldClass } from "../../components/ui/styles";
-import { useRotas, useRota, useCreateRota, usePublishRota, useDeleteRota, useSyncShifts } from "../../hooks/useRotas";
+import { useRotas, useRota, useCreateRota, usePublishRota, useDeleteRota, useSetRotaLength, useSyncShifts } from "../../hooks/useRotas";
 import { useUsers } from "../../hooks/useUsers";
 import { useLocations, useSetStaffTargets } from "../../hooks/useLocations";
 import { useApprovedHolidays } from "../../hooks/useHolidays";
@@ -28,9 +28,10 @@ import * as rotaApi from "../../api/rota.api";
 import { usePermissions } from "../../hooks/usePermissions";
 import { useIsDesktop } from "../../hooks/useMediaQuery";
 import { addDays, toDateString, formatShortDate, formatRange, fromDateString, getMonday } from "../../lib/dateUtils";
+import { rotaEnd, rotaWeeks, usualWeeks, weeksLabel, WEEK_OPTIONS } from "../../lib/rotaLength";
 import { formatHours, partOfDay, shiftHours, toHours } from "../../lib/time";
 import { SHIFT_CHIP_COLORS, PENDING_CHIP_COLORS } from "../../lib/constants";
-import { AlertTriangle, CalendarPlus, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, Copy, Plus, RotateCcw, Send, Target, Trash2, Undo2 } from "lucide-react";
+import { AlertTriangle, CalendarPlus, CalendarRange, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, Copy, Plus, RotateCcw, Send, Target, Trash2, Undo2 } from "lucide-react";
 import type { Rota, Shift, ShiftStatus, User } from "../../types";
 import clsx from "clsx";
 import { PersonLink } from "../../components/people/PersonLink";
@@ -60,6 +61,7 @@ interface LocalShift {
 interface NewRotaForm {
   name: string;
   startDate: string;
+  weeks: number;
   locationId: string;
 }
 
@@ -135,11 +137,12 @@ export function RotaBuilderPage() {
   const createRota = useCreateRota();
   const publishRota = usePublishRota();
   const deleteRota = useDeleteRota();
+  const setRotaLength = useSetRotaLength();
   const syncShifts = useSyncShifts();
   const setStaffTargets = useSetStaffTargets();
 
   const [showNewRota, setShowNewRota] = useState(false);
-  const [newRota, setNewRota] = useState<NewRotaForm>({ name: "", startDate: "", locationId: "" });
+  const [newRota, setNewRota] = useState<NewRotaForm>({ name: "", startDate: "", weeks: 2, locationId: "" });
   const [newRotaError, setNewRotaError] = useState<string | null>(null);
   const [editingShift, setEditingShift] = useState<{ date: string; shift?: LocalShift; userId?: string | null } | null>(null);
   const [copyTargetDays, setCopyTargetDays] = useState<string[]>([]);
@@ -148,6 +151,8 @@ export function RotaBuilderPage() {
   const [weekIndex, setWeekIndex] = useState(0);
   const [dayIndex, setDayIndex] = useState(0);
   const [showWarnings, setShowWarnings] = useState(false);
+  // The length being picked for this draft, while its dialog is open
+  const [newLength, setNewLength] = useState<number | null>(null);
   const [editingTargets, setEditingTargets] = useState<number[] | null>(null);
   const [copying, setCopying] = useState(false);
 
@@ -260,8 +265,10 @@ export function RotaBuilderPage() {
         if (params.get("publish")) setPublishAfterLoad(id);
       }
     }
-    if (params.get("new") && locations) openNewRota();
-    if (id || (params.get("new") && locations)) setParams({}, { replace: true });
+    // The rotas are needed too, to start after the last one
+    const startNew = !!params.get("new") && !!locations && !!rotas;
+    if (startNew) openNewRota();
+    if (id || startNew) setParams({}, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params, locations, rotas]);
 
@@ -300,16 +307,19 @@ export function RotaBuilderPage() {
       .sort((a, b) => Number(!shared(a) && a.locationId !== storeId) - Number(!shared(b) && b.locationId !== storeId));
   }, [allEmployees, selectedRota?.locationId, localShifts, sharedStaff]);
 
+  // By its dates, not the rota itself: that's new after every save, which would jump back to the first week
+  const rotaStartDate = selectedRota?.startDate;
+  const rotaEndDate = selectedRota?.endDate;
   const days = useMemo(() => {
-    if (!selectedRota) return [];
-    const start = new Date(selectedRota.startDate);
-    const end = new Date(selectedRota.endDate);
+    if (!rotaStartDate || !rotaEndDate) return [];
+    const start = new Date(rotaStartDate);
+    const end = new Date(rotaEndDate);
     const result: Date[] = [];
     for (let d = new Date(start); d <= end; d = addDays(d, 1)) {
       result.push(new Date(d));
     }
     return result;
-  }, [selectedRota]);
+  }, [rotaStartDate, rotaEndDate]);
 
   // The rota a week at a time
   const weeks = useMemo(() => {
@@ -318,12 +328,21 @@ export function RotaBuilderPage() {
     return out;
   }, [days]);
 
-  // Start on the week (and, on phones, the day) that contains today, else the first
+  // Start on the week (and, on phones, the day) that contains today, else the first.
+  // Changing the length keeps the week in view, unless it's gone.
+  const shownRota = useRef<string | null>(null);
   useEffect(() => {
+    if (!days.length || !selectedRotaId) return;
+    if (shownRota.current === selectedRotaId) {
+      setWeekIndex((i) => Math.min(i, Math.ceil(days.length / 7) - 1));
+      setDayIndex((i) => Math.min(i, days.length - 1));
+      return;
+    }
+    shownRota.current = selectedRotaId;
     const todayIdx = days.findIndex((d) => toDateString(d) === toDateString(new Date()));
     setDayIndex(Math.max(todayIdx, 0));
     setWeekIndex(todayIdx >= 0 ? Math.floor(todayIdx / 7) : 0);
-  }, [days]);
+  }, [days, selectedRotaId]);
 
   const visibleDays = weeks[weekIndex] ?? [];
   const shiftsOn = (date: string) => localShifts.filter((s) => s.date === date);
@@ -352,13 +371,21 @@ export function RotaBuilderPage() {
   // Things to check before publishing: holidays, availability, double bookings and long weeks
   const warnings = useMemo(() => {
     const out: RotaWarning[] = [];
+    // By person, as a long rota can hold over a thousand shifts
+    const byPerson = new Map<string, LocalShift[]>();
+    for (const s of localShifts) {
+      if (!s.userId) continue;
+      const theirs = byPerson.get(s.userId);
+      if (theirs) theirs.push(s);
+      else byPerson.set(s.userId, [s]);
+    }
     const holidayOf = new Map((rotaHolidays ?? []).map((h) => [`${h.userId}|${h.date.slice(0, 10)}`, h.status]));
     for (const s of localShifts) {
       if (!s.userId) continue;
       const hol = holidayOf.get(`${s.userId}|${s.date}`);
       if (hol === "APPROVED") out.push({ localId: s.localId, userId: s.userId, date: s.date, text: "On holiday" });
       else if (hol === "PENDING") out.push({ localId: s.localId, userId: s.userId, date: s.date, text: "Holiday requested" });
-      const other = localShifts.find((o) => o.localId !== s.localId && o.userId === s.userId && clashesOnAnyDay(o, s));
+      const other = byPerson.get(s.userId)!.find((o) => o.localId !== s.localId && clashesOnAnyDay(o, s));
       if (other) out.push({ localId: s.localId, userId: s.userId, date: s.date, text: `Overlaps ${other.startTime}–${other.endTime}` });
       const unavailable = availabilityClash(rotaAvailability, s.userId, s.date, s);
       if (unavailable) out.push({ localId: s.localId, userId: s.userId, date: s.date, text: unavailable });
@@ -450,13 +477,11 @@ export function RotaBuilderPage() {
       setNewRotaError("Pick the Monday it starts");
       return;
     }
-    const start = fromDateString(newRota.startDate);
-    const end = addDays(start, 13);
     createRota.mutate(
       {
         name: newRota.name || undefined,
         startDate: newRota.startDate,
-        endDate: toDateString(end),
+        endDate: rotaEnd(newRota.startDate, newRota.weeks),
         locationId: newRota.locationId || undefined,
       },
       {
@@ -718,12 +743,43 @@ export function RotaBuilderPage() {
     }
     return toDateString(start);
   };
+  // Another of the store's rotas that these weeks would double up on
+  const clashAt = (storeId: string, start: string, weekCount: number, exceptId?: string) =>
+    rotasAt(storeId).find((r) => r.id !== exceptId && r.startDate.slice(0, 10) <= rotaEnd(start, weekCount) && start <= r.endDate.slice(0, 10)) ?? null;
   // A rota the new one would double up on
   const newRotaClash = (() => {
     if (!showNewRota || !newRota.startDate) return null;
-    const end = toDateString(addDays(fromDateString(newRota.startDate), 13));
-    return rotasAt(newRota.locationId).find((r) => r.startDate.slice(0, 10) <= end && newRota.startDate <= r.endDate.slice(0, 10)) ?? null;
+    return clashAt(newRota.locationId, newRota.startDate, newRota.weeks);
   })();
+
+  // Changing this draft's length
+  const currentLength = selectedRota ? rotaWeeks(selectedRota) : 0;
+  const lengthEnd = selectedRota && newLength ? rotaEnd(selectedRota.startDate.slice(0, 10), newLength) : null;
+  const droppedShifts = lengthEnd ? localShifts.filter((s) => s.date > lengthEnd).length : 0;
+  const lengthClash = selectedRota && newLength && newLength > currentLength ? clashAt(selectedRota.locationId ?? "", selectedRota.startDate.slice(0, 10), newLength, selectedRota.id) : null;
+  // The latest changes are saved first, so the server works from what's on screen
+  const lengthBlocked = changedElsewhere ? "Someone else has changed this rota. Choose which version to keep first." : saveError ? `Your latest changes aren't saved yet. ${saveError}` : null;
+  const openLength = () => {
+    saveRef.current();
+    setNewLength(currentLength);
+  };
+  const onSetLength = () => {
+    if (!selectedRota || !newLength || !lengthEnd) return;
+    const longer = newLength > currentLength;
+    setRotaLength.mutate(
+      { id: selectedRota.id, endDate: lengthEnd, weeks: newLength, removeShifts: droppedShifts > 0 },
+      {
+        onSuccess: () => {
+          setNewLength(null);
+          if (longer) {
+            // On to the first week just added
+            setWeekIndex(currentLength);
+            setDayIndex(currentLength * 7);
+          } else setHistory([]); // Undo could bring back a shift in a week that's gone
+        },
+      },
+    );
+  };
 
   // Open the form on a store they can use (their home store if they run it) and the next Monday,
   // so a manager never sends a rota without a store, which the server refuses
@@ -733,7 +789,7 @@ export function RotaBuilderPage() {
       locationOptions.find((o) => o.value)?.value ??
       locationOptions[0]?.value ??
       "";
-    setNewRota({ name: "", startDate: nextStart(firstStore), locationId: firstStore });
+    setNewRota({ name: "", startDate: nextStart(firstStore), weeks: usualWeeks(rotasAt(firstStore)), locationId: firstStore });
     setNewRotaError(null);
     setShowNewRota(true);
   };
@@ -850,6 +906,11 @@ export function RotaBuilderPage() {
               </Button>
             )}
             {editable && (
+              <Button variant="secondary" onClick={openLength} title="Change how many weeks this rota covers" aria-label={`Length: ${weeksLabel(currentLength)}. Change it`}>
+                <CalendarRange className="h-4 w-4" /> {weeksLabel(currentLength)}
+              </Button>
+            )}
+            {editable && (
               <Button variant="secondary" onClick={handleDeleteRota} aria-label="Delete rota" title="Delete rota" className="w-[38px] px-0 hover:border-bad-line hover:bg-bad-soft hover:text-bad">
                 <Trash2 className="h-4 w-4" />
               </Button>
@@ -860,9 +921,34 @@ export function RotaBuilderPage() {
           </div>
         </div>
 
-        {editable && weeks.length > 1 && isDesktop && (
+        {editable && isDesktop && (
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <Segmented
+            {weeks.length === 1 && <span className="tnum text-[13px] font-semibold">{weekLabel(weeks[0], 0)}</span>}
+            {weeks.length > 4 && (
+              // Too many to lay side by side
+              <div className="flex items-center gap-1">
+                <Button variant="ghost" aria-label="Previous week" disabled={weekIndex === 0} onClick={() => setWeekIndex(weekIndex - 1)} className="w-9 px-0">
+                  <ChevronLeft className="h-4 w-4" />
+                </Button>
+                <div className="relative">
+                  <select
+                    aria-label="Week"
+                    value={String(weekIndex)}
+                    onChange={(e) => setWeekIndex(Number(e.target.value))}
+                    className={clsx(compactFieldClass, "tnum h-[38px] cursor-pointer appearance-none pr-9 text-sm font-medium")}
+                  >
+                    {weeks.map((w, i) => (
+                      <option key={i} value={i}>{weekLabel(w, i)}</option>
+                    ))}
+                  </select>
+                  <ChevronsUpDown className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-fg-3" />
+                </div>
+                <Button variant="ghost" aria-label="Next week" disabled={weekIndex >= weeks.length - 1} onClick={() => setWeekIndex(weekIndex + 1)} className="w-9 px-0">
+                  <ChevronRight className="h-4 w-4" />
+                </Button>
+              </div>
+            )}
+            {weeks.length > 1 && weeks.length <= 4 && <Segmented
               label="Week"
               value={String(weekIndex)}
               onChange={(v) => setWeekIndex(Number(v))}
@@ -874,7 +960,7 @@ export function RotaBuilderPage() {
                   </>
                 ),
               }))}
-            />
+            />}
             <div className="flex flex-wrap items-center gap-4 text-xs text-fg-2">
               {canSetTargets && (
                 <button
@@ -970,7 +1056,7 @@ export function RotaBuilderPage() {
             <EmptyState
               icon={CalendarPlus}
               title="Select or create a rota"
-              description="Choose a draft rota to edit, or start a new two-week rota."
+              description="Choose a draft rota to edit, or start a new one."
               action={
                 <Button onClick={openNewRota}>
                   <Plus className="h-4 w-4" /> New rota
@@ -1195,7 +1281,7 @@ export function RotaBuilderPage() {
         open={showNewRota}
         onClose={() => setShowNewRota(false)}
         title="New rota"
-        description="A rota covers two weeks, starting on a Monday"
+        description="Rotas start on a Monday and cover whole weeks"
         footer={
           <div className="ml-auto flex gap-2">
             <Button variant="secondary" type="button" onClick={() => setShowNewRota(false)}>Cancel</Button>
@@ -1211,6 +1297,17 @@ export function RotaBuilderPage() {
           }}
           className="flex flex-col gap-4"
         >
+          <Select
+            id="locationId"
+            label={term.Store}
+            options={locationOptions}
+            value={newRota.locationId}
+            onChange={(e) => {
+              const locationId = e.target.value;
+              // Another store has its own next free weeks and usual length
+              setNewRota((r) => ({ ...r, locationId, startDate: nextStart(locationId), weeks: usualWeeks(rotasAt(locationId)) }));
+            }}
+          />
           <DateField
             label="Starts on"
             value={newRota.startDate}
@@ -1220,19 +1317,18 @@ export function RotaBuilderPage() {
             }}
             isDisabled={(d) => d.getDay() !== 1}
             error={newRotaError ?? undefined}
-            hint={newRota.startDate ? `Runs to ${formatShortDate(addDays(fromDateString(newRota.startDate), 13))}` : "Mondays only"}
+            hint={newRota.startDate ? undefined : "Mondays only"}
           />
-          <Select
-            id="locationId"
-            label={term.Store}
-            options={locationOptions}
-            value={newRota.locationId}
-            onChange={(e) => {
-              const locationId = e.target.value;
-              // Another store has its own next free fortnight
-              setNewRota((r) => ({ ...r, locationId, startDate: nextStart(locationId) }));
-            }}
-          />
+          <div>
+            <Select
+              id="rotaWeeks"
+              label="Length"
+              options={WEEK_OPTIONS}
+              value={String(newRota.weeks)}
+              onChange={(e) => setNewRota((r) => ({ ...r, weeks: Number(e.target.value) }))}
+            />
+            {newRota.startDate && <p className="tnum mt-1.5 text-[13px] text-fg-3">Runs to {formatShortDate(rotaEnd(newRota.startDate, newRota.weeks))}</p>}
+          </div>
           <Input
             id="rotaName"
             label="Name (optional)"
@@ -1258,6 +1354,52 @@ export function RotaBuilderPage() {
             </div>
           )}
           <p className="-mt-1 text-[13px] text-fg-3">With {term.aStore} picked, only people who work there are shown.</p>
+        </form>
+      </Modal>
+
+      <Modal
+        open={newLength !== null}
+        onClose={() => setNewLength(null)}
+        title="Rota length"
+        description={selectedRota ? `Starts ${formatShortDate(selectedRota.startDate)}. Weeks are added or taken off at the end.` : undefined}
+        footer={
+          <div className="ml-auto flex gap-2">
+            <Button variant="secondary" type="button" onClick={() => setNewLength(null)}>Cancel</Button>
+            <Button
+              type="submit"
+              form="rota-length-form"
+              variant={droppedShifts ? "danger" : "primary"}
+              disabled={newLength === currentLength || !!lengthBlocked}
+              loading={setRotaLength.isPending || (hasUnsavedChanges && !lengthBlocked)}
+            >
+              {droppedShifts ? `Shorten and delete ${shiftCount(droppedShifts)}` : "Save"}
+            </Button>
+          </div>
+        }
+      >
+        <form
+          id="rota-length-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            onSetLength();
+          }}
+          className="flex flex-col gap-4"
+        >
+          <div>
+            <Select id="newLength" label="Length" options={WEEK_OPTIONS} value={String(newLength ?? currentLength)} onChange={(e) => setNewLength(Number(e.target.value))} />
+            {lengthEnd && <p className="tnum mt-1.5 text-[13px] text-fg-3">Runs to {formatShortDate(lengthEnd)}</p>}
+          </div>
+          {droppedShifts > 0 && lengthEnd && (
+            <p role="status" className="rounded-xl bg-bad-soft px-3.5 py-2.5 text-[13px] text-bad">
+              {shiftCount(droppedShifts)} after {formatShortDate(lengthEnd)} will be deleted. This can't be undone.
+            </p>
+          )}
+          {lengthClash && (
+            <p role="status" className="rounded-xl bg-warn-soft px-3.5 py-2.5 text-[13px] text-warn-ink">
+              There's already a {lengthClash.status === "DRAFT" ? "draft" : "published"} rota for {formatRange(lengthClash.startDate, lengthClash.endDate)}, so some days would be on both.
+            </p>
+          )}
+          {lengthBlocked && <p role="alert" className="rounded-xl bg-bad-soft px-3.5 py-2.5 text-[13px] text-bad">{lengthBlocked}</p>}
         </form>
       </Modal>
 
