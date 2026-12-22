@@ -19,6 +19,9 @@ export interface Location {
   _count?: { users: number };
   // People wanted each day, Monday first; 0 or missing means no target
   staffTargets?: number[];
+  // How many weeks its new rotas cover; null uses the business's length
+  rotaWeeks?: number | null;
+  business?: { rotaWeeks: number };
   // What the store aims to spend on wages a week, in pence
   weeklyBudgetPence?: number | null;
   // Where the store is for clocking in, and how close staff must be (metres); null means anywhere
@@ -65,7 +68,7 @@ export interface User {
   active?: boolean;
   phone?: string | null;
   // Their business, and what it calls its places of work (null means "store") (from /auth/me)
-  business?: { id: string; name: string; placeWord: string | null; placeWordPlural: string | null; sharedStaff?: boolean } | null;
+  business?: { id: string; name: string; placeWord: string | null; placeWordPlural: string | null; sharedStaff?: boolean; rotaWeeks?: number } | null;
   // Phone alert groups they've switched off (from /auth/me)
   mutedAlerts?: string[];
   // Their own sidebar: page paths in order, and pages hidden; null is the normal layout (from /auth/me)

@@ -3,7 +3,6 @@ import * as rotaApi from "../api/rota.api";
 import * as shiftApi from "../api/shift.api";
 import { toast } from "../components/ui/Toast";
 import type { Rota, Shift } from "../types";
-import { weeksLabel } from "../lib/rotaLength";
 
 export function useRotas(status?: string) {
   return useQuery({
@@ -29,25 +28,6 @@ export function useCreateRota() {
       toast("Rota created", "success");
     },
     onError: (err: any) => toast(err.response?.data?.error?.message || "Failed to create rota", "error"),
-  });
-}
-
-// Make a draft longer or shorter. Shortening takes the shifts in the dropped weeks with it.
-export function useSetRotaLength() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, endDate, removeShifts }: { id: string; endDate: string; weeks: number; removeShifts: boolean }) =>
-      rotaApi.updateRota(id, { endDate, removeShifts }),
-    onSuccess: async (_, { id, weeks }) => {
-      qc.invalidateQueries({ queryKey: ["rotas"] });
-      await qc.invalidateQueries({ queryKey: ["rota", id] });
-      toast(`This rota now covers ${weeksLabel(weeks)}`, "success");
-    },
-    onError: (err: any, { id }) => {
-      // Someone else may have added shifts to those weeks since: show them
-      qc.invalidateQueries({ queryKey: ["rota", id] });
-      toast(err.response?.data?.error?.message || "Couldn't change the length", "error");
-    },
   });
 }
 

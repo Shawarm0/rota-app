@@ -56,6 +56,8 @@ model Business {
   // Staff work across every site instead of belonging to one: employees have no home site, any
   // manager can schedule them anywhere without approval, and categories are business-wide
   sharedStaff     Boolean @default(false)
+  // How many weeks a new rota covers, unless its store has its own length
+  rotaWeeks       Int     @default(2)
   createdAt  DateTime   @default(now())
   updatedAt  DateTime   @updatedAt
   users      User[]
@@ -72,6 +74,8 @@ model Location {
   business   Business @relation(fields: [businessId], references: [id])
   // How many people the store wants on each day, Monday first; 0 or missing means no target
   staffTargets Int[]  @default([])
+  // How many weeks its new rotas cover; null uses the business's length
+  rotaWeeks    Int?
   // What the store aims to spend on wages each week, in pence; null means no budget
   weeklyBudgetPence Int?
   // Where the store is, for clocking in: staff must be within clockRadiusMeters of it. Null means anywhere.

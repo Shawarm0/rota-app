@@ -51,3 +51,14 @@ export const setStaffTargets: RequestHandler = async (req, res, next) => {
     next(err);
   }
 };
+
+export const setRotaLength: RequestHandler = async (req, res, next) => {
+  try {
+    const store = await locationService.findStore(req.user!.businessId!, param(req, "id"));
+    if (!store) throw new NotFoundError("Location");
+    await assertCanEditStore(req, store.name);
+    res.json(await locationService.setRotaLength(store.id, req.body.rotaWeeks));
+  } catch (err) {
+    next(err);
+  }
+};

@@ -18,7 +18,8 @@ export async function listLocations(businessId: string | null) {
   return prisma.location.findMany({
     where: { businessId },
     orderBy: { name: "asc" },
-    include: { _count: { select: { users: true } } },
+    // With the business's rota length, so a change the owner makes reaches managers already signed in
+    include: { _count: { select: { users: true } }, business: { select: { rotaWeeks: true } } },
   });
 }
 
@@ -55,4 +56,8 @@ export async function findStore(businessId: string, id: string) {
 
 export async function setStaffTargets(id: string, staffTargets: number[]) {
   return prisma.location.update({ where: { id }, data: { staffTargets }, select: { id: true, name: true, staffTargets: true } });
+}
+
+export async function setRotaLength(id: string, rotaWeeks: number | null) {
+  return prisma.location.update({ where: { id }, data: { rotaWeeks }, select: { id: true, name: true, rotaWeeks: true } });
 }

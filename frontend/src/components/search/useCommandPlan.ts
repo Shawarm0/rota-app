@@ -1,5 +1,6 @@
 import { useNavigate } from "react-router-dom";
-import { MAX_ROTA_WEEKS, rotaWeeks, usualWeeks, weeksLabel } from "../../lib/rotaLength";
+import { rotaWeeks } from "../../lib/rotaLength";
+import { useRotaLength } from "../../hooks/useRotaLength";
 import { useQuery } from "@tanstack/react-query";
 import { readArgs, type Args, type CommandMatch } from "../../lib/search/commands";
 import { formatLength, isoDate, minutesBetween, type PersonLike, type StoreLike, type TemplateLike } from "../../lib/search/parse";
@@ -154,6 +155,7 @@ export function useCommandPlan(
   const requestCover = useRequestCover();
   const claim = useClaimShift();
   const createRota = useCreateRota();
+  const { weeksFor } = useRotaLength();
   const copyRota = useCopyRota();
   const disable = useDisableUser();
   const enable = useEnableUser();
@@ -718,22 +720,18 @@ export function useCommandPlan(
       const latest = data.rotas.filter((r) => r.locationId === store?.id).sort((a, b) => b.endDate.localeCompare(a.endDate))[0];
       const auto = latest && latest.endDate.slice(0, 10) >= today ? addDays(fromDateString(latest.endDate.slice(0, 10)), 1) : addDays(getMonday(new Date()), 7);
       const start = getMonday(args.date ?? auto);
-      const storeRotas = data.rotas.filter((r) => r.locationId === store?.id && r.name !== "Additional Shifts");
-      const weeksOk = !args.weeks || args.weeks <= MAX_ROTA_WEEKS;
-      const weeks = args.weeks && weeksOk ? args.weeks : usualWeeks(storeRotas);
-      const end = addDays(start, weeks * 7 - 1);
+      const end = addDays(start, weeksFor(store?.id) * 7 - 1);
       const clash = data.rotas.find((r) => r.locationId === store?.id && r.startDate.slice(0, 10) <= toDateString(end) && r.endDate.slice(0, 10) >= toDateString(start));
       const fields: PlanField[] = [
         { label: term.Store, value: store?.name ?? `No ${term.store}`, state: !storeOk ? "bad" : args.store ? "ok" : "auto", hint: storeOk ? undefined : `You can't change this ${term.store} here` },
-        { label: "Dates", value: `${day(start)} – ${day(end)}`, state: args.date ? "ok" : "auto", hint: args.date ? undefined : latest ? `after the ${latest.endDate.slice(0, 10) >= today ? "latest" : "last"} rota` : undefined },
-        { label: "Length", value: weeksLabel(args.weeks ?? weeks), state: !weeksOk ? "bad" : args.weeks ? "ok" : "auto", hint: !weeksOk ? `Up to ${MAX_ROTA_WEEKS} weeks` : args.weeks ? undefined : "add “4 weeks” to change it" },
+        { label: "Weeks", value: `${day(start)} – ${day(end)}`, state: args.date ? "ok" : "auto", hint: args.date ? undefined : latest ? `after the ${latest.endDate.slice(0, 10) >= today ? "latest" : "last"} rota` : undefined },
       ];
       if (args.name) fields.push({ label: "Name", value: args.name, state: "ok" });
       return {
         title: "Start a new rota",
         fields,
         notes: [...leftoverNote, ...(clash ? [{ tone: "warn" as const, text: `${store?.name ?? `This ${term.store}`} already has a rota for ${day(fromDateString(clash.startDate.slice(0, 10)))} – ${day(fromDateString(clash.endDate.slice(0, 10)))}` }] : [])],
-        ready: storeOk && !!store && weeksOk,
+        ready: storeOk && !!store,
         runLabel: "Create rota",
         run: done(() =>
           createRota.mutate(

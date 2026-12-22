@@ -391,17 +391,6 @@ export function takeStore(t: Tokens, stores: StoreLike[], opts: { allowBare?: bo
 }
 
 // One of a few words, e.g. "pdf" or "csv"; taken out of the words
-// A length in weeks: "4 weeks", "1 week", "for 6 weeks"
-export function takeWeeks(t: Tokens): number | null {
-  for (let i = 0; i < t.words.length - 1; i++) {
-    if (!free(t, i) || !free(t, i + 1) || !/^\d{1,2}$/.test(t.words[i]) || !/^(weeks?|wks?)$/i.test(t.words[i + 1])) continue;
-    const lead = i > 0 && free(t, i - 1) && t.words[i - 1].toLowerCase() === "for" ? 1 : 0;
-    take(t, i - lead, 2 + lead);
-    return Number(t.words[i]);
-  }
-  return null;
-}
-
 export function takeWord<T extends string>(t: Tokens, options: readonly T[]): T | null {
   for (let i = 0; i < t.words.length; i++) {
     if (!free(t, i)) continue;

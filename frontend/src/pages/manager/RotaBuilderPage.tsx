@@ -17,10 +17,11 @@ import { Avatar } from "../../components/ui/Avatar";
 import { Badge } from "../../components/ui/Badge";
 import { Segmented } from "../../components/ui/Segmented";
 import { buttonClass, compactFieldClass } from "../../components/ui/styles";
-import { useRotas, useRota, useCreateRota, usePublishRota, useDeleteRota, useSetRotaLength, useSyncShifts } from "../../hooks/useRotas";
+import { useRotas, useRota, useCreateRota, usePublishRota, useDeleteRota, useSyncShifts } from "../../hooks/useRotas";
 import { useUsers } from "../../hooks/useUsers";
 import { useLocations, useSetStaffTargets } from "../../hooks/useLocations";
 import { useApprovedHolidays } from "../../hooks/useHolidays";
+import { useRotaLength } from "../../hooks/useRotaLength";
 import { useLabourCost, useTeamAvailability } from "../../hooks/useTime";
 import { availabilityClash } from "../../lib/availabilityRules";
 import { pounds } from "../../lib/money";
@@ -28,10 +29,10 @@ import * as rotaApi from "../../api/rota.api";
 import { usePermissions } from "../../hooks/usePermissions";
 import { useIsDesktop } from "../../hooks/useMediaQuery";
 import { addDays, toDateString, formatShortDate, formatRange, fromDateString, getMonday } from "../../lib/dateUtils";
-import { rotaEnd, rotaWeeks, usualWeeks, weeksLabel, WEEK_OPTIONS } from "../../lib/rotaLength";
+import { rotaEnd, weeksLabel } from "../../lib/rotaLength";
 import { formatHours, partOfDay, shiftHours, toHours } from "../../lib/time";
 import { SHIFT_CHIP_COLORS, PENDING_CHIP_COLORS } from "../../lib/constants";
-import { AlertTriangle, CalendarPlus, CalendarRange, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, Copy, Plus, RotateCcw, Send, Target, Trash2, Undo2 } from "lucide-react";
+import { AlertTriangle, CalendarPlus, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, Copy, Plus, RotateCcw, Send, Target, Trash2, Undo2 } from "lucide-react";
 import type { Rota, Shift, ShiftStatus, User } from "../../types";
 import clsx from "clsx";
 import { PersonLink } from "../../components/people/PersonLink";
@@ -61,7 +62,6 @@ interface LocalShift {
 interface NewRotaForm {
   name: string;
   startDate: string;
-  weeks: number;
   locationId: string;
 }
 
@@ -137,12 +137,12 @@ export function RotaBuilderPage() {
   const createRota = useCreateRota();
   const publishRota = usePublishRota();
   const deleteRota = useDeleteRota();
-  const setRotaLength = useSetRotaLength();
+  const { weeksFor } = useRotaLength();
   const syncShifts = useSyncShifts();
   const setStaffTargets = useSetStaffTargets();
 
   const [showNewRota, setShowNewRota] = useState(false);
-  const [newRota, setNewRota] = useState<NewRotaForm>({ name: "", startDate: "", weeks: 2, locationId: "" });
+  const [newRota, setNewRota] = useState<NewRotaForm>({ name: "", startDate: "", locationId: "" });
   const [newRotaError, setNewRotaError] = useState<string | null>(null);
   const [editingShift, setEditingShift] = useState<{ date: string; shift?: LocalShift; userId?: string | null } | null>(null);
   const [copyTargetDays, setCopyTargetDays] = useState<string[]>([]);
@@ -151,8 +151,6 @@ export function RotaBuilderPage() {
   const [weekIndex, setWeekIndex] = useState(0);
   const [dayIndex, setDayIndex] = useState(0);
   const [showWarnings, setShowWarnings] = useState(false);
-  // The length being picked for this draft, while its dialog is open
-  const [newLength, setNewLength] = useState<number | null>(null);
   const [editingTargets, setEditingTargets] = useState<number[] | null>(null);
   const [copying, setCopying] = useState(false);
 
@@ -328,16 +326,11 @@ export function RotaBuilderPage() {
     return out;
   }, [days]);
 
-  // Start on the week (and, on phones, the day) that contains today, else the first.
-  // Changing the length keeps the week in view, unless it's gone.
+  // Start on the week (and, on phones, the day) that contains today, else the first
   const shownRota = useRef<string | null>(null);
   useEffect(() => {
     if (!days.length || !selectedRotaId) return;
-    if (shownRota.current === selectedRotaId) {
-      setWeekIndex((i) => Math.min(i, Math.ceil(days.length / 7) - 1));
-      setDayIndex((i) => Math.min(i, days.length - 1));
-      return;
-    }
+    if (shownRota.current === selectedRotaId) return;
     shownRota.current = selectedRotaId;
     const todayIdx = days.findIndex((d) => toDateString(d) === toDateString(new Date()));
     setDayIndex(Math.max(todayIdx, 0));
@@ -481,7 +474,7 @@ export function RotaBuilderPage() {
       {
         name: newRota.name || undefined,
         startDate: newRota.startDate,
-        endDate: rotaEnd(newRota.startDate, newRota.weeks),
+        endDate: rotaEnd(newRota.startDate, weeksFor(newRota.locationId)),
         locationId: newRota.locationId || undefined,
       },
       {
@@ -743,43 +736,12 @@ export function RotaBuilderPage() {
     }
     return toDateString(start);
   };
-  // Another of the store's rotas that these weeks would double up on
-  const clashAt = (storeId: string, start: string, weekCount: number, exceptId?: string) =>
-    rotasAt(storeId).find((r) => r.id !== exceptId && r.startDate.slice(0, 10) <= rotaEnd(start, weekCount) && start <= r.endDate.slice(0, 10)) ?? null;
   // A rota the new one would double up on
   const newRotaClash = (() => {
     if (!showNewRota || !newRota.startDate) return null;
-    return clashAt(newRota.locationId, newRota.startDate, newRota.weeks);
+    const end = rotaEnd(newRota.startDate, weeksFor(newRota.locationId));
+    return rotasAt(newRota.locationId).find((r) => r.startDate.slice(0, 10) <= end && newRota.startDate <= r.endDate.slice(0, 10)) ?? null;
   })();
-
-  // Changing this draft's length
-  const currentLength = selectedRota ? rotaWeeks(selectedRota) : 0;
-  const lengthEnd = selectedRota && newLength ? rotaEnd(selectedRota.startDate.slice(0, 10), newLength) : null;
-  const droppedShifts = lengthEnd ? localShifts.filter((s) => s.date > lengthEnd).length : 0;
-  const lengthClash = selectedRota && newLength && newLength > currentLength ? clashAt(selectedRota.locationId ?? "", selectedRota.startDate.slice(0, 10), newLength, selectedRota.id) : null;
-  // The latest changes are saved first, so the server works from what's on screen
-  const lengthBlocked = changedElsewhere ? "Someone else has changed this rota. Choose which version to keep first." : saveError ? `Your latest changes aren't saved yet. ${saveError}` : null;
-  const openLength = () => {
-    saveRef.current();
-    setNewLength(currentLength);
-  };
-  const onSetLength = () => {
-    if (!selectedRota || !newLength || !lengthEnd) return;
-    const longer = newLength > currentLength;
-    setRotaLength.mutate(
-      { id: selectedRota.id, endDate: lengthEnd, weeks: newLength, removeShifts: droppedShifts > 0 },
-      {
-        onSuccess: () => {
-          setNewLength(null);
-          if (longer) {
-            // On to the first week just added
-            setWeekIndex(currentLength);
-            setDayIndex(currentLength * 7);
-          } else setHistory([]); // Undo could bring back a shift in a week that's gone
-        },
-      },
-    );
-  };
 
   // Open the form on a store they can use (their home store if they run it) and the next Monday,
   // so a manager never sends a rota without a store, which the server refuses
@@ -789,7 +751,7 @@ export function RotaBuilderPage() {
       locationOptions.find((o) => o.value)?.value ??
       locationOptions[0]?.value ??
       "";
-    setNewRota({ name: "", startDate: nextStart(firstStore), weeks: usualWeeks(rotasAt(firstStore)), locationId: firstStore });
+    setNewRota({ name: "", startDate: nextStart(firstStore), locationId: firstStore });
     setNewRotaError(null);
     setShowNewRota(true);
   };
@@ -903,11 +865,6 @@ export function RotaBuilderPage() {
             {editable && previousRota && (
               <Button variant="secondary" onClick={copyPrevious} loading={copying} title={`Copy the shifts from ${formatRange(previousRota.startDate, previousRota.endDate)}`}>
                 {!copying && <Copy className="h-4 w-4" />} Copy last rota
-              </Button>
-            )}
-            {editable && (
-              <Button variant="secondary" onClick={openLength} title="Change how many weeks this rota covers" aria-label={`Length: ${weeksLabel(currentLength)}. Change it`}>
-                <CalendarRange className="h-4 w-4" /> {weeksLabel(currentLength)}
               </Button>
             )}
             {editable && (
@@ -1304,8 +1261,8 @@ export function RotaBuilderPage() {
             value={newRota.locationId}
             onChange={(e) => {
               const locationId = e.target.value;
-              // Another store has its own next free weeks and usual length
-              setNewRota((r) => ({ ...r, locationId, startDate: nextStart(locationId), weeks: usualWeeks(rotasAt(locationId)) }));
+              // Another store has its own next free weeks (and length, from Settings)
+              setNewRota((r) => ({ ...r, locationId, startDate: nextStart(locationId) }));
             }}
           />
           <DateField
@@ -1317,18 +1274,8 @@ export function RotaBuilderPage() {
             }}
             isDisabled={(d) => d.getDay() !== 1}
             error={newRotaError ?? undefined}
-            hint={newRota.startDate ? undefined : "Mondays only"}
+            hint={newRota.startDate ? `Runs to ${formatShortDate(rotaEnd(newRota.startDate, weeksFor(newRota.locationId)))} (${weeksLabel(weeksFor(newRota.locationId))})` : "Mondays only"}
           />
-          <div>
-            <Select
-              id="rotaWeeks"
-              label="Length"
-              options={WEEK_OPTIONS}
-              value={String(newRota.weeks)}
-              onChange={(e) => setNewRota((r) => ({ ...r, weeks: Number(e.target.value) }))}
-            />
-            {newRota.startDate && <p className="tnum mt-1.5 text-[13px] text-fg-3">Runs to {formatShortDate(rotaEnd(newRota.startDate, newRota.weeks))}</p>}
-          </div>
           <Input
             id="rotaName"
             label="Name (optional)"
@@ -1354,52 +1301,6 @@ export function RotaBuilderPage() {
             </div>
           )}
           <p className="-mt-1 text-[13px] text-fg-3">With {term.aStore} picked, only people who work there are shown.</p>
-        </form>
-      </Modal>
-
-      <Modal
-        open={newLength !== null}
-        onClose={() => setNewLength(null)}
-        title="Rota length"
-        description={selectedRota ? `Starts ${formatShortDate(selectedRota.startDate)}. Weeks are added or taken off at the end.` : undefined}
-        footer={
-          <div className="ml-auto flex gap-2">
-            <Button variant="secondary" type="button" onClick={() => setNewLength(null)}>Cancel</Button>
-            <Button
-              type="submit"
-              form="rota-length-form"
-              variant={droppedShifts ? "danger" : "primary"}
-              disabled={newLength === currentLength || !!lengthBlocked}
-              loading={setRotaLength.isPending || (hasUnsavedChanges && !lengthBlocked)}
-            >
-              {droppedShifts ? `Shorten and delete ${shiftCount(droppedShifts)}` : "Save"}
-            </Button>
-          </div>
-        }
-      >
-        <form
-          id="rota-length-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            onSetLength();
-          }}
-          className="flex flex-col gap-4"
-        >
-          <div>
-            <Select id="newLength" label="Length" options={WEEK_OPTIONS} value={String(newLength ?? currentLength)} onChange={(e) => setNewLength(Number(e.target.value))} />
-            {lengthEnd && <p className="tnum mt-1.5 text-[13px] text-fg-3">Runs to {formatShortDate(lengthEnd)}</p>}
-          </div>
-          {droppedShifts > 0 && lengthEnd && (
-            <p role="status" className="rounded-xl bg-bad-soft px-3.5 py-2.5 text-[13px] text-bad">
-              {shiftCount(droppedShifts)} after {formatShortDate(lengthEnd)} will be deleted. This can't be undone.
-            </p>
-          )}
-          {lengthClash && (
-            <p role="status" className="rounded-xl bg-warn-soft px-3.5 py-2.5 text-[13px] text-warn-ink">
-              There's already a {lengthClash.status === "DRAFT" ? "draft" : "published"} rota for {formatRange(lengthClash.startDate, lengthClash.endDate)}, so some days would be on both.
-            </p>
-          )}
-          {lengthBlocked && <p role="alert" className="rounded-xl bg-bad-soft px-3.5 py-2.5 text-[13px] text-bad">{lengthBlocked}</p>}
         </form>
       </Modal>
 

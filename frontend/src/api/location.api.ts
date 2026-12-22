@@ -1,5 +1,5 @@
 import client from "./client";
-import type { Location } from "../types";
+import type { Location, User } from "../types";
 
 export async function listLocations(): Promise<Location[]> {
   const { data } = await client.get<Location[]>("/locations");
@@ -22,5 +22,16 @@ export async function deleteLocation(id: string) {
 
 export async function setStaffTargets(id: string, staffTargets: number[]) {
   const { data } = await client.put<Location>(`/locations/${id}/targets`, { staffTargets });
+  return data;
+}
+
+export async function setStoreRotaLength(id: string, rotaWeeks: number | null) {
+  const { data } = await client.put<{ id: string; name: string; rotaWeeks: number | null }>(`/locations/${id}/rota-length`, { rotaWeeks });
+  return data;
+}
+
+// The owner's default, for stores without their own length
+export async function setBusinessRotaLength(rotaWeeks: number) {
+  const { data } = await client.patch<NonNullable<User["business"]>>("/business/rota-length", { rotaWeeks });
   return data;
 }

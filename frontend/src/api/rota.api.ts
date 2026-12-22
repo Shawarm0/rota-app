@@ -16,7 +16,7 @@ export async function createRota(input: { name?: string; startDate: string; endD
   return data;
 }
 
-export async function updateRota(id: string, input: Partial<{ name: string; startDate: string; endDate: string; removeShifts: boolean }>) {
+export async function updateRota(id: string, input: Partial<{ name: string; startDate: string; endDate: string }>) {
   const { data } = await client.patch(`/rotas/${id}`, input);
   return data;
 }

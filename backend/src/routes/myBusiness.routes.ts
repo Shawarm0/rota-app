@@ -5,6 +5,7 @@ import { authenticate } from "../middleware/auth.js";
 import { authorize } from "../middleware/authorize.js";
 import { validate } from "../middleware/validate.js";
 import { auditLog } from "../middleware/auditLog.js";
+import { rotaWeeksField } from "../validation/rota.schema.js";
 
 // The owner's own business settings
 const router = Router();
@@ -28,7 +29,7 @@ router.patch(
       const business = await prisma.business.update({
         where: { id: req.user!.businessId! },
         data: { placeWord: words?.one ?? null, placeWordPlural: words?.many ?? null },
-        select: { id: true, name: true, placeWord: true, placeWordPlural: true, sharedStaff: true },
+        select: { id: true, name: true, placeWord: true, placeWordPlural: true, sharedStaff: true, rotaWeeks: true },
       });
       res.json(business);
     } catch (err) {
@@ -36,6 +37,20 @@ router.patch(
     }
   },
 );
+
+// How many weeks new rotas cover, for stores without their own length
+router.patch("/rota-length", validate(z.object({ rotaWeeks: rotaWeeksField })), auditLog("UPDATE", "Business"), async (req, res, next) => {
+  try {
+    const business = await prisma.business.update({
+      where: { id: req.user!.businessId! },
+      data: { rotaWeeks: req.body.rotaWeeks as number },
+      select: { id: true, name: true, placeWord: true, placeWordPlural: true, sharedStaff: true, rotaWeeks: true },
+    });
+    res.json(business);
+  } catch (err) {
+    next(err);
+  }
+});
 
 // Whether staff work across every site. Turning it on frees employees from their home site (assistant
 // managers keep the site they look after), and approves any "work at another site" requests still
@@ -52,7 +67,7 @@ router.patch(
         const business = await tx.business.update({
           where: { id: businessId },
           data: { sharedStaff: on },
-          select: { id: true, name: true, placeWord: true, placeWordPlural: true, sharedStaff: true },
+          select: { id: true, name: true, placeWord: true, placeWordPlural: true, sharedStaff: true, rotaWeeks: true },
         });
         if (!on) return { business, freed: 0, approved: 0 };
         const employees = { businessId, role: "EMPLOYEE" as const, isAssistantManager: false };
