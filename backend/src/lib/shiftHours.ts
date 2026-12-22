@@ -18,6 +18,26 @@ export function shiftsOverlap(a: { startTime: string; endTime: string }, b: { st
   return aStart < bStart + shiftMinutes(b.startTime, b.endTime) && bStart < aStart + shiftMinutes(a.startTime, a.endTime);
 }
 
+// Whether two shifts overlap whatever days they're on, so an overnight shift counts against the next morning
+export function shiftsClash(
+  a: { date: string | Date; startTime: string; endTime: string },
+  b: { date: string | Date; startTime: string; endTime: string },
+) {
+  const span = (s: typeof a) => {
+    const start = new Date(s.date).getTime() / 60_000 + toMinutes(s.startTime);
+    return [start, start + shiftMinutes(s.startTime, s.endTime)];
+  };
+  const [a1, a2] = span(a);
+  const [b1, b2] = span(b);
+  return a1 < b2 && b1 < a2;
+}
+
+// The day before to the day after: where a shift that clashes with one on this day can start
+export function daysAround(date: string | Date) {
+  const day = new Date(date).getTime();
+  return { gte: new Date(day - 86_400_000), lte: new Date(day + 86_400_000) };
+}
+
 // Whether a shift on any day is over
 export function shiftHasEnded(shift: { date: Date; startTime: string; endTime: string }, now = ukNow()) {
   const end = shift.date.getTime() + (toMinutes(shift.startTime) + shiftMinutes(shift.startTime, shift.endTime)) * 60_000;

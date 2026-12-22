@@ -15,7 +15,7 @@ export const createLocation: RequestHandler = async (req, res, next) => {
 
 export const listLocations: RequestHandler = async (req, res, next) => {
   try {
-    const locations = await locationService.listLocations(req.user!.businessId!);
+    const locations = await locationService.listLocations(req.user!.businessId);
     const visible = await getVisibleStoreIds(req);
     res.json(visible ? locations.filter((l) => visible.includes(l.id)) : locations);
   } catch (err) {

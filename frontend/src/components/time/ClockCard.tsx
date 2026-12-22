@@ -9,6 +9,7 @@ import { DirectionsLink } from "../shifts/DirectionsLink";
 import { useClockIn, useClockOut, useEndBreak, useLeaveEarly, useMyClock, useStartBreak, useUndoClockOut } from "../../hooks/useTime";
 import { LEFT_EARLY, UNDO_CLOCK_OUT_MINUTES, type EntryShift, type TimeEntry } from "../../api/time.api";
 import { durationText } from "../../lib/durations";
+import { confirmAction } from "../../lib/confirm";
 
 const timeOf = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 const storeOf = (s: EntryShift | null | undefined, e?: TimeEntry | null) => e?.location?.name ?? s?.location ?? s?.rota.location?.name ?? null;
@@ -78,7 +79,21 @@ export function ClockCard() {
   );
 
   // Stores with a location check where the phone is first; others clock in straight away
-  const clockInFor = (shift: EntryShift) => withPosition(!!shift.fence, (position) => clockIn.mutate({ shiftId: shift.id, position }));
+  const clockInFor = async (shift: EntryShift) => {
+    // Hours before the shift it's usually a slip of the thumb, and paid time starts from here
+    const early = toMin(shift.startTime) - minutesNow();
+    if (early > 60) {
+      const ok = await confirmAction({
+        title: `Clock in ${durationText(early)} early?`,
+        body: `Your shift starts at ${shift.startTime}. Your hours will count from now.`,
+        confirmLabel: "Clock in now",
+        cancelLabel: "Not yet",
+        tone: "default",
+      });
+      if (!ok) return;
+    }
+    withPosition(!!shift.fence, (position) => clockIn.mutate({ shiftId: shift.id, position }));
+  };
 
   if (open) {
     const now = Date.now();

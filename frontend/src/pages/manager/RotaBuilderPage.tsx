@@ -1,6 +1,6 @@
 import { useState, useMemo, useCallback, useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { TopBar } from "../../components/layout/TopBar";
 import { Button } from "../../components/ui/Button";
 import { Input } from "../../components/ui/Input";
@@ -16,12 +16,11 @@ import { EmptyState } from "../../components/ui/EmptyState";
 import { Avatar } from "../../components/ui/Avatar";
 import { Badge } from "../../components/ui/Badge";
 import { Segmented } from "../../components/ui/Segmented";
-import { compactFieldClass } from "../../components/ui/styles";
+import { buttonClass, compactFieldClass } from "../../components/ui/styles";
 import { useRotas, useRota, useCreateRota, usePublishRota, useDeleteRota, useSyncShifts } from "../../hooks/useRotas";
 import { useUsers } from "../../hooks/useUsers";
 import { useLocations, useSetStaffTargets } from "../../hooks/useLocations";
 import { useApprovedHolidays } from "../../hooks/useHolidays";
-import { overlaps } from "../../hooks/useAvailability";
 import { useLabourCost, useTeamAvailability } from "../../hooks/useTime";
 import { availabilityClash } from "../../lib/availabilityRules";
 import { pounds } from "../../lib/money";
@@ -72,6 +71,14 @@ interface RotaWarning {
   text: string;
 }
 
+// Overlapping shifts, counting an overnight one against the next morning
+const clashesOnAnyDay = (a: LocalShift, b: LocalShift) => {
+  const gap = Math.round((fromDateString(b.date).getTime() - fromDateString(a.date).getTime()) / 86_400_000) * 24;
+  if (Math.abs(gap) > 24) return false;
+  const [a1, b1] = [toHours(a.startTime), gap + toHours(b.startTime)];
+  return a1 < b1 + shiftHours(b.startTime, b.endTime) && b1 < a1 + shiftHours(a.startTime, a.endTime);
+};
+
 // Monday = 0
 const weekdayIndex = (d: Date) => (d.getDay() + 6) % 7;
 
@@ -101,6 +108,7 @@ function serverShiftsToLocal(shifts: Shift[]): LocalShift[] {
 const versionOf = (shifts: Shift[]) => shifts.map((s) => s.id).sort().join(",");
 const idsIn = (version: string) => version.split(",").filter(Boolean);
 
+const shiftCount = (n: number) => `${n} ${n === 1 ? "shift" : "shifts"}`;
 const hoursOf = (shifts: LocalShift[]) => shifts.reduce((h, s) => h + shiftHours(s.startTime, s.endTime), 0);
 const byStart = (a: LocalShift, b: LocalShift) => toHours(a.startTime) - toHours(b.startTime);
 
@@ -350,7 +358,7 @@ export function RotaBuilderPage() {
       const hol = holidayOf.get(`${s.userId}|${s.date}`);
       if (hol === "APPROVED") out.push({ localId: s.localId, userId: s.userId, date: s.date, text: "On holiday" });
       else if (hol === "PENDING") out.push({ localId: s.localId, userId: s.userId, date: s.date, text: "Holiday requested" });
-      const other = localShifts.find((o) => o.localId !== s.localId && o.userId === s.userId && o.date === s.date && overlaps(o, s));
+      const other = localShifts.find((o) => o.localId !== s.localId && o.userId === s.userId && clashesOnAnyDay(o, s));
       if (other) out.push({ localId: s.localId, userId: s.userId, date: s.date, text: `Overlaps ${other.startTime}–${other.endTime}` });
       const unavailable = availabilityClash(rotaAvailability, s.userId, s.date, s);
       if (unavailable) out.push({ localId: s.localId, userId: s.userId, date: s.date, text: unavailable });
@@ -429,7 +437,7 @@ export function RotaBuilderPage() {
         return;
       }
       change([...draft.current, ...copied]);
-      undoToast(`Copied ${copied.length} shifts from ${label}`);
+      undoToast(`Copied ${shiftCount(copied.length)} from ${label}`);
     } catch {
       toast("Couldn't copy that rota", "error");
     } finally {
@@ -627,7 +635,7 @@ export function RotaBuilderPage() {
         <div className="space-y-3">
           <div className="tnum grid grid-cols-3 gap-2">
             {[
-              [String(localShifts.length), "shifts"],
+              [String(localShifts.length), localShifts.length === 1 ? "shift" : "shifts"],
               [formatHours(hoursOf(assigned)), "hours"],
               [String(people), people === 1 ? "person" : "people"],
             ].map(([n, l]) => (
@@ -642,9 +650,10 @@ export function RotaBuilderPage() {
               {open > 0 && <li className="text-fg-2">{open} open {open === 1 ? "shift" : "shifts"} for anyone to pick up</li>}
               {checkCount > 0 && <li className="text-bad">{checkCount} {checkCount === 1 ? "thing" : "things"} to check: holidays, availability, overlaps or long weeks</li>}
               {cost && cost.totalPence > 0 && (
-                <li className={clsx(cost.budgetPence !== null && cost.totalPence > cost.budgetPence ? "text-bad" : "text-fg-2")}>
+                // The budget is for a week, so it's compared with as many weeks as the rota covers
+                <li className={clsx(cost.budgetPence !== null && cost.totalPence > cost.budgetPence * weeks.length ? "text-bad" : "text-fg-2")}>
                   Labour cost {pounds(cost.totalPence)}
-                  {cost.budgetPence !== null && ` of a ${pounds(cost.budgetPence)} weekly budget`}
+                  {cost.budgetPence !== null && ` of ${pounds(cost.budgetPence * weeks.length)} budget${weeks.length > 1 ? ` for ${weeks.length} weeks` : ""}`}
                   {cost.missingRates > 0 && ` (${cost.missingRates} without a pay rate)`}
                 </li>
               )}
@@ -685,7 +694,7 @@ export function RotaBuilderPage() {
   const handleDeleteRota = async () => {
     const ok = await confirmAction({
       title: "Delete this draft rota?",
-      body: `${rotaTitle}${selectedRota?.location ? ` · ${selectedRota.location.name}` : ""}. Its ${localShifts.length} shifts will be removed. This can't be undone.`,
+      body: `${rotaTitle}${selectedRota?.location ? ` · ${selectedRota.location.name}` : ""}. Its ${shiftCount(localShifts.length)} will be removed. This can't be undone.`,
       confirmLabel: "Delete rota",
     });
     if (!ok) return;
@@ -696,7 +705,25 @@ export function RotaBuilderPage() {
   };
 
   // New rotas can only be for stores this person runs
-  const locationOptions = storeOptions(locations, "id").map((o) => (o.value ? o : { ...o, label: "All locations" }));
+  const locationOptions = storeOptions(locations, "id").map((o) => (o.value ? o : { ...o, label: `All ${term.stores}` }));
+
+  // Rotas for a store (the ones made just to hold extra shifts don't count as its rota)
+  const rotasAt = (storeId: string) => (rotas ?? []).filter((r) => (r.locationId ?? "") === storeId && r.name !== "Additional Shifts");
+  // The first Monday, from next week, that the store has no rota for yet
+  const nextStart = (storeId: string) => {
+    let start = addDays(getMonday(new Date()), 7);
+    for (const r of rotasAt(storeId).sort((a, b) => a.startDate.localeCompare(b.startDate))) {
+      const day = toDateString(start);
+      if (r.startDate.slice(0, 10) <= day && day <= r.endDate.slice(0, 10)) start = getMonday(addDays(fromDateString(r.endDate.slice(0, 10)), 7));
+    }
+    return toDateString(start);
+  };
+  // A rota the new one would double up on
+  const newRotaClash = (() => {
+    if (!showNewRota || !newRota.startDate) return null;
+    const end = toDateString(addDays(fromDateString(newRota.startDate), 13));
+    return rotasAt(newRota.locationId).find((r) => r.startDate.slice(0, 10) <= end && newRota.startDate <= r.endDate.slice(0, 10)) ?? null;
+  })();
 
   // Open the form on a store they can use (their home store if they run it) and the next Monday,
   // so a manager never sends a rota without a store, which the server refuses
@@ -706,9 +733,7 @@ export function RotaBuilderPage() {
       locationOptions.find((o) => o.value)?.value ??
       locationOptions[0]?.value ??
       "";
-    const today = new Date();
-    const nextMonday = addDays(getMonday(today), 7);
-    setNewRota({ name: "", startDate: toDateString(nextMonday), locationId: firstStore });
+    setNewRota({ name: "", startDate: nextStart(firstStore), locationId: firstStore });
     setNewRotaError(null);
     setShowNewRota(true);
   };
@@ -956,9 +981,12 @@ export function RotaBuilderPage() {
         ) : rotaLoading ? (
           <div className="rounded-card border border-line bg-white shadow-card"><GridSkeleton rows={6} cols={8} /></div>
         ) : selectedRota && selectedRota.status === "PUBLISHED" ? (
-          <div className="flex items-center gap-3 rounded-card border border-line bg-white px-5 py-4 shadow-card">
+          <div className="flex flex-wrap items-center gap-3 rounded-card border border-line bg-white px-5 py-4 shadow-card">
             <Badge variant="green">Published</Badge>
-            <p className="text-sm text-fg-2">This rota is published and can't be edited.</p>
+            <p className="min-w-0 flex-1 basis-64 text-sm text-fg-2">Your team can see this rota. To change a shift now, open it in the calendar.</p>
+            <Link to={`/calendar?view=week&date=${selectedRota.startDate.slice(0, 10)}`} className={buttonClass("secondary")}>
+              Open in calendar
+            </Link>
           </div>
         ) : isDesktop ? (
           /* Desktop: a week of people × days */
@@ -1099,7 +1127,7 @@ export function RotaBuilderPage() {
               <span>
                 {weeks.length > 1 ? `Week ${weekIndex + 1}: ` : ""}
                 <strong className="font-semibold text-fg">
-                  {visibleDays.reduce((n, d) => n + shiftsOn(toDateString(d)).length, 0)} shifts ·{" "}
+                  {shiftCount(visibleDays.reduce((n, d) => n + shiftsOn(toDateString(d)).length, 0))} ·{" "}
                   {formatHours(hoursOf(visibleDays.flatMap((d) => shiftsOn(toDateString(d)).filter((s) => s.userId))))}
                 </strong>
                 {cost && (cost.totalPence > 0 || cost.missingRates > 0) && (() => {
@@ -1199,7 +1227,11 @@ export function RotaBuilderPage() {
             label={term.Store}
             options={locationOptions}
             value={newRota.locationId}
-            onChange={(e) => setNewRota((r) => ({ ...r, locationId: e.target.value }))}
+            onChange={(e) => {
+              const locationId = e.target.value;
+              // Another store has its own next free fortnight
+              setNewRota((r) => ({ ...r, locationId, startDate: nextStart(locationId) }));
+            }}
           />
           <Input
             id="rotaName"
@@ -1208,6 +1240,23 @@ export function RotaBuilderPage() {
             value={newRota.name}
             onChange={(e) => setNewRota((r) => ({ ...r, name: e.target.value }))}
           />
+          {newRotaClash && (
+            <div role="status" className="rounded-xl bg-warn-soft px-3.5 py-2.5 text-[13px] text-warn-ink">
+              There's already a {newRotaClash.status === "DRAFT" ? "draft" : "published"} rota for {formatRange(newRotaClash.startDate, newRotaClash.endDate)}, so some days would be on both.
+              {newRotaClash.status === "DRAFT" && (
+                <button
+                  type="button"
+                  className="ml-1 font-semibold underline underline-offset-2"
+                  onClick={() => {
+                    setSelectedRotaId(newRotaClash.id);
+                    setShowNewRota(false);
+                  }}
+                >
+                  Open that draft
+                </button>
+              )}
+            </div>
+          )}
           <p className="-mt-1 text-[13px] text-fg-3">With {term.aStore} picked, only people who work there are shown.</p>
         </form>
       </Modal>

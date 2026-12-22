@@ -21,6 +21,7 @@ import { useTabStores } from "../hooks/useTabStores";
 import { useUsers } from "../hooks/useUsers";
 import { STAFF_ROLES } from "../types";
 import { confirmAction } from "../lib/confirm";
+import { askDeclineReason } from "../lib/declineHoliday";
 import { useHolidayRequests, useRequestHoliday, useUpdateHoliday, useHolidayBookingAction } from "../hooks/useHolidays";
 import { usePermissions } from "../hooks/usePermissions";
 import { useAuthStore } from "../stores/authStore";
@@ -43,7 +44,7 @@ const STATUS_LABELS: Record<HolidayStatus, string> = {
   CANCELLED: "Cancelled",
 };
 
-const MAX_DAYS = 5;
+const MAX_DAYS = 28;
 type Tab = "pending" | "upcoming" | "history";
 
 export function HolidaysPage() {
@@ -101,9 +102,15 @@ export function HolidaysPage() {
       });
       if (!ok) return;
     }
+    let reason: string | undefined;
+    if (action === "reject") {
+      const why = await askDeclineReason(b.user?.firstName ?? "this", formatDayRange(b.start, b.end));
+      if (why === null) return;
+      reason = why || undefined;
+    }
     // Assistant managers decide pending requests through approve/reject
     const viaDecide = !isManager && (action === "approve" || action === "reject");
-    bookingAction.mutate({ ids: b.ids, action: viaDecide ? (action === "approve" ? "decide-approve" : "decide-reject") : action });
+    bookingAction.mutate({ ids: b.ids, action: viaDecide ? (action === "approve" ? "decide-approve" : "decide-reject") : action, reason });
   };
 
   const name = (b: HolidayBooking) => (b.user ? `${b.user.firstName} ${b.user.lastName}` : "You");
@@ -148,12 +155,12 @@ export function HolidaysPage() {
                 const d = fromDateString(b.start);
                 const mine = b.userId === myId;
                 return (
-                  <li key={b.key} className="flex flex-wrap items-center gap-3 px-4 py-3.5 sm:px-5">
+                  <li key={b.key} className="flex flex-wrap items-center gap-3 px-4 py-3.5 sm:flex-nowrap sm:px-5">
                     <div className="tnum flex w-11 flex-shrink-0 flex-col items-center rounded-[10px] bg-canvas py-1">
                       <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-fg-3">{d.toLocaleDateString("en-GB", { month: "short" })}</span>
                       <span className="text-[17px] font-semibold leading-5">{d.getDate()}</span>
                     </div>
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-0 flex-[1_1_60%] sm:flex-1">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         {!mine && b.user && <span className="text-sm font-semibold">{name(b)}</span>}
                         <span className={clsx("tnum text-sm", mine || !b.user ? "font-semibold" : "text-fg-2")}>
@@ -164,7 +171,7 @@ export function HolidaysPage() {
                       </div>
                       {b.reason && <p className="mt-0.5 truncate text-[13px] text-fg-3">{b.reason}</p>}
                     </div>
-                    <div className="flex flex-shrink-0 items-center gap-1.5">
+                    <div className="flex w-full flex-shrink-0 items-center gap-1.5 pl-14 empty:hidden sm:w-auto sm:pl-0">
                       {canDecide(b) && (isManager || (isAssistantManager && b.status === "PENDING")) && (
                         <>
                           {/* Labelled, so it's clear which is which; an approved one can still be declined */}

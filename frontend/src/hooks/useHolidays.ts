@@ -3,10 +3,11 @@ import * as holidayApi from "../api/holiday.api";
 import { toast } from "../components/ui/Toast";
 import { useAuthStore } from "../stores/authStore";
 
-export function useHolidayRequests(status?: string) {
+export function useHolidayRequests(status?: string, enabled = true) {
   return useQuery({
     queryKey: ["holidays", status],
     queryFn: () => holidayApi.listHolidayRequests(status),
+    enabled,
   });
 }
 
@@ -27,7 +28,7 @@ export function useRequestHoliday() {
       const count = Array.isArray(data) ? data.length : 1;
       // Asked off one shift (from search's "cover"): say what happens next
       if (vars.shiftId) toast("Asked for the day off. Once your manager approves it, your shift opens for others.", "success");
-      else toast(`${count} holiday request${count > 1 ? "s" : ""} submitted`, "success");
+      else toast(count > 1 ? `Asked for ${count} days off` : "Asked for the day off", "success");
     },
     onError: (err: any) => {
       const msg = err.response?.data?.error?.message || "Failed to request holiday";
@@ -152,26 +153,13 @@ export function useCancelHoliday() {
 export function useHolidayBookingAction() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ ids, action }: { ids: string[]; action: "approve" | "reject" | "decide-approve" | "decide-reject" | "cancel" | "delete" }) => {
-      // Managers set the status directly (it can change after a decision); assistant managers use approve/reject
-      const run = (id: string) =>
-        action === "approve"
-          ? holidayApi.updateHoliday(id, { status: "APPROVED" })
-          : action === "reject"
-            ? holidayApi.updateHoliday(id, { status: "REJECTED" })
-            : action === "decide-approve"
-              ? holidayApi.approveHoliday(id)
-              : action === "decide-reject"
-                ? holidayApi.rejectHoliday(id)
-                : action === "cancel"
-                  ? holidayApi.cancelHoliday(id)
-                  : holidayApi.deleteHoliday(id);
-      let worked = 0;
-      for (const id of ids) {
-        const result = (await run(id)) as { workedShifts?: number } | undefined;
-        worked += result?.workedShifts ?? 0;
+    mutationFn: async ({ ids, action, reason }: { ids: string[]; action: "approve" | "reject" | "decide-approve" | "decide-reject" | "cancel" | "delete"; reason?: string }) => {
+      if (action !== "cancel" && action !== "delete") {
+        const { workedShifts } = await holidayApi.decideBooking(ids, action === "approve" || action === "decide-approve" ? "APPROVED" : "REJECTED", reason);
+        return { count: ids.length, action, worked: workedShifts };
       }
-      return { count: ids.length, action, worked };
+      for (const id of ids) await (action === "cancel" ? holidayApi.cancelHoliday(id) : holidayApi.deleteHoliday(id));
+      return { count: ids.length, action, worked: 0 };
     },
     onSuccess: ({ count, action, worked }, { ids }) => {
       if (worked) warnWorked(worked);

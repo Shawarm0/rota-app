@@ -117,14 +117,14 @@ export async function publishRota(id: string) {
     select: { id: true },
   });
 
-  const startStr = rota.startDate.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-  const endStr = rota.endDate.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  const startStr = rota.startDate.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+  const endStr = rota.endDate.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 
   if (employees.length > 0) {
     const notifications = employees.map((emp) => ({
       userId: emp.id,
-      title: "Rota Published",
-      body: `Your rota for ${startStr} - ${endStr} has been published.`,
+      title: "Rota published",
+      body: `The rota for ${startStr} – ${endStr} is out. See your shifts.`,
       data: { type: "ROTA_PUBLISHED", rotaId: id },
     }));
     await prisma.notification.createMany({ data: notifications });

@@ -87,7 +87,6 @@ export function AdminSystemPage() {
                   {s.commitMessage && <Row label="Last change">{s.commitMessage.split("\n")[0]}</Row>}
                   <Row label="Environment">{s.environment}</Row>
                   <Row label="Node">{s.node}</Row>
-                  <Row label="Shift swaps need approval">{s.swapApprovalRequired ? "Yes" : "No"}</Row>
                 </dl>
               </Card>
             </div>

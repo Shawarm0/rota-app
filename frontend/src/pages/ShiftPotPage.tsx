@@ -7,7 +7,6 @@ import { Button } from "../components/ui/Button";
 import { EmptyState } from "../components/ui/EmptyState";
 import { ListSkeleton } from "../components/ui/Skeleton";
 import { ShiftRow } from "../components/shifts/ShiftRow";
-import { confirmAction } from "../lib/confirm";
 import { useAvailableShifts, useClaimShift } from "../hooks/useShifts";
 import { useApprovedHolidays } from "../hooks/useHolidays";
 import { overlaps } from "../hooks/useAvailability";
@@ -24,7 +23,7 @@ export function ShiftPotPage() {
   const count = shifts?.length || 0;
   const hours = (shifts ?? []).reduce((h, s) => h + shiftHours(s.startTime, s.endTime), 0);
 
-  // Your own shifts and holidays over the same days, to warn before you double-book yourself
+  // Your own shifts and holidays over the same days: those you can't claim say why
   const days = (shifts ?? []).map((s) => s.date.slice(0, 10)).sort();
   const from = days[0];
   const to = days[days.length - 1];
@@ -40,17 +39,7 @@ export function ShiftPotPage() {
     };
   }, [mine, holidays, myId]);
 
-  const claim = async (shift: Shift) => {
-    const warning = warningFor(shift);
-    if (warning) {
-      const ok = await confirmAction({
-        title: "Claim it anyway?",
-        body: `${warning}. Your manager will see both.`,
-        confirmLabel: "Claim shift",
-        tone: "default",
-      });
-      if (!ok) return;
-    }
+  const claim = (shift: Shift) => {
     setClaimingId(shift.id);
     claimMutation.mutate(shift.id, { onSettled: () => setClaimingId(null) });
   };
@@ -79,10 +68,14 @@ export function ShiftPotPage() {
                   key={shift.id}
                   shift={shift}
                   warning={warning}
+                  hideStatus
+                  // Someone who's off or already working then can't take it, so there's nothing to press
                   action={
-                    <Button size="sm" variant={warning ? "secondary" : "primary"} loading={claimingId === shift.id} disabled={claimMutation.isPending} onClick={() => claim(shift)}>
-                      Claim
-                    </Button>
+                    warning ? undefined : (
+                      <Button size="sm" loading={claimingId === shift.id} disabled={claimMutation.isPending} onClick={() => claim(shift)}>
+                        Claim
+                      </Button>
+                    )
                   }
                 />
               );

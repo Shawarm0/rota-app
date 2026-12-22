@@ -2,6 +2,7 @@ import prisma from "../lib/db.js";
 import { findStoreManagerIds } from "./recipients.service.js";
 import { sendPush } from "./push.service.js";
 import { AppError, ForbiddenError, NotFoundError } from "../lib/errors.js";
+import { dayText, ukNow } from "../lib/ukTime.js";
 
 export async function requestHoliday(userId: string, data: { date: string; days?: number; shiftId?: string | null; reason?: string | null }) {
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { businessId: true, locationId: true, role: true, firstName: true, lastName: true } });
@@ -15,6 +16,8 @@ export async function requestHoliday(userId: string, data: { date: string; days?
     d.setDate(d.getDate() + i);
     dates.push(d);
   }
+
+  if (dates[0] < ukNow().start) throw new AppError(400, "That day has already gone. Pick today or later.");
 
   // Already clocked in for that shift (or another that day): it's started, so it's leaving early, not a day off
   const clocked = await prisma.timeEntry.findFirst({
@@ -35,7 +38,7 @@ export async function requestHoliday(userId: string, data: { date: string; days?
       where: { userId, date, status: { in: ["PENDING", "APPROVED"] } },
     });
     if (existing) {
-      throw new AppError(400, `You already have a holiday request for ${date.toISOString().split("T")[0]}`);
+      throw new AppError(400, `You already have a holiday request for ${dayText(date)}`);
     }
   }
 
@@ -82,12 +85,12 @@ export async function requestHoliday(userId: string, data: { date: string; days?
 
   if (managers.length > 0) {
     const dateRange = numDays === 1
-      ? data.date
-      : `${data.date} to ${dates[dates.length - 1].toISOString().split("T")[0]}`;
+      ? dayText(startDate)
+      : `${dayText(startDate)} to ${dayText(dates[dates.length - 1])}`;
     const notifications = managers.map((m) => ({
       userId: m.id,
-      title: "Holiday Request",
-      body: `${user.firstName} ${user.lastName} requested ${numDays} day${numDays > 1 ? "s" : ""} holiday (${dateRange}).`,
+      title: "Holiday request",
+      body: `${user.firstName} ${user.lastName} asked for ${numDays === 1 ? "a day" : `${numDays} days`} off: ${dateRange}.${data.reason ? ` "${data.reason}"` : ""}`,
       data: { type: "HOLIDAY_REQUEST", holidayRequestId: requests[0].id },
     }));
     await prisma.notification.createMany({ data: notifications });
@@ -103,7 +106,7 @@ async function workedShiftsOn(tx: Tx, userId: string, date: Date) {
   return tx.shift.count({ where: { userId, date, status: { not: "AVAILABLE" }, timeEntries: { some: {} } } });
 }
 
-export async function approveHoliday(requestId: string) {
+export async function approveHoliday(requestId: string, notify = true) {
   const request = await prisma.holidayRequest.findUnique({
     where: { id: requestId },
     include: { shift: true, user: true },
@@ -112,13 +115,6 @@ export async function approveHoliday(requestId: string) {
   if (request.status !== "PENDING") {
     throw new AppError(400, `Cannot approve a ${request.status.toLowerCase()} request`);
   }
-
-  const notification = {
-    userId: request.userId,
-    title: "Holiday Approved",
-    body: `Your holiday request for ${request.date.toISOString().split("T")[0]} has been approved.`,
-    data: { type: "HOLIDAY_APPROVED", holidayRequestId: requestId },
-  };
 
   const updated = await prisma.$transaction(async (tx) => {
     const approved = await tx.holidayRequest.update({
@@ -138,17 +134,17 @@ export async function approveHoliday(requestId: string) {
       data: { status: "AVAILABLE", userId: null, crossStoreStatus: "NONE", requestedById: null },
     });
 
-    await tx.notification.create({ data: notification });
-
     return { ...approved, workedShifts: await workedShiftsOn(tx, request.userId, request.date) };
   });
 
-  sendPush([notification]);
-  await notifyOtherStores(request.userId, request.date);
+  if (notify) {
+    await notifyDecision(request.userId, requestId, [request.date], "APPROVED");
+    await notifyOtherStores(request.userId, [request.date]);
+  }
   return updated;
 }
 
-export async function rejectHoliday(requestId: string, reason?: string) {
+export async function rejectHoliday(requestId: string, reason?: string, notify = true) {
   const request = await prisma.holidayRequest.findUnique({ where: { id: requestId } });
   if (!request) throw new NotFoundError("Holiday request");
   if (request.status !== "PENDING") {
@@ -161,14 +157,7 @@ export async function rejectHoliday(requestId: string, reason?: string) {
     include: { user: { select: { id: true, firstName: true, lastName: true } } },
   });
 
-  const notification = {
-    userId: request.userId,
-    title: "Holiday Rejected",
-    body: `Your holiday request for ${request.date.toISOString().split("T")[0]} has been rejected.${reason ? ` Reason: ${reason}` : ""}`,
-    data: { type: "HOLIDAY_REJECTED", holidayRequestId: requestId },
-  };
-  await prisma.notification.create({ data: notification });
-  sendPush([notification]);
+  if (notify) await notifyDecision(request.userId, requestId, [request.date], "REJECTED", reason);
 
   return updated;
 }
@@ -187,7 +176,7 @@ export async function cancelHoliday(requestId: string, userId: string) {
   });
 }
 
-export async function updateHoliday(requestId: string, data: { date?: string; reason?: string | null; status?: "PENDING" | "APPROVED" | "REJECTED" }) {
+export async function updateHoliday(requestId: string, data: { date?: string; reason?: string | null; status?: "PENDING" | "APPROVED" | "REJECTED"; declineReason?: string }, notify = true) {
   const request = await prisma.holidayRequest.findUnique({ where: { id: requestId } });
   if (!request) throw new NotFoundError("Holiday request");
 
@@ -244,8 +233,10 @@ export async function updateHoliday(requestId: string, data: { date?: string; re
 
       return { ...updated, workedShifts: await workedShiftsOn(tx, request.userId, effectiveDate) };
     });
-    await notifyDecision(request.userId, requestId, approved.date, "APPROVED");
-    await notifyOtherStores(request.userId, approved.date);
+    if (notify) {
+      await notifyDecision(request.userId, requestId, [approved.date], "APPROVED");
+      await notifyOtherStores(request.userId, [approved.date]);
+    }
     return approved;
   }
 
@@ -260,14 +251,49 @@ export async function updateHoliday(requestId: string, data: { date?: string; re
       user: { select: { id: true, firstName: true, lastName: true } },
     },
   });
-  if (data.status === "REJECTED" && request.status !== "REJECTED") {
-    await notifyDecision(request.userId, requestId, updated.date, "REJECTED");
+  if (notify && data.status === "REJECTED" && request.status !== "REJECTED") {
+    await notifyDecision(request.userId, requestId, [updated.date], "REJECTED", data.declineReason);
   }
   return updated;
 }
 
+// "Mon 8 Feb", or "Mon 8 Feb to Wed 17 Feb" for several days
+function datesText(dates: Date[]) {
+  const sorted = [...dates].sort((a, b) => a.getTime() - b.getTime());
+  return sorted.length === 1 ? dayText(sorted[0]) : `${dayText(sorted[0])} to ${dayText(sorted[sorted.length - 1])}`;
+}
+
+// Decides every day of one person's booking together, so they get one message rather than one a day.
+// `anyStatus`: managers can also change a decision already made; assistant managers only decide pending ones.
+export async function decideBooking(ids: string[], status: "APPROVED" | "REJECTED", reason: string | undefined, anyStatus: boolean) {
+  const requests = await prisma.holidayRequest.findMany({ where: { id: { in: ids } }, orderBy: { date: "asc" } });
+  if (requests.length !== new Set(ids).size) throw new NotFoundError("Holiday request");
+  const userId = requests[0].userId;
+  if (requests.some((r) => r.userId !== userId)) throw new AppError(400, "Decide one person's holiday at a time");
+  if (!anyStatus && requests.some((r) => r.status !== "PENDING")) throw new AppError(400, "This holiday has already been decided");
+
+  const changing = requests.filter((r) => r.status !== status);
+  const done: typeof requests = [];
+  let workedShifts = 0;
+  try {
+    for (const r of changing) {
+      const result = await updateHoliday(r.id, { status, declineReason: reason }, false);
+      workedShifts += "workedShifts" in result ? (result.workedShifts as number) : 0;
+      done.push(r);
+    }
+  } finally {
+    // If a day fails part way, they still hear about the ones that went through
+    if (done.length) {
+      const dates = done.map((r) => r.date);
+      await notifyDecision(userId, done[0].id, dates, status, reason);
+      if (status === "APPROVED") await notifyOtherStores(userId, dates);
+    }
+  }
+  return { count: done.length, workedShifts };
+}
+
 // Tells the managers of other stores someone also works at, since their rotas may be affected
-async function notifyOtherStores(userId: string, date: Date) {
+async function notifyOtherStores(userId: string, dates: Date[]) {
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: { firstName: true, lastName: true, businessId: true, workStores: { select: { locationId: true } } },
@@ -281,20 +307,20 @@ async function notifyOtherStores(userId: string, date: Date) {
   await prisma.notification.createMany({
     data: managers.map((m) => ({
       userId: m.id,
-      title: "Holiday Booked",
-      body: `${user.firstName} ${user.lastName} is on holiday on ${date.toISOString().split("T")[0]}.`,
+      title: "Holiday booked",
+      body: `${user.firstName} ${user.lastName} is on holiday ${dates.length > 1 ? "" : "on "}${datesText(dates)}.`,
       data: { type: "HOLIDAY_NOTICE" },
     })),
   });
 }
 
 // Tells the employee when their leave is approved or rejected from the edit form
-async function notifyDecision(userId: string, requestId: string, date: Date, status: "APPROVED" | "REJECTED") {
+async function notifyDecision(userId: string, requestId: string, dates: Date[], status: "APPROVED" | "REJECTED", reason?: string) {
   const approved = status === "APPROVED";
   const notification = {
     userId,
-    title: approved ? "Holiday Approved" : "Holiday Rejected",
-    body: `Your holiday request for ${date.toISOString().split("T")[0]} has been ${approved ? "approved" : "rejected"}.`,
+    title: approved ? "Holiday approved" : "Holiday declined",
+    body: `Your ${dates.length > 1 ? `${dates.length} days off, ${datesText(dates)},` : `day off on ${datesText(dates)}`} ${approved ? (dates.length > 1 ? "are approved" : "is approved") : dates.length > 1 ? "were declined" : "was declined"}.${reason ? ` Reason: ${reason}` : ""}`,
     data: { type: approved ? "HOLIDAY_APPROVED" : "HOLIDAY_REJECTED", holidayRequestId: requestId },
   };
   await prisma.notification.create({ data: notification });

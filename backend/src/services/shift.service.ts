@@ -1,9 +1,9 @@
 import { Prisma, RotaStatus, ShiftStatus } from "@prisma/client";
 import prisma from "../lib/db.js";
-import { notFinished, ukNow } from "../lib/ukTime.js";
+import { dayText, notFinished, ukNow } from "../lib/ukTime.js";
 import { sendPush } from "./push.service.js";
 import { findLocationId, findStoreManagerIds } from "./recipients.service.js";
-import { shiftHasEnded, shiftsOverlap } from "../lib/shiftHours.js";
+import { daysAround, shiftHasEnded, shiftsClash, weekBounds } from "../lib/shiftHours.js";
 import { shiftsAtStores, STAFF_ROLES, type Store } from "../lib/storeScope.js";
 import { AppError, ConflictError, NotFoundError } from "../lib/errors.js";
 
@@ -313,8 +313,6 @@ export async function claimShift(shiftId: string, userId: string) {
       throw new ConflictError("This shift has already finished");
     }
 
-    const dateStr = shift.date.toISOString().split("T")[0];
-
     const holiday = await tx.holidayRequest.findFirst({
       where: { userId, date: shift.date, status: "APPROVED" },
     });
@@ -322,7 +320,7 @@ export async function claimShift(shiftId: string, userId: string) {
       throw new ConflictError("You have an approved holiday on this date");
     }
 
-    await checkTimeConflictTx(tx, userId, dateStr, shift.startTime, shift.endTime);
+    await checkTimeConflictTx(tx, userId, shift.date.toISOString().split("T")[0], shift.startTime, shift.endTime);
 
     const newStatus: ShiftStatus = "ADDITIONAL";
 
@@ -352,8 +350,8 @@ export async function claimShift(shiftId: string, userId: string) {
     const notifications = [
       ...managerIds.map((id) => ({
         userId: id,
-        title: "Shift Claimed",
-        body: `${claimingUser?.firstName} ${claimingUser?.lastName} claimed a shift on ${dateStr}.`,
+        title: "Shift claimed",
+        body: `${claimingUser?.firstName} ${claimingUser?.lastName} claimed the ${shift.startTime}–${shift.endTime} shift on ${dayText(shift.date)}.`,
         data: JSON.stringify({ type: "SHIFT_CLAIMED", shiftId }),
       })),
     ];
@@ -375,8 +373,6 @@ export async function requestCover(shiftId: string) {
   if (shift.status !== "AVAILABLE") {
     throw new AppError(400, "Only available shifts can be put up for cover");
   }
-
-  const dateStr = shift.date.toISOString().split("T")[0];
 
   const employees = await prisma.user.findMany({
     where: {
@@ -400,8 +396,8 @@ export async function requestCover(shiftId: string) {
   if (employees.length > 0) {
     const notifications = employees.map((emp) => ({
       userId: emp.id,
-      title: "Shift Available",
-      body: `A shift on ${dateStr} (${shift.startTime}-${shift.endTime}${shift.location ? ` at ${shift.location}` : ""}) needs cover. Check the Shift Pot to claim it.`,
+      title: "Shift available",
+      body: `A shift on ${dayText(shift.date)} (${shift.startTime}–${shift.endTime}${shift.location ? ` at ${shift.location}` : ""}) needs cover. Check the Shift Pot to claim it.`,
       data: { type: "SHIFT_COVER", shiftId },
     }));
     await prisma.notification.createMany({ data: notifications });
@@ -428,7 +424,7 @@ export async function syncShifts(
     const { holiday } = clashes[0];
     const more = clashes.length > 1 ? ` (and ${clashes.length - 1} more)` : "";
     throw new ConflictError(
-      `${holiday.user.firstName} ${holiday.user.lastName} has an approved holiday on ${holiday.date.toISOString().split("T")[0]}${more}. Unassign them before saving.`,
+      `${holiday.user.firstName} ${holiday.user.lastName} has an approved holiday on ${dayText(holiday.date)}${more}. Unassign them before saving.`,
     );
   }
 
@@ -510,10 +506,10 @@ export async function createAdditionalShift(
   });
 
   if (!rota) {
-    const start = new Date(shiftDate);
-    start.setDate(start.getDate() - start.getDay() + 1);
+    // Two weeks from the Monday of the shift's week (a Sunday belongs to the week before it)
+    const start = weekBounds(data.date).start;
     const end = new Date(start);
-    end.setDate(end.getDate() + 13);
+    end.setUTCDate(end.getUTCDate() + 13);
 
     rota = await prisma.rota.create({
       data: {
@@ -548,7 +544,7 @@ export async function createAdditionalShift(
   const dateStr = shiftDate.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
   const notification = {
     userId: data.userId,
-    title: "Additional Shift",
+    title: "Additional shift",
     body: `You've been given an additional shift on ${dateStr}, ${data.startTime}–${data.endTime}${shift.location ? ` at ${shift.location}` : ""}.`,
     data: { type: "SHIFT_ADDITIONAL", shiftId: shift.id },
   };
@@ -568,16 +564,17 @@ async function checkTimeConflict(
   const conflicts = await prisma.shift.findMany({
     where: {
       userId,
-      date: new Date(date),
+      // Neighbouring days too, for shifts that run past midnight
+      date: daysAround(date),
       status: { not: "AVAILABLE" },
       ...(excludeShiftId ? { id: { not: excludeShiftId } } : {}),
     },
   });
 
   for (const existing of conflicts) {
-    if (shiftsOverlap({ startTime, endTime }, existing)) {
+    if (shiftsClash({ date, startTime, endTime }, existing)) {
       throw new ConflictError(
-        `Time conflict with existing shift ${existing.startTime}-${existing.endTime}`,
+        `They're already working ${existing.startTime}–${existing.endTime} on ${dayText(existing.date)}`,
       );
     }
   }
@@ -593,14 +590,15 @@ async function checkTimeConflictTx(
   const conflicts = await tx.shift.findMany({
     where: {
       userId,
-      date: new Date(date),
+      // Neighbouring days too, for shifts that run past midnight
+      date: daysAround(date),
       status: { not: "AVAILABLE" },
     },
   });
 
   for (const existing of conflicts) {
-    if (shiftsOverlap({ startTime, endTime }, existing)) {
-      throw new ConflictError("You have a conflicting shift on this date");
+    if (shiftsClash({ date, startTime, endTime }, existing)) {
+      throw new ConflictError(`You're already working ${existing.startTime}–${existing.endTime} on ${dayText(existing.date)}`);
     }
   }
 }
@@ -653,11 +651,13 @@ export async function findDoubleBooking(
     where: {
       rotaId: { not: rotaId },
       userId: { in: [...new Set(assigned.map((s) => s.userId))] },
-      date: { in: [...new Set(assigned.map((s) => s.day))].map((d) => new Date(d)) },
+      // From the day before to the day after, for shifts that run past midnight
+      date: { gte: daysAround(assigned.map((s) => s.day).sort()[0]).gte, lte: daysAround(assigned.map((s) => s.day).sort().slice(-1)[0]).lte },
       status: { not: "AVAILABLE" },
     },
     select: { userId: true, date: true, startTime: true, endTime: true, location: true, rota: { select: { location: { select: { name: true } } } } },
   });
+  // Grouped by person, as a rota can hold a few hundred shifts
   const all = [
     ...assigned.map((s, i) => ({ ...s, index: i, store: s.location ?? null })),
     ...others.map((s) => ({
@@ -670,16 +670,19 @@ export async function findDoubleBooking(
     })),
   ];
 
+  const byPerson = new Map<string, typeof all>();
+  for (const s of all) byPerson.set(s.userId, [...(byPerson.get(s.userId) ?? []), s]);
+
   for (const shift of all.filter((s) => s.index >= 0)) {
-    const clash = all.find((other) => {
-      if (other === shift || other.userId !== shift.userId || other.day !== shift.day) return false;
+    const clash = byPerson.get(shift.userId)!.find((other) => {
+      if (other === shift) return false;
       // Count each pair within these shifts once
       if (other.index >= 0 && other.index < shift.index) return false;
-      return shiftsOverlap(shift, other);
+      return shiftsClash({ ...shift, date: shift.day }, { ...other, date: other.day });
     });
     if (clash) {
       const user = await prisma.user.findUnique({ where: { id: shift.userId }, select: { firstName: true, lastName: true } });
-      const day = new Date(`${shift.day}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+      const day = dayText(clash.day);
       return `${user?.firstName} ${user?.lastName} is already working ${clash.startTime}–${clash.endTime}${clash.store ? ` at ${clash.store}` : ""} on ${day}`;
     }
   }

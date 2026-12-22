@@ -12,7 +12,9 @@ export async function createLocation(businessId: string, name: string) {
   });
 }
 
-export async function listLocations(businessId: string) {
+export async function listLocations(businessId: string | null) {
+  // The system admin has no business of their own
+  if (!businessId) return [];
   return prisma.location.findMany({
     where: { businessId },
     orderBy: { name: "asc" },

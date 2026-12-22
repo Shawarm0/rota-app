@@ -29,7 +29,7 @@ export function ConfirmHost() {
             <AlertTriangle className="h-5 w-5" />
           </span>
         )}
-        <div className="min-w-0 pt-0.5">
+        <div className="min-w-0 flex-1 pt-0.5">
           <h2 className="text-[17px] font-semibold leading-6">{request?.title}</h2>
           {request?.body && <div className="mt-1 text-sm text-fg-2">{request.body}</div>}
         </div>
