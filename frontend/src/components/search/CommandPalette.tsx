@@ -279,6 +279,7 @@ export function CommandPalette() {
       : []),
     { id: "a-read", kind: "action" as const, label: "Mark all notifications read", keywords: "clear notifications alerts", tip: "read all", icon: icon(Bell), run: () => { markAllRead.mutate(); setOpen(false); } },
     { id: "a-feed", kind: "action" as const, label: "Add my shifts to my calendar", keywords: "calendar feed google apple outlook ics subscribe", icon: icon(CalendarDays), run: goTo("/settings#calendar") },
+    ...(isManager ? [{ id: "a-rota-length", kind: "action" as const, label: "Change how long rotas are", keywords: "rota length weeks default settings", icon: icon(CalendarRange), run: goTo("/settings#rotas") }] : []),
     { id: "a-alerts", kind: "action" as const, label: "Phone notification settings", keywords: "alerts push notifications mute", icon: icon(Bell), run: goTo("/settings#notifications") },
     { id: "a-profile", kind: "action" as const, label: "Edit my profile", keywords: "name phone number me", icon: icon(Pencil), run: goTo("/settings#profile") },
     { id: "a-password", kind: "action" as const, label: "Change my password", keywords: "password security", icon: icon(KeyRound), run: goTo("/settings#password") },

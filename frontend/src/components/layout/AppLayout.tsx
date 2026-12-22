@@ -102,8 +102,9 @@ export function AppLayout() {
       .catch(() => {});
   }, [userId, setUser]);
 
+  // A link to part of a page (/settings#rotas) scrolls there itself
   useEffect(() => {
-    window.scrollTo(0, 0);
+    if (!window.location.hash) window.scrollTo(0, 0);
   }, [pathname]);
 
   // The system admin uses the admin screens and settings (and "Sign in as" for everything else);

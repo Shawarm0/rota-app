@@ -3,16 +3,16 @@ import prisma from "../lib/db.js";
 import { sendPush } from "./push.service.js";
 import { findHolidayClashes } from "./shift.service.js";
 import { STAFF_ROLES } from "../lib/storeScope.js";
-import { AppError, ConflictError, ForbiddenError, NotFoundError } from "../lib/errors.js";
+import { MAX_ROTA_WEEKS } from "../validation/rota.schema.js";
+import { AppError, ForbiddenError, NotFoundError } from "../lib/errors.js";
 
 const DAY = 24 * 60 * 60 * 1000;
-const MAX_WEEKS = 8;
 
 // Rotas run for whole weeks
 function assertWholeWeeks(start: Date, end: Date) {
   const days = Math.round((end.getTime() - start.getTime()) / DAY) + 1;
   if (days < 7 || days % 7 !== 0) throw new AppError(400, "A rota has to cover whole weeks");
-  if (days / 7 > MAX_WEEKS) throw new AppError(400, `A rota can be up to ${MAX_WEEKS} weeks long`);
+  if (days / 7 > MAX_ROTA_WEEKS) throw new AppError(400, `A rota can be up to ${MAX_ROTA_WEEKS} weeks long`);
 }
 
 export async function createRota(businessId: string, data: { name?: string; startDate: string; endDate: string; locationId?: string }) {
@@ -72,43 +72,28 @@ export async function getRota(id: string, role: string) {
   return rota;
 }
 
-export async function updateRota(id: string, data: { name?: string; startDate?: string; endDate?: string; locationId?: string | null; removeShifts?: boolean }) {
+export async function updateRota(id: string, data: { name?: string; startDate?: string; endDate?: string; locationId?: string | null }) {
   const rota = await prisma.rota.findUnique({ where: { id } });
   if (!rota) throw new NotFoundError("Rota");
   if (rota.status === "PUBLISHED") {
     throw new AppError(400, "Cannot edit a published rota");
   }
 
-  const startDate = data.startDate ? new Date(data.startDate) : rota.startDate;
-  const endDate = data.endDate ? new Date(data.endDate) : rota.endDate;
-  const newDates = startDate.getTime() !== rota.startDate.getTime() || endDate.getTime() !== rota.endDate.getTime();
-  if (newDates) assertWholeWeeks(startDate, endDate);
+  if (data.startDate || data.endDate) {
+    assertWholeWeeks(data.startDate ? new Date(data.startDate) : rota.startDate, data.endDate ? new Date(data.endDate) : rota.endDate);
+  }
 
-  return prisma.$transaction(async (tx) => {
-    // One change at a time with the builder's saves, which lock the rota the same way
-    const [locked] = await tx.$queryRaw<{ status: RotaStatus }[]>`SELECT status FROM "Rota" WHERE id = ${id} FOR NO KEY UPDATE`;
-    if (!locked) throw new NotFoundError("Rota");
-    if (locked.status === "PUBLISHED") throw new AppError(400, "Cannot edit a published rota");
-    if (newDates) {
-      const outside = { rotaId: id, OR: [{ date: { gte: rota.startDate, lt: startDate } }, { date: { gt: endDate, lte: rota.endDate } }] };
-      const count = await tx.shift.count({ where: outside });
-      if (count && !data.removeShifts) {
-        throw new ConflictError(`${count} ${count === 1 ? "shift is" : "shifts are"} in the weeks you're taking off`);
-      }
-      if (count) await tx.shift.deleteMany({ where: outside });
-    }
-    return tx.rota.update({
-      where: { id },
-      data: {
-        ...(data.name !== undefined ? { name: data.name } : {}),
-        ...(data.startDate ? { startDate: new Date(data.startDate) } : {}),
-        ...(data.endDate ? { endDate: new Date(data.endDate) } : {}),
-        ...(data.locationId !== undefined ? { locationId: data.locationId } : {}),
-      },
-      include: {
-        location: { select: { id: true, name: true } },
-      },
-    });
+  return prisma.rota.update({
+    where: { id },
+    data: {
+      ...(data.name !== undefined ? { name: data.name } : {}),
+      ...(data.startDate ? { startDate: new Date(data.startDate) } : {}),
+      ...(data.endDate ? { endDate: new Date(data.endDate) } : {}),
+      ...(data.locationId !== undefined ? { locationId: data.locationId } : {}),
+    },
+    include: {
+      location: { select: { id: true, name: true } },
+    },
   });
 }
 

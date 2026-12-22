@@ -3,7 +3,7 @@ import { addDays, fromDateString, toDateString } from "./dateUtils";
 
 // Rotas run for whole weeks. The server has the same limit.
 export const MAX_ROTA_WEEKS = 8;
-const DEFAULT_ROTA_WEEKS = 2;
+export const DEFAULT_ROTA_WEEKS = 2;
 
 type Dates = Pick<Rota, "startDate" | "endDate">;
 
@@ -15,9 +15,3 @@ export const rotaWeeks = (r: Dates) =>
 
 // The last day of a rota this many weeks long, from "YYYY-MM-DD"
 export const rotaEnd = (start: string, weeks: number) => toDateString(addDays(fromDateString(start), weeks * 7 - 1));
-
-// How long to make a store's next rota: the same as its latest one
-export function usualWeeks(storeRotas: Dates[]) {
-  const latest = [...storeRotas].sort((a, b) => b.startDate.localeCompare(a.startDate))[0];
-  return latest ? Math.min(rotaWeeks(latest), MAX_ROTA_WEEKS) : DEFAULT_ROTA_WEEKS;
-}

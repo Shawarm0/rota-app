@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { useMutation } from "@tanstack/react-query";
-import { Bell, Building2, CalendarDays, Check, Copy, KeyRound, LogOut, Moon, RefreshCw, User as UserIcon } from "lucide-react";
+import { Bell, Building2, CalendarDays, CalendarRange, Check, Copy, KeyRound, LogOut, Moon, RefreshCw, User as UserIcon } from "lucide-react";
 import { PlaceWordCard } from "../components/settings/PlaceWordCard";
+import { RotaLengthCard } from "../components/settings/RotaLengthCard";
 import clsx from "clsx";
 import { TopBar } from "../components/layout/TopBar";
 import { Card, CardHeader } from "../components/ui/Card";
@@ -30,6 +31,7 @@ import { term } from "../lib/terms";
 const SECTIONS = [
   { id: "profile", label: "Profile", icon: UserIcon },
   { id: "business", label: "Your business", icon: Building2 },
+  { id: "rotas", label: "Rota length", icon: CalendarRange },
   { id: "notifications", label: "Notifications", icon: Bell },
   { id: "calendar", label: "Calendar feed", icon: CalendarDays },
   { id: "appearance", label: "Appearance", icon: Moon },
@@ -41,7 +43,10 @@ export function SettingsPage() {
   const logoutMutation = useLogout();
   const isSystemAdmin = user?.role === "SYSTEM_ADMIN";
   const isOwner = user?.role === "OWNER";
-  const sections = (isSystemAdmin ? SECTIONS.filter((s) => s.id !== "notifications" && s.id !== "calendar") : SECTIONS).filter((s) => s.id !== "business" || isOwner);
+  const setsRotas = isOwner || user?.role === "MANAGER";
+  const sections = (isSystemAdmin ? SECTIONS.filter((s) => s.id !== "notifications" && s.id !== "calendar") : SECTIONS)
+    .filter((s) => s.id !== "business" || isOwner)
+    .filter((s) => s.id !== "rotas" || setsRotas);
   const [active, setActive] = useState(sections[0].id);
   const { hash } = useLocation();
   useEffect(() => {
@@ -106,6 +111,7 @@ export function SettingsPage() {
         <div className="flex min-w-0 flex-col gap-4 md:gap-5">
           <ProfileCard />
           {isOwner && <PlaceWordCard />}
+          {setsRotas && <RotaLengthCard isOwner={isOwner} />}
           {!isSystemAdmin && <NotificationsCard />}
           {!isSystemAdmin && <CalendarFeedCard />}
           <AppearanceCard />
