@@ -13,9 +13,16 @@ import { useUsers } from "../../hooks/useUsers";
 import { useBusinesses } from "../../hooks/useBusinesses";
 import { Search } from "lucide-react";
 import { term } from "../../lib/terms";
+import { useIsDesktop } from "../../hooks/useMediaQuery";
+import { PhoneAdminPeople } from "../../phone/Admin";
+
+// Phones get their own list, whose rows open each person's page
+export function AdminPeoplePage() {
+  return useIsDesktop() ? <AdminPeoplePageDesktop /> : <PhoneAdminPeople />;
+}
 
 // Everyone in every business, with every action an admin can take on them
-export function AdminPeoplePage() {
+function AdminPeoplePageDesktop() {
   const { data: users, isLoading } = useUsers();
   const { data: businesses } = useBusinesses();
   const actions = usePersonActions();

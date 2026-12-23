@@ -20,9 +20,12 @@ import { useAdminOverview } from "../../hooks/useAdmin";
 import { useAuthStore } from "../../stores/authStore";
 import { KeyRound, ShieldCheck, UserPlus, History } from "lucide-react";
 import type { User } from "../../types";
+import { useIsDesktop } from "../../hooks/useMediaQuery";
+import { PhoneAdminOverview } from "../../phone/Admin";
 
 // The system admin's home: how everything is doing, who needs help, and the admin accounts
 export function AdminPage() {
+  const isDesktop = useIsDesktop();
   const me = useAuthStore((s) => s.user?.id);
   const { data: overview } = useAdminOverview();
   const { data: users, isLoading: usersLoading } = useUsers();
@@ -71,7 +74,8 @@ export function AdminPage() {
   const o = overview;
   return (
     <>
-      <TopBar title="Overview" subtitle="Everything across every business" />
+      <TopBar title="Overview" subtitle="Everything across every business" home />
+      {isDesktop ? (
       <div className="flex max-w-[1000px] flex-col gap-4 px-4 pb-10 pt-3 md:gap-5 md:px-8 md:pt-0">
         {requests.length > 0 && (
           <Card padding={false} className="overflow-hidden border-warn/40">
@@ -177,6 +181,20 @@ export function AdminPage() {
           )}
         </Card>
       </div>
+      ) : (
+        <PhoneAdminOverview
+          overview={o}
+          requests={requests}
+          admins={admins}
+          me={me}
+          usersLoading={usersLoading}
+          businessName={businessName}
+          onDismiss={(ids) => ids.forEach((id) => markRead.mutate(id))}
+          onReset={(person) => actions.resetPassword(person, (p) => settle(p.id))}
+          onAddAdmin={() => setShowNewAdmin(true)}
+          itemsFor={(u) => actions.items(u)}
+        />
+      )}
 
       <Modal
         open={showNewAdmin}

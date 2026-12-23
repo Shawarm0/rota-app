@@ -23,8 +23,12 @@ import { useSignInAs } from "../../hooks/useAdmin";
 import type { BusinessSummary } from "../../api/business.api";
 import { Plus, MapPin, UserPlus, History, Pencil, Trash2, LogIn, Search, ArrowRight } from "lucide-react";
 import { term } from "../../lib/terms";
+import type { MenuItem } from "../../components/ui/Menu";
+import { useIsDesktop } from "../../hooks/useMediaQuery";
+import { PhoneAdminBusinesses } from "../../phone/Admin";
 
 export function AdminBusinessesPage() {
+  const isDesktop = useIsDesktop();
   const { data: businesses, isLoading } = useBusinesses();
   const createBusiness = useCreateBusiness();
   const createUser = useCreateUser();
@@ -44,8 +48,22 @@ export function AdminBusinessesPage() {
       .includes(search.toLowerCase()),
   );
 
+  // What "…" offers for a business, on desktop and phone alike
+  const itemsFor = (b: BusinessSummary): MenuItem[] => {
+    const owner = b.users.find((o) => o.active);
+    return [
+      { label: "Open as the owner", icon: LogIn, onSelect: () => owner && signInAs.mutate(owner.id), hidden: !owner },
+      { label: "Add owner", icon: UserPlus, onSelect: () => setOwnerFor(b) },
+      { label: "Activity", icon: History, onSelect: () => setActivityFor(b) },
+      { label: "Rename", icon: Pencil, onSelect: () => setRenaming(b) },
+      { label: "Delete business", icon: Trash2, onSelect: () => setDeleting(b), danger: true },
+    ];
+  };
+
   return (
     <>
+      {isDesktop ? (
+      <>
       <TopBar
         title="Businesses"
         subtitle={businesses ? `${businesses.length} ${businesses.length === 1 ? "business" : "businesses"}` : undefined}
@@ -77,7 +95,6 @@ export function AdminBusinessesPage() {
           ) : (
             <ul className="divide-y divide-line-soft">
               {shown.map((b) => {
-                const owner = b.users.find((o) => o.active);
                 return (
                   <li key={b.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
                     <div className="flex min-w-0 items-center gap-3">
@@ -111,16 +128,7 @@ export function AdminBusinessesPage() {
                       >
                         Manage <ArrowRight className="h-3.5 w-3.5" />
                       </Link>
-                      <Menu
-                        label={`Options for ${b.name}`}
-                        items={[
-                          { label: "Open as the owner", icon: LogIn, onSelect: () => owner && signInAs.mutate(owner.id), hidden: !owner },
-                          { label: "Add owner", icon: UserPlus, onSelect: () => setOwnerFor(b) },
-                          { label: "Activity", icon: History, onSelect: () => setActivityFor(b) },
-                          { label: "Rename", icon: Pencil, onSelect: () => setRenaming(b) },
-                          { label: "Delete business", icon: Trash2, onSelect: () => setDeleting(b), danger: true },
-                        ]}
-                      />
+                      <Menu label={`Options for ${b.name}`} items={itemsFor(b)} />
                     </div>
                   </li>
                 );
@@ -129,6 +137,10 @@ export function AdminBusinessesPage() {
           )}
         </Card>
       </div>
+      </>
+      ) : (
+        <PhoneAdminBusinesses businesses={businesses} loading={isLoading} onNew={() => setShowNew(true)} itemsFor={itemsFor} />
+      )}
 
       <Modal
         open={showNew}

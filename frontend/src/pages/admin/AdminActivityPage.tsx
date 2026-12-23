@@ -11,9 +11,11 @@ import { useUsers } from "../../hooks/useUsers";
 import { formatActivityDate } from "../../lib/activity";
 import type { AdminActivityEntry } from "../../api/admin.api";
 import { term } from "../../lib/terms";
+import { useIsDesktop } from "../../hooks/useMediaQuery";
+import { PhoneAdminActivity } from "../../phone/Admin";
 
 // Plain names for the actions in the filter
-const ACTION_NAMES: Record<string, string> = {
+export const ACTION_NAMES: Record<string, string> = {
   CREATE: "Added something",
   UPDATE: "Changed something",
   DELETE: "Deleted something",
@@ -33,8 +35,12 @@ const ACTION_NAMES: Record<string, string> = {
   CLEAN_UP: "Admin cleared old data",
 };
 
-// Everything everyone has done, newest first, filterable by business, person and kind of action
 export function AdminActivityPage() {
+  return useIsDesktop() ? <AdminActivityPageDesktop /> : <PhoneAdminActivity />;
+}
+
+// Everything everyone has done, newest first, filterable by business, person and kind of action
+function AdminActivityPageDesktop() {
   const [params, setParams] = useSearchParams();
   const businessId = params.get("business") ?? "";
   const userId = params.get("person") ?? "";

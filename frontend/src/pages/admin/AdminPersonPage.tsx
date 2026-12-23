@@ -14,6 +14,8 @@ import { roleBadge, roleText, whenText } from "../../lib/adminFormat";
 import { useAdminPerson, useEndSession } from "../../hooks/useAdmin";
 import { ArrowLeft, LogIn, Monitor, CalendarDays, Sun, History, BadgeCheck } from "lucide-react";
 import { term } from "../../lib/terms";
+import { useIsDesktop } from "../../hooks/useMediaQuery";
+import { PhoneAdminPerson, PhoneAdminPersonLoading } from "../../phone/Admin";
 
 const dayText = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 
@@ -29,13 +31,15 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 // Everything about one person, what they've done, where they're signed in, and every way to help them
 export function AdminPersonPage() {
   const { id } = useParams<{ id: string }>();
+  const isDesktop = useIsDesktop();
   const navigate = useNavigate();
   const { data: p, isLoading, isError } = useAdminPerson(id);
   const actions = usePersonActions();
   const endSession = useEndSession();
 
-  if (isLoading) return <ListSkeleton rows={4} />;
+  if (isLoading) return isDesktop ? <ListSkeleton rows={4} /> : <PhoneAdminPersonLoading />;
   if (isError || !p) {
+    if (!isDesktop) return <PhoneAdminPersonLoading missing />;
     return (
       <div className="px-4 py-10 text-center text-sm text-fg-3 md:px-8">
         This person doesn't exist any more. <Link to="/admin/people" className="text-iris hover:underline">See everyone</Link>
@@ -49,9 +53,12 @@ export function AdminPersonPage() {
       body: "It goes back to the sign-in page within a few minutes.",
       confirmLabel: "Sign out",
     }).then((ok) => ok && endSession.mutate(sessionId));
+  const items = actions.items(p, { view: false, afterDelete: () => navigate(p.business ? `/admin/businesses/${p.business.id}` : "/admin/people") });
 
   return (
     <>
+      {isDesktop ? (
+      <>
       <TopBar
         eyebrow={
           p.business ? (
@@ -84,10 +91,7 @@ export function AdminPersonPage() {
                 <LogIn className="h-4 w-4" /> Sign in as {p.firstName}
               </Button>
             )}
-            <Menu
-              label={`Options for ${p.firstName} ${p.lastName}`}
-              items={actions.items(p, { view: false, afterDelete: () => navigate(p.business ? `/admin/businesses/${p.business.id}` : "/admin/people") })}
-            />
+            <Menu label={`Options for ${p.firstName} ${p.lastName}`} items={items} />
           </>
         }
       />
@@ -212,6 +216,17 @@ export function AdminPersonPage() {
           <ActivityList items={p.activity} showBusiness={false} empty="Nothing recorded yet." />
         </Card>
       </div>
+      </>
+      ) : (
+        <PhoneAdminPerson
+          p={p}
+          items={items}
+          onSignInAs={() => actions.signInAs(p)}
+          signingIn={actions.signingIn}
+          onReset={() => actions.resetPassword(p)}
+          onEndSession={endOne}
+        />
+      )}
       {actions.dialogs}
     </>
   );

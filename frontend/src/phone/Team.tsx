@@ -149,7 +149,11 @@ export function PhonePerson({ person, loading, canEdit, isOwner, canRemovePhoto,
   const disabledAction = "flex flex-1 flex-col items-center gap-1 rounded-[12px] bg-white py-2.5 text-[12px] font-medium text-fg-3/60";
 
   return (
-    <PhonePage title={person.firstName} large={false} back={back} right={canEdit ? <BarButton onClick={onEdit}>Edit</BarButton> : undefined}>
+    <PhonePage
+      title={`${person.firstName} ${person.lastName}`}
+      back={back}
+      right={canEdit ? <BarButton onClick={onEdit}>Edit</BarButton> : undefined}
+      hero={
       <div className="flex flex-col items-center pb-5 text-center">
         <Avatar userId={person.id} firstName={person.firstName} lastName={person.lastName} size="lg" className={clsx("!h-20 !w-20 text-2xl", person.active === false && "opacity-50")} />
         <h1 className="mt-3 text-[24px] font-bold leading-7 tracking-[-0.01em]">
@@ -165,7 +169,8 @@ export function PhonePerson({ person, loading, canEdit, isOwner, canRemovePhoto,
           </span>
         )}
       </div>
-
+      }
+    >
       <div className="mb-6 flex gap-2">
         {tel ? (
           <a href={`tel:${tel}`} className={action}>

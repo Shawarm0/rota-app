@@ -14,6 +14,7 @@ import { defaultMapName, openMap, placeOf } from "../lib/maps";
 import { SHIFT_STATUS_LABELS } from "../lib/constants";
 import * as shiftApi from "../api/shift.api";
 import { formatDuration, shiftHours, toHours } from "../lib/time";
+import { toDateString } from "../lib/dateUtils";
 
 // One of your shifts: when and where, who else is on, and what you can do about it
 export function PhoneShiftPage() {
@@ -53,6 +54,8 @@ export function PhoneShiftPage() {
   const off = daysOff.get(shift.date.slice(0, 10));
   const started = clocked.get(shift.id);
   const booksHolidays = user?.role === "EMPLOYEE" || user?.role === "MANAGER";
+  // A day that's gone can't be asked off (desktop only lists shifts from today on)
+  const past = shift.date.slice(0, 10) < toDateString(new Date());
   const team = (others ?? []).filter((s) => s.userId !== user?.id && (!store || (s.location ?? s.rota?.location?.name ?? store) === store)).sort((a, b) => toHours(a.startTime) - toHours(b.startTime));
 
   return (
@@ -93,7 +96,7 @@ export function PhoneShiftPage() {
         <Row icon={CalendarPlus} title={user?.calendarToken ? "Your calendar link" : "Add your shifts to your calendar"} to="/settings/calendar" />
       </Group>
 
-      {booksHolidays && !started && (
+      {booksHolidays && !started && !past && (
         <Group footer={off ? undefined : "Your manager gets a request for the day off. Once they approve it, the shift opens for others to pick up."}>
           {off ? (
             <Row icon={Sun} title={off === "APPROVED" ? "Day off approved" : "Day off requested"} subtitle={off === "PENDING" ? "Waiting for your manager" : undefined} to="/holidays" />

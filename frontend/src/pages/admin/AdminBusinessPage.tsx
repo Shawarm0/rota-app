@@ -27,6 +27,9 @@ import {
 import { useBusinesses } from "../../hooks/useBusinesses";
 import { ArrowLeft, Download, LogIn, LogOut, MapPin, Pencil, Plus, Store, Trash2, Users, CalendarDays, History } from "lucide-react";
 import { term } from "../../lib/terms";
+import type { MenuItem } from "../../components/ui/Menu";
+import { useIsDesktop } from "../../hooks/useMediaQuery";
+import { PhoneAdminBusiness, PhoneAdminBusinessLoading } from "../../phone/Admin";
 
 const rangeText = (start: string, end: string) => {
   const s = new Date(start);
@@ -38,6 +41,7 @@ const rangeText = (start: string, end: string) => {
 // Everything about one business: stores, people, rotas and activity, and the power to change any of it
 export function AdminBusinessPage() {
   const { id } = useParams<{ id: string }>();
+  const isDesktop = useIsDesktop();
   const navigate = useNavigate();
   const { data: b, isLoading, isError } = useAdminBusiness(id);
   const { data: summaries } = useBusinesses();
@@ -54,8 +58,9 @@ export function AdminBusinessPage() {
   const [search, setSearch] = useState("");
   const summary = summaries?.find((s) => s.id === id) ?? null;
 
-  if (isLoading) return <ListSkeleton rows={4} />;
+  if (isLoading) return isDesktop ? <ListSkeleton rows={4} /> : <PhoneAdminBusinessLoading />;
   if (isError || !b) {
+    if (!isDesktop) return <PhoneAdminBusinessLoading missing />;
     return (
       <div className="px-4 py-10 text-center text-sm text-fg-3 md:px-8">
         This business doesn't exist any more. <Link to="/admin/businesses" className="text-iris hover:underline">See all businesses</Link>
@@ -82,9 +87,17 @@ export function AdminBusinessPage() {
       body: "Every person in the business goes back to the sign-in page within a few minutes. Passwords don't change.",
       confirmLabel: "Sign everyone out",
     }).then((ok) => ok && signOutAll.mutate(b.id));
+  const menu: MenuItem[] = [
+    { label: "Rename", icon: Pencil, onSelect: () => setRenaming(true) },
+    { label: "Download all its data", icon: Download, onSelect: () => exportData.mutate({ id: b.id, name: b.name }) },
+    { label: "Sign everyone out", icon: LogOut, onSelect: signEveryoneOut },
+    { label: "Delete business", icon: Trash2, onSelect: () => setDeleting(true), danger: true },
+  ];
 
   return (
     <>
+      {isDesktop ? (
+      <>
       <TopBar
         eyebrow={
           <Link to="/admin/businesses" className="inline-flex items-center gap-1 hover:underline">
@@ -100,15 +113,7 @@ export function AdminBusinessPage() {
                 <LogIn className="h-4 w-4" /> Open as {owner.firstName}
               </Button>
             )}
-            <Menu
-              label={`Options for ${b.name}`}
-              items={[
-                { label: "Rename", icon: Pencil, onSelect: () => setRenaming(true) },
-                { label: "Download all its data", icon: Download, onSelect: () => exportData.mutate({ id: b.id, name: b.name }) },
-                { label: "Sign everyone out", icon: LogOut, onSelect: signEveryoneOut },
-                { label: "Delete business", icon: Trash2, onSelect: () => setDeleting(true), danger: true },
-              ]}
-            />
+            <Menu label={`Options for ${b.name}`} items={menu} />
           </>
         }
       />
@@ -250,6 +255,27 @@ export function AdminBusinessPage() {
           )}
         </Card>
       </div>
+      </>
+      ) : (
+        <PhoneAdminBusiness
+          b={b}
+          owner={owner}
+          activity={{
+            items: activity.data?.pages.flatMap((p) => p.items) ?? [],
+            loading: activity.isLoading,
+            more: !!activity.hasNextPage,
+            loadingMore: activity.isFetchingNextPage,
+            loadMore: () => activity.fetchNextPage(),
+          }}
+          onOpenAs={() => owner && actions.signInAs(owner)}
+          signingIn={actions.signingIn}
+          onAddStore={() => setStoreDialog({ name: "" })}
+          onRenameStore={(s) => setStoreDialog({ id: s.id, name: s.name })}
+          onDeleteStore={removeStore}
+          onExport={() => exportData.mutate({ id: b.id, name: b.name })}
+          menu={menu}
+        />
+      )}
 
       <Modal
         open={!!storeDialog}

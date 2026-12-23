@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { Check, ChevronRight, Inbox, X } from "lucide-react";
 import clsx from "clsx";
-import { PhonePage, BarButton, Group, Row, PhoneEmpty, PhoneLoading, BigButton } from "./ui";
+import { PhonePage, BarButton, Group, Row, PhoneEmpty, PhoneLoading, BigButton, Pill } from "./ui";
 import { SwipeRow } from "./SwipeRow";
 import { Avatar } from "../components/ui/Avatar";
 import { StorePicker } from "../components/layout/StorePicker";
@@ -258,7 +258,7 @@ export function PhoneRequest() {
       {item.impact && (
         <Group header="If you approve" footer={item.details?.length ? "They'll show in Shifts to cover." : undefined}>
           <p className={clsx("tnum px-4 py-3 text-[15px]", item.impactTone === "warn" ? "text-warn-ink" : "text-fg-2")}>{item.impact}</p>
-          {item.details?.map((d) => <Row key={d} leading={<span className="hatch-open h-3.5 w-6 flex-shrink-0 rounded border border-line" />} title={d} />)}
+          {item.details?.map((d) => <Row key={d} title={d} value={<Pill tone="warn">Opens up</Pill>} />)}
         </Group>
       )}
       {!!item.othersOff?.length && (

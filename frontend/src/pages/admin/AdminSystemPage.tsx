@@ -9,8 +9,10 @@ import { StatGrid, StatTile } from "../../components/admin/AdminParts";
 import { useAdminSystem, useCleanUp } from "../../hooks/useAdmin";
 import { Activity, Database, Wrench } from "lucide-react";
 import { term } from "../../lib/terms";
+import { useIsDesktop } from "../../hooks/useMediaQuery";
+import { PhoneAdminSystem } from "../../phone/Admin";
 
-const uptimeText = (s: number) => {
+export const uptimeText = (s: number) => {
   const d = Math.floor(s / 86400);
   const h = Math.floor((s % 86400) / 3600);
   const m = Math.floor((s % 3600) / 60);
@@ -26,11 +28,9 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-// Is it all working, what version is live, how much is stored, and housekeeping
-export function AdminSystemPage() {
-  const { data: s, isLoading, isError, dataUpdatedAt } = useAdminSystem();
+// Clearing out what's run out, after asking. Shared with the phone's System page.
+export function useHousekeeping() {
   const cleanUp = useCleanUp();
-
   const clear = (what: "sessions" | "notifications") =>
     confirmAction({
       title: what === "sessions" ? "Clear out old sign-ins?" : "Clear out old notifications?",
@@ -41,6 +41,17 @@ export function AdminSystemPage() {
       confirmLabel: "Clear",
       tone: "default",
     }).then((ok) => ok && cleanUp.mutate(what));
+  return { clear };
+}
+
+export function AdminSystemPage() {
+  return useIsDesktop() ? <AdminSystemPageDesktop /> : <PhoneAdminSystem />;
+}
+
+// Is it all working, what version is live, how much is stored, and housekeeping
+function AdminSystemPageDesktop() {
+  const { data: s, isLoading, isError, dataUpdatedAt } = useAdminSystem();
+  const { clear } = useHousekeeping();
 
   return (
     <>

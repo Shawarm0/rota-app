@@ -85,7 +85,8 @@ export function PhoneNavBar({ title, showTitle, left, right }: { title?: ReactNo
     >
       <div className="flex min-h-11 min-w-0 items-center justify-start">{left}</div>
       <div
-        className={clsx("max-w-[60vw] truncate px-2 text-center text-[17px] font-semibold transition-opacity duration-150", showTitle ? "opacity-100" : "opacity-0")}
+        // Hidden, it takes no room, so a long back label isn't cut short for nothing
+        className={clsx("truncate text-center text-[17px] font-semibold transition-opacity duration-150", showTitle ? "max-w-[60vw] px-2 opacity-100" : "w-0 opacity-0")}
         aria-hidden={!showTitle}
       >
         {title}
@@ -118,18 +119,27 @@ interface PhonePageProps {
   right?: ReactNode;
   // Under the title: search, or a switch between views
   header?: ReactNode;
+  // Instead of a big title: a picture and name at the top, as on a contact card. The bar shows the
+  // title once it has scrolled away.
+  hero?: ReactNode;
   // A bar fixed above the tab bar, for the page's main action
   bottom?: ReactNode;
   children: ReactNode;
   className?: string;
 }
 
-export function PhonePage({ title, large = true, eyebrow, subtitle, back, left, right, header, bottom, children, className }: PhonePageProps) {
-  const { ref, past } = useScrolledPast(large);
+export function PhonePage({ title, large: largeTitle = true, eyebrow, subtitle, back, left, right, header, hero, bottom, children, className }: PhonePageProps) {
+  const large = largeTitle && !hero;
+  const { ref, past } = useScrolledPast(large || !!hero);
   return (
     <div className="min-h-full">
-      <PhoneNavBar title={title} showTitle={!large || past} left={back ? <BackButton back={back} /> : left} right={right} />
+      <PhoneNavBar title={title} showTitle={large || hero ? past : true} left={back ? <BackButton back={back} /> : left} right={right} />
       {large && <LargeTitle innerRef={ref} title={title} eyebrow={eyebrow} subtitle={subtitle} />}
+      {hero && (
+        <div ref={ref} className="px-4 pt-1">
+          {hero}
+        </div>
+      )}
       {header && <div className={clsx("px-4 pb-3", !large && "pt-3")}>{header}</div>}
       <div className={clsx("px-4", !large && !header && "pt-3", bottom ? "pb-28" : "pb-6", className)}>{children}</div>
       {bottom && <BottomBar>{bottom}</BottomBar>}

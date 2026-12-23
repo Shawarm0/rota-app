@@ -11,16 +11,18 @@ import { useAdminActivity, useAnnounce, useAudienceSize } from "../../hooks/useA
 import { useBusinesses } from "../../hooks/useBusinesses";
 import { Megaphone, Send } from "lucide-react";
 import { term } from "../../lib/terms";
+import { useIsDesktop } from "../../hooks/useMediaQuery";
+import { PhoneAdminAnnounce } from "../../phone/Admin";
 
 type Role = "OWNER" | "MANAGER" | "EMPLOYEE";
-const ROLES: { value: Role; label: string }[] = [
+export const ROLES: { value: Role; label: string }[] = [
   { value: "OWNER", label: "Owners" },
   { value: "MANAGER", label: `${term.Store} managers` },
   { value: "EMPLOYEE", label: "Employees" },
 ];
 
-// A message that lands in people's notifications (and on their phones if they've turned alerts on)
-export function AdminAnnouncePage() {
+// Who an announcement goes to, what it says, and sending it. Shared by the desktop and phone pages.
+export function useAnnouncement() {
   const { data: businesses } = useBusinesses();
   const announce = useAnnounce();
   const history = useAdminActivity({ action: "ANNOUNCE" });
@@ -68,6 +70,42 @@ export function AdminAnnouncePage() {
 
   const past = (history.data?.pages.flatMap((p) => p.items) ?? []).filter((e) => e.action === "ANNOUNCE");
 
+  return {
+    businesses,
+    stores,
+    businessId,
+    setBusiness: (id: string) => {
+      setBusinessId(id);
+      setLocationId("");
+    },
+    locationId,
+    setLocationId,
+    roles,
+    setRoles,
+    toggleRole: (role: Role, on: boolean) => setRoles((rs) => (on ? [...rs, role] : rs.filter((x) => x !== role))),
+    title,
+    setTitle,
+    body,
+    setBody,
+    count,
+    who,
+    ready,
+    send,
+    sending: announce.isPending,
+    past,
+    historyLoading: history.isLoading,
+  };
+}
+export type Announcement = ReturnType<typeof useAnnouncement>;
+
+// A message that lands in people's notifications (and on their phones if they've turned alerts on)
+export function AdminAnnouncePage() {
+  const a = useAnnouncement();
+  return useIsDesktop() ? <AnnounceDesktop a={a} /> : <PhoneAdminAnnounce a={a} />;
+}
+
+function AnnounceDesktop({ a }: { a: Announcement }) {
+  const { businesses, stores, businessId, locationId, setLocationId, roles, setRoles, title, setTitle, body, setBody, count, who, ready, send, past } = a;
   return (
     <>
       <TopBar title="Announcements" subtitle={`Message everyone, a business, ${term.aStore} or just its managers`} />
@@ -79,10 +117,7 @@ export function AdminAnnouncePage() {
               <select
                 aria-label="Business"
                 value={businessId}
-                onChange={(e) => {
-                  setBusinessId(e.target.value);
-                  setLocationId("");
-                }}
+                onChange={(e) => a.setBusiness(e.target.value)}
                 className={`${compactFieldClass} cursor-pointer`}
               >
                 <option value="">Every business</option>
@@ -129,7 +164,7 @@ export function AdminAnnouncePage() {
               <p className="text-[13px] text-fg-2">
                 {roles.length === 0 ? "Tick at least one group" : `Goes to ${count} ${count === 1 ? "person" : "people"}: ${who}`}
               </p>
-              <Button onClick={send} disabled={!ready} loading={announce.isPending}>
+              <Button onClick={send} disabled={!ready} loading={a.sending}>
                 <Send className="h-4 w-4" /> Send
               </Button>
             </div>
@@ -138,7 +173,7 @@ export function AdminAnnouncePage() {
 
         <Card padding={false} className="overflow-hidden">
           <CardHeader title="Sent before" divided />
-          {history.isLoading ? (
+          {a.historyLoading ? (
             <ListSkeleton rows={2} />
           ) : !past.length ? (
             <p className="px-5 py-5 text-sm text-fg-3">No announcements yet.</p>
