@@ -286,6 +286,7 @@ export async function deleteUser(id: string, callerRole: Role) {
   await prisma.$transaction(async (tx) => {
     await tx.notification.deleteMany({ where: { userId: id } });
     await tx.pushToken.deleteMany({ where: { userId: id } });
+    await tx.appDevice.deleteMany({ where: { userId: id } });
     await tx.auditLog.deleteMany({ where: { userId: id } });
     await tx.session.deleteMany({ where: { userId: id } });
     await tx.swapRequest.deleteMany({ where: { OR: [{ requesterId: id }, { acceptorId: id }] } });
@@ -301,10 +302,12 @@ export async function deleteUser(id: string, callerRole: Role) {
 }
 
 // Ends every sign-in straight away: their saved sign-ins go, and any device still holding a token
-// from before now is turned away on its next request (including an admin signed in as them)
+// from before now is turned away on its next request (including an admin signed in as them).
+// Phones with the iOS app are signed out too, and stop getting their notifications.
 export async function signOutEverywhere(id: string) {
   const [{ count }] = await prisma.$transaction([
     prisma.session.deleteMany({ where: { userId: id } }),
+    prisma.appDevice.deleteMany({ where: { userId: id } }),
     prisma.user.update({ where: { id }, data: { signedOutAt: new Date() } }),
   ]);
   return { sessions: count };
@@ -312,9 +315,10 @@ export async function signOutEverywhere(id: string) {
 
 export async function resetPassword(id: string, newPassword: string) {
   const passwordHash = await hashPassword(newPassword);
-  // Anyone signed in with the old password is signed out
+  // Anyone signed in with the old password is signed out, phones with the iOS app included
   await prisma.$transaction([
     prisma.session.deleteMany({ where: { userId: id } }),
+    prisma.appDevice.deleteMany({ where: { userId: id } }),
     prisma.user.update({ where: { id }, data: { passwordHash, signedOutAt: new Date() } }),
   ]);
 }

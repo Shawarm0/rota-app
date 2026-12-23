@@ -1,9 +1,12 @@
 import type { Position } from "../api/time.api";
 import { term } from "./terms";
+import { askApp, inIosApp } from "./iosApp";
 
 // Where the phone is right now, for clocking in. Asks permission the first time.
 // Fails with a message a person can act on.
 export function currentPosition(): Promise<Position> {
+  // The iOS app asks the phone itself: one permission prompt for the app, not another for the page
+  if (inIosApp()) return askApp<Position>("currentPosition");
   return new Promise((resolve, reject) => {
     if (!("geolocation" in navigator)) {
       reject(new Error("This browser can't share your location, so you can't clock in from it."));

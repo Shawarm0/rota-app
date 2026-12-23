@@ -5,6 +5,7 @@ import { BottomNav } from "./BottomNav";
 import { PushPrompt } from "./PushPrompt";
 import { useAuthStore } from "../../stores/authStore";
 import { syncPushSubscription } from "../../lib/push";
+import { inIosApp, linkIosApp, onIosAppNeedsLink } from "../../lib/iosApp";
 import { getMe } from "../../api/auth.api";
 import { adoptPlaceWords, placeWordsOf } from "../../lib/terms";
 import { useSupportWidget } from "../../lib/support";
@@ -89,6 +90,17 @@ export function AppLayout() {
     document.title = globalStore ? `${globalStore.name} · Rota` : lockedElsewhere.size ? `${allLabel} · Rota` : "Rota";
   }, [globalStore, locked, lockedElsewhere.size, allLabel]);
 
+  // In the iOS app: the phone's widget, reminders and notifications follow whoever is signed in
+  useEffect(() => {
+    if (!userId) return;
+    const link = () => {
+      const user = useAuthStore.getState().user;
+      if (user) linkIosApp(user).catch(() => {});
+    };
+    link();
+    return onIosAppNeedsLink(link);
+  }, [userId]);
+
   useEffect(() => {
     if (!userId) return;
     syncPushSubscription().catch(() => {});
@@ -120,7 +132,8 @@ export function AppLayout() {
       {isDesktop && <Sidebar />}
       {/* On phones the page scrolls behind the tab bar, so leave room for it at the bottom */}
       <main className="min-w-0 flex-1 pb-[calc(env(safe-area-inset-bottom)+92px)] md:pb-0">
-        {!isSystemAdmin && !signedInAs && <PushPrompt />}
+        {/* The iPhone app asks for notifications itself when someone signs in */}
+        {!isSystemAdmin && !signedInAs && !inIosApp() && <PushPrompt />}
         <Outlet key={themeVersion} />
       </main>
       {!isDesktop && <BottomNav />}

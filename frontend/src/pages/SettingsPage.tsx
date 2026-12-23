@@ -2,9 +2,11 @@ import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { useMutation } from "@tanstack/react-query";
-import { Bell, Building2, CalendarDays, CalendarRange, Check, Copy, KeyRound, LogOut, Moon, RefreshCw, User as UserIcon } from "lucide-react";
+import { Bell, Building2, CalendarDays, CalendarRange, Check, Copy, KeyRound, LogOut, Moon, RefreshCw, Smartphone, User as UserIcon } from "lucide-react";
 import { PlaceWordCard } from "../components/settings/PlaceWordCard";
 import { RotaLengthCard } from "../components/settings/RotaLengthCard";
+import { IphoneAppCard } from "../components/settings/IphoneAppCard";
+import { inIosApp } from "../lib/iosApp";
 import clsx from "clsx";
 import { TopBar } from "../components/layout/TopBar";
 import { Card, CardHeader } from "../components/ui/Card";
@@ -33,6 +35,7 @@ const SECTIONS = [
   { id: "business", label: "Your business", icon: Building2 },
   { id: "rotas", label: "Rota length", icon: CalendarRange },
   { id: "notifications", label: "Notifications", icon: Bell },
+  { id: "iphone", label: "This iPhone", icon: Smartphone },
   { id: "calendar", label: "Calendar feed", icon: CalendarDays },
   { id: "appearance", label: "Appearance", icon: Moon },
   { id: "password", label: "Password", icon: KeyRound },
@@ -46,7 +49,9 @@ export function SettingsPage() {
   const setsRotas = isOwner || user?.role === "MANAGER";
   const sections = (isSystemAdmin ? SECTIONS.filter((s) => s.id !== "notifications" && s.id !== "calendar") : SECTIONS)
     .filter((s) => s.id !== "business" || isOwner)
-    .filter((s) => s.id !== "rotas" || setsRotas);
+    .filter((s) => s.id !== "rotas" || setsRotas)
+    // Only inside the iOS app, for someone with shifts
+    .filter((s) => s.id !== "iphone" || (inIosApp() && !isSystemAdmin));
   const [active, setActive] = useState(sections[0].id);
   const { hash } = useLocation();
   useEffect(() => {
@@ -113,6 +118,7 @@ export function SettingsPage() {
           {isOwner && <PlaceWordCard />}
           {setsRotas && <RotaLengthCard isOwner={isOwner} />}
           {!isSystemAdmin && <NotificationsCard />}
+          {!isSystemAdmin && inIosApp() && <IphoneAppCard />}
           {!isSystemAdmin && <CalendarFeedCard />}
           <AppearanceCard />
           <PasswordCard />

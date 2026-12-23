@@ -17,6 +17,15 @@ const envSchema = z.object({
   // Leave unset and the option doesn't appear.
   TICKETS_URL: z.string().url().optional(),
   TICKETS_KEY: z.string().optional(),
+  // Notifications to the Rota iOS app, through Apple. From the Apple Developer site: a key with Apple Push
+  // Notifications service (Certificates, IDs & Profiles > Keys), its Key ID, your Team ID, and the .p8
+  // file's contents. Unset, iPhones get no notifications from the app (web push carries on).
+  APNS_KEY_ID: z.string().optional(),
+  APNS_TEAM_ID: z.string().optional(),
+  APNS_KEY: z.string().optional(),
+  APNS_BUNDLE_ID: z.string().default("app.gfrsoftware.rota"),
+  // Only for testing against a stand-in server; Apple's own addresses are used otherwise
+  APNS_URL: z.string().url().optional(),
   // Set by Railway on everything it runs
   RAILWAY_ENVIRONMENT_ID: z.string().optional(),
   RAILWAY_GIT_COMMIT_SHA: z.string().optional(),

@@ -2,6 +2,7 @@ import webpush from "web-push";
 import prisma from "../lib/db.js";
 import { env } from "../config/env.js";
 import logger from "../lib/logger.js";
+import { apnsEnabled, sendApns, tokenGone, wrongService, type ApnsEnv } from "../lib/apns.js";
 
 // Only these notification types are sent to the phone. Everything else stays in-app only.
 const PUSH_TYPES = new Set([
@@ -52,9 +53,9 @@ const PUSH_URLS: Record<string, string> = {
   PASSWORD_RESET_REQUEST: "/manager/employees",
 };
 
-const pushEnabled = Boolean(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY);
+const webPushEnabled = Boolean(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY);
 
-if (pushEnabled) {
+if (webPushEnabled) {
   webpush.setVapidDetails(env.VAPID_EMAIL, env.VAPID_PUBLIC_KEY, env.VAPID_PRIVATE_KEY);
 }
 
@@ -82,9 +83,10 @@ export async function unsubscribe(userId: string, endpoint: string) {
   return prisma.pushToken.deleteMany({ where: { userId, endpoint } });
 }
 
-// Fire-and-forget: never blocks or fails the request that triggered it
+// Fire-and-forget: never blocks or fails the request that triggered it.
+// Goes to browsers (web push) and to phones with the iOS app (Apple's push service), whichever are set up.
 export function sendPush(notifications: PushNotification[]) {
-  if (!pushEnabled) return;
+  if (!webPushEnabled && !apnsEnabled) return;
   const toSend = notifications.filter((n) => PUSH_TYPES.has(n.data.type));
   if (toSend.length === 0) return;
 
@@ -93,16 +95,22 @@ export function sendPush(notifications: PushNotification[]) {
 
 async function deliver(notifications: PushNotification[]) {
   const userIds = [...new Set(notifications.map((n) => n.userId))];
-  const [tokens, prefs] = await Promise.all([
-    prisma.pushToken.findMany({ where: { userId: { in: userIds } } }),
+  const [tokens, phones, prefs] = await Promise.all([
+    webPushEnabled ? prisma.pushToken.findMany({ where: { userId: { in: userIds } } }) : [],
+    apnsEnabled
+      ? prisma.appDevice.findMany({ where: { userId: { in: userIds }, apnsToken: { not: null } }, select: { id: true, userId: true, apnsToken: true, apnsEnv: true } })
+      : [],
     prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, mutedAlerts: true } }),
   ]);
   // Skip alerts the person switched off; they still see them in the app
   const muted = new Map(prefs.map((p) => [p.id, new Set(p.mutedAlerts)]));
   const wanted = notifications.filter((n) => !muted.get(n.userId)?.has(ALERT_GROUPS[n.data.type] ?? ""));
 
-  await Promise.all(
-    wanted.flatMap((n) =>
+  await Promise.all([
+    ...wanted.flatMap((n) =>
+      phones.filter((p) => p.userId === n.userId).map((p) => deliverToPhone(p.id, p.apnsToken!, (p.apnsEnv as ApnsEnv) ?? "production", n)),
+    ),
+    ...wanted.flatMap((n) =>
       tokens
         .filter((t) => t.userId === n.userId)
         .map(async (t) => {
@@ -127,5 +135,31 @@ async function deliver(notifications: PushNotification[]) {
           }
         }),
     ),
-  );
+  ]);
+}
+
+// One notification to one phone with the iOS app
+async function deliverToPhone(deviceId: string, token: string, environment: ApnsEnv, n: PushNotification) {
+  const alert = {
+    title: n.title,
+    body: n.body,
+    thread: ALERT_GROUPS[n.data.type] ?? n.data.type,
+    data: { type: n.data.type, url: PUSH_URLS[n.data.type] ?? "/notifications" },
+  };
+  try {
+    let result = await sendApns(token, environment, alert);
+    // The phone guessed which of Apple's services its token is for and got it wrong: try the other once
+    if (wrongService(result)) {
+      const other: ApnsEnv = environment === "production" ? "sandbox" : "production";
+      result = await sendApns(token, other, alert);
+      if (result.status === 200) await prisma.appDevice.update({ where: { id: deviceId }, data: { apnsEnv: other } }).catch(() => {});
+    }
+    if (tokenGone(result)) {
+      await prisma.appDevice.update({ where: { id: deviceId }, data: { apnsToken: null, apnsEnv: null } }).catch(() => {});
+    } else if (result.status !== 200) {
+      logger.warn({ status: result.status, reason: result.reason, userId: n.userId }, "iPhone notification refused");
+    }
+  } catch (err) {
+    logger.warn({ err, userId: n.userId }, "iPhone notification failed");
+  }
 }

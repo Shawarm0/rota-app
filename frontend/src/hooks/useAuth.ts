@@ -4,6 +4,7 @@ import { useAuthStore } from "../stores/authStore";
 import { useNavigate } from "react-router-dom";
 import { toast } from "../components/ui/Toast";
 import { disablePush } from "../lib/push";
+import { inIosApp, unlinkIosApp } from "../lib/iosApp";
 import { isSignedInAs } from "../lib/signInAs";
 
 export function useLogin() {
@@ -34,8 +35,10 @@ export function useLogout() {
     mutationFn: async () => {
       // A "Sign in as" tab just ends; this device's notifications belong to the admin
       if (isSignedInAs()) return;
-      // Stop this device receiving the signed-out user's notifications
-      await disablePush().catch(() => {});
+      // Stop this device receiving the signed-out user's notifications. In the iOS app that's signing
+      // the phone out, which leaves notifications on for whoever signs in next.
+      if (inIosApp()) await unlinkIosApp();
+      else await disablePush().catch(() => {});
       if (refreshToken) await authApi.logout(refreshToken);
     },
     onSettled: () => {

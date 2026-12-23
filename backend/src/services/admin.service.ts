@@ -205,8 +205,12 @@ export async function deleteStore(id: string) {
 // Everyone in the business goes back to the sign-in page within a few minutes
 export async function signOutBusiness(businessId: string) {
   const business = await assertBusiness(businessId);
-  const { count } = await prisma.session.deleteMany({ where: { user: { businessId } } });
-  return { sessions: count, business: business.name };
+  // Phones with the iOS app too, so they stop getting the business's notifications
+  const [{ count }, devices] = await prisma.$transaction([
+    prisma.session.deleteMany({ where: { user: { businessId } } }),
+    prisma.appDevice.deleteMany({ where: { user: { businessId } } }),
+  ]);
+  return { sessions: count, devices: devices.count, business: business.name };
 }
 
 // ---------- A person in full

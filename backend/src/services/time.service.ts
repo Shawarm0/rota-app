@@ -49,7 +49,7 @@ export interface Position {
 }
 
 // A store's clock-in area, if it has one
-async function fenceOf(locationId: string | null) {
+export async function fenceOf(locationId: string | null) {
   if (!locationId) return null;
   const store = await prisma.location.findUnique({ where: { id: locationId }, select: { name: true, latitude: true, longitude: true, clockRadiusMeters: true } });
   if (!store || store.latitude === null || store.longitude === null) return null;
@@ -76,7 +76,7 @@ function todaysShifts(userId: string) {
 }
 
 // The store a shift is at: a visiting shift names its store, otherwise it's the rota's
-async function storeOfShift(shift: { location: string | null; rota: { locationId: string | null; location: { name: string } | null } }, businessId: string) {
+export async function storeOfShift(shift: { location: string | null; rota: { locationId: string | null; location: { name: string } | null } }, businessId: string) {
   if (shift.location && shift.location !== shift.rota.location?.name) {
     const store = await prisma.location.findFirst({ where: { businessId, name: shift.location }, select: { id: true } });
     if (store) return store.id;

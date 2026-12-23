@@ -7,7 +7,12 @@ export function usePushNotifications() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    getPushState().then(setState).catch(() => setState("unsupported"));
+    const check = () => getPushState().then(setState).catch(() => setState("unsupported"));
+    check();
+    // Back from the phone's settings, where notifications may have been turned on or off
+    const onVisible = () => document.visibilityState === "visible" && check();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
   }, []);
 
   const enable = async () => {

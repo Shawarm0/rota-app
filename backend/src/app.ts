@@ -29,6 +29,7 @@ import { availabilityRoutes, payRoutes, timeRoutes } from "./routes/time.routes.
 import shiftTemplateRoutes from "./routes/shiftTemplate.routes.js";
 import calendarRoutes from "./routes/calendar.routes.js";
 import { photoRoutes, publicPhotoRoutes } from "./routes/photo.routes.js";
+import appDeviceRoutes from "./routes/appDevice.routes.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -51,6 +52,7 @@ app.use("/api/v1/rotas", rotaRoutes);
 app.use("/api/v1/shifts", shiftRoutes);
 app.use("/api/v1/holidays", holidayRoutes);
 app.use("/api/v1/notifications", notificationRoutes);
+app.use("/api/v1/devices", appDeviceRoutes);
 app.use("/api/v1/dashboard", dashboardRoutes);
 app.use("/api/v1/locations", locationRoutes);
 app.use("/api/v1/categories", categoryRoutes);

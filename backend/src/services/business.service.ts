@@ -108,6 +108,7 @@ export async function deleteBusiness(businessId: string, confirmName: string) {
         await tx.holidayRequest.deleteMany({ where: peopleOfBusiness });
         await tx.notification.deleteMany({ where: peopleOfBusiness });
         await tx.pushToken.deleteMany({ where: peopleOfBusiness });
+        await tx.appDevice.deleteMany({ where: peopleOfBusiness });
         await tx.auditLog.deleteMany({ where: peopleOfBusiness });
         await tx.session.deleteMany({ where: peopleOfBusiness });
         await tx.storeAccess.deleteMany({ where: { OR: [peopleOfBusiness, { location: ofBusiness }] } });

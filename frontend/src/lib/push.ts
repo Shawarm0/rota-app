@@ -1,5 +1,6 @@
 import * as notificationApi from "../api/notification.api";
 import { isSignedInAs } from "./signInAs";
+import { askApp, inIosApp, type AppPushState, type AppStatus } from "./iosApp";
 
 export type PushState = "unsupported" | "needs-install" | "denied" | "enabled" | "disabled";
 
@@ -20,6 +21,8 @@ function urlBase64ToUint8Array(base64: string) {
 export async function getPushState(): Promise<PushState> {
   // A "Sign in as" tab can't use this device's notifications
   if (isSignedInAs()) return "unsupported";
+  // The iOS app sends Apple notifications itself
+  if (inIosApp()) return (await askApp<AppStatus>("status")).push;
   // iOS only exposes push to web apps launched from the home screen
   if (isIOS() && !isStandalone()) return "needs-install";
   if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
@@ -35,6 +38,7 @@ export async function getPushState(): Promise<PushState> {
 // Must be called from a user gesture (button tap) or iOS will refuse the permission prompt
 export async function enablePush(): Promise<PushState> {
   if (isSignedInAs()) return "unsupported";
+  if (inIosApp()) return askApp<AppPushState>("enablePush");
   const permission = await Notification.requestPermission();
   if (permission !== "granted") return permission === "denied" ? "denied" : "disabled";
 
@@ -55,6 +59,10 @@ export async function enablePush(): Promise<PushState> {
 }
 
 export async function disablePush() {
+  if (inIosApp()) {
+    await askApp("disablePush");
+    return;
+  }
   if (!("serviceWorker" in navigator)) return;
   const registration = await navigator.serviceWorker.getRegistration();
   const subscription = await registration?.pushManager.getSubscription();
@@ -70,6 +78,8 @@ export async function disablePush() {
 export async function syncPushSubscription() {
   // Never in a "Sign in as" tab: it would move this device's notifications to the person being viewed
   if (isSignedInAs()) return;
+  // The iOS app keeps its own Apple token up to date
+  if (inIosApp()) return;
   if (!("serviceWorker" in navigator) || !("Notification" in window)) return;
   if (Notification.permission !== "granted") return;
 

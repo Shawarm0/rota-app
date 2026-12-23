@@ -159,6 +159,7 @@ model User {
   swapRequestsTo   SwapRequest[]    @relation("SwapAcceptor")
   notifications    Notification[]
   pushTokens       PushToken[]
+  appDevices       AppDevice[]
   auditLogs        AuditLog[]
   sessions         Session[]
   storeAccess      StoreAccess[]
@@ -282,6 +283,26 @@ model PushToken {
   p256dh   String
   auth     String
   createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+// A phone running the Rota iOS app, signed in as this person. Its key lets the app's widget and
+// clock-in reminders read their coming shifts, and its Apple push token lets the server alert it.
+model AppDevice {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // SHA-256 of the key the app holds; the key itself is never stored
+  keyHash    String   @unique
+  // Apple's push token for the app on this phone, once notifications are allowed
+  apnsToken  String?  @unique
+  // Which Apple push service the token belongs to: "sandbox" (run from Xcode) or "production"
+  apnsEnv    String?
+  // What the phone calls itself, e.g. "iPhone"
+  name       String?
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
 
   @@index([userId])
 }
