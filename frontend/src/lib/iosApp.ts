@@ -5,58 +5,9 @@ import { isSignedInAs } from "./signInAs";
 // notifications, a next-shift widget and clock-in reminders at the store. The two talk through a
 // message bridge the app adds to the page. In a browser none of this exists and nothing here runs.
 
-interface Bridge {
-  postMessage: (message: unknown) => void;
-}
-
-declare global {
-  interface Window {
-    webkit?: { messageHandlers?: { rotaApp?: Bridge } };
-    // The app answers each question by calling this
-    __rotaAppReply?: (id: number, ok: boolean, value: unknown) => void;
-  }
-}
-
-const bridge = () => window.webkit?.messageHandlers?.rotaApp;
-
-// Inside the iOS app (not Safari, and not a home-screen web app)
-export const inIosApp = () => !!bridge();
-
-export type AppPushState = "enabled" | "disabled" | "denied";
-// "needs-always": on, but the phone only lets Rota see where it is while it's open
-export type AppReminderState = "on" | "off" | "needs-always" | "denied";
-
-export interface AppStatus {
-  // Who the app's widget and reminders are for; null when signed out
-  userId: string | null;
-  push: AppPushState;
-  reminders: AppReminderState;
-  version: string;
-}
-
-const waiting = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
-let nextId = 1;
-
-if (inIosApp()) {
-  window.__rotaAppReply = (id, ok, value) => {
-    const w = waiting.get(id);
-    if (!w) return;
-    waiting.delete(id);
-    if (ok) w.resolve(value);
-    else w.reject(new Error(typeof value === "string" && value ? value : "The app couldn't do that"));
-  };
-}
-
-// Ask the app to do something; it answers with a value or a message saying why not
-export function askApp<T>(action: string, payload?: unknown): Promise<T> {
-  const b = bridge();
-  if (!b) return Promise.reject(new Error("Only in the Rota app"));
-  const id = nextId++;
-  return new Promise<T>((resolve, reject) => {
-    waiting.set(id, { resolve: resolve as (v: unknown) => void, reject });
-    b.postMessage({ id, action, payload: payload ?? null });
-  });
-}
+export { askApp, inIosApp, haptic } from "./appBridge";
+export type { AppPushState, AppReminderState, AppStatus } from "./appBridge";
+import { askApp, inIosApp, type AppStatus } from "./appBridge";
 
 let linking: Promise<void> | null = null;
 

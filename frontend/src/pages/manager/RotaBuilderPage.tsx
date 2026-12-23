@@ -1210,7 +1210,7 @@ export function RotaBuilderPage() {
 
       {/* Phones: save and publish stay in reach above the tab bar */}
       {editable && !isDesktop && (
-        <div className="fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+76px)] z-40 flex items-center gap-2 rounded-card bg-ink py-2 pl-4 pr-2 text-white shadow-float">
+        <div className="fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+76px)] app-tabs:bottom-[calc(var(--app-tabbar,83px)+24px)] z-40 flex items-center gap-2 rounded-card bg-ink py-2 pl-4 pr-2 text-white shadow-float">
           <span className="flex flex-1 items-center gap-2 text-[13px] font-medium">
             <span className={clsx("h-[7px] w-[7px] rounded-full", changedElsewhere || saveError ? "bg-bad" : hasUnsavedChanges ? "animate-pulse bg-warn-light" : "bg-ok-bright")} />
             {changedElsewhere ? "Changed elsewhere" : saveError ? "Not saved" : hasUnsavedChanges ? "Saving…" : "All changes saved"}

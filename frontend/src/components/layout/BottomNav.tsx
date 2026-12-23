@@ -1,13 +1,12 @@
-import { NavLink, useLocation } from "react-router-dom";
+import { NavLink } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { LogOut, Menu, X, LifeBuoy } from "lucide-react";
-import { openSupport, useSupportConfig } from "../../lib/support";
+import { openSupport } from "../../lib/support";
 import clsx from "clsx";
-import { useAuthStore } from "../../stores/authStore";
 import { useLogout } from "../../hooks/useAuth";
-import { usePermissions } from "../../hooks/usePermissions";
 import { useNavCounts } from "../../hooks/useNavCounts";
-import { mobileTabs, roleLabel, type NavItem } from "../../lib/navigation";
+import { roleLabel, type NavItem } from "../../lib/navigation";
+import { usePhoneNav } from "../../hooks/usePhoneNav";
 import { Avatar } from "../ui/Avatar";
 
 function TabBadge({ item, counts }: { item: NavItem; counts: ReturnType<typeof useNavCounts> }) {
@@ -29,18 +28,8 @@ function TabBadge({ item, counts }: { item: NavItem; counts: ReturnType<typeof u
 // Phone navigation: four tabs for the screens people use most, and a More sheet for the rest
 export function BottomNav() {
   const [moreOpen, setMoreOpen] = useState(false);
-  const user = useAuthStore((s) => s.user);
-  const { isManager, isAssistantManager } = usePermissions();
-  const isSystemAdmin = user?.role === "SYSTEM_ADMIN";
-  const counts = useNavCounts();
   const logoutMutation = useLogout();
-  const { pathname } = useLocation();
-  const { tabs, more: allMore } = mobileTabs({ isOwner: user?.role === "OWNER", isManager, isAssistantManager, isSystemAdmin });
-  // Pages they've hidden from their sidebar are left out of More too (Settings always stays)
-  const hidden = new Set(user?.navLayout?.hidden ?? []);
-  const more = allMore.filter((i) => i.to === "/settings" || !hidden.has(i.to));
-  const moreActive = more.some((i) => pathname.startsWith(i.to));
-  const { data: support } = useSupportConfig();
+  const { user, isAssistantManager, counts, pathname, tabs, more, moreActive, support } = usePhoneNav();
 
   useEffect(() => setMoreOpen(false), [pathname]);
 

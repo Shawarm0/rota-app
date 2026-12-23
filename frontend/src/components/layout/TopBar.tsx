@@ -28,7 +28,7 @@ export function TopBar({ title, subtitle, eyebrow, actions }: TopBarProps) {
         <div className="flex items-center justify-between gap-4 md:items-end">
           <div className="min-w-0">
             {eyebrow && <p className="mb-0.5 text-[13px] text-fg-3 md:mb-1">{eyebrow}</p>}
-            <h1 className="truncate text-[22px] font-semibold leading-7 tracking-[-0.02em] text-fg md:text-[26px] md:leading-8 md:tracking-[-0.025em]">
+            <h1 className="truncate text-[22px] font-semibold leading-7 tracking-[-0.02em] text-fg md:text-[26px] md:leading-8 md:tracking-[-0.025em] max-md:ios:line-clamp-2 max-md:ios:whitespace-normal max-md:ios:text-[26px] max-md:ios:font-bold max-md:ios:leading-[31px] max-md:ios:tracking-normal">
               {title}
             </h1>
             {subtitle && <p className="mt-0.5 truncate text-[13px] text-fg-3">{subtitle}</p>}

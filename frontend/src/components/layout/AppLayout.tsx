@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { Navigate, Outlet, useLocation, useSearchParams } from "react-router-dom";
 import { Sidebar } from "./Sidebar";
 import { BottomNav } from "./BottomNav";
+import { AppTabBar } from "./AppTabBar";
 import { PushPrompt } from "./PushPrompt";
 import { useAuthStore } from "../../stores/authStore";
 import { syncPushSubscription } from "../../lib/push";
@@ -130,13 +131,13 @@ export function AppLayout() {
   return (
     <div className="min-h-screen bg-canvas md:flex">
       {isDesktop && <Sidebar />}
-      {/* On phones the page scrolls behind the tab bar, so leave room for it at the bottom */}
-      <main className="min-w-0 flex-1 pb-[calc(env(safe-area-inset-bottom)+92px)] md:pb-0">
+      {/* On phones the page scrolls behind the tab bar, so leave room for it at the bottom (the iPhone app's own bar is --app-tabbar tall) */}
+      <main className="min-w-0 flex-1 pb-[calc(env(safe-area-inset-bottom)+92px)] app-tabs:pb-[calc(var(--app-tabbar,83px)+40px)] md:pb-0">
         {/* The iPhone app asks for notifications itself when someone signs in */}
         {!isSystemAdmin && !signedInAs && !inIosApp() && <PushPrompt />}
         <Outlet key={themeVersion} />
       </main>
-      {!isDesktop && <BottomNav />}
+      {!isDesktop && (inIosApp() ? <AppTabBar /> : <BottomNav />)}
       {signedInAs && <SignedInAsBanner />}
       {!isSystemAdmin && <CommandPalette />}
       {canManageStaff && <PersonPanel />}

@@ -28,6 +28,8 @@ export interface NavItem {
   to: string;
   label: string;
   icon: LucideIcon;
+  // The matching SF Symbol, for the iPhone app's own tab bar
+  symbol: string;
   // Which count to show beside it, if any
   badge?: "cover" | "holidays" | "requests" | "notifications";
   // Match the path exactly (for routes that are a prefix of others)
@@ -48,29 +50,29 @@ export interface NavAccess {
 }
 
 const item = {
-  managerHome: { to: "/manager", label: "Home", icon: Home, end: true },
-  home: { to: "/dashboard", label: "Home", icon: Home },
-  myShifts: { to: "/my-shifts", label: "My shifts", icon: Clock },
-  calendar: { to: "/calendar", label: "Calendar", icon: Calendar },
-  shiftPot: { to: "/shift-pot", label: "Shift pot", icon: ShoppingBag },
-  holidays: { to: "/holidays", label: "Holidays", icon: Sun, badge: "holidays" },
-  rotaBuilder: { to: "/manager/rota-builder", label: "Rota builder", icon: CalendarPlus },
-  cover: { to: "/manager/shifts-to-cover", label: "Shifts to cover", icon: AlertCircle, badge: "cover" },
-  templates: { to: "/manager/shift-templates", label: "Templates", icon: LayoutTemplate },
-  employees: { to: "/manager/employees", label: "Employees", icon: Users },
-  reports: { to: "/manager/reports", label: "Reports", icon: BarChart3 },
-  timesheets: { to: "/manager/timesheets", label: "Timesheets", icon: Timer },
-  stores: { to: "/manager/stores", label: "Stores", icon: Store },
-  availability: { to: "/availability", label: "Availability", icon: CalendarCheck },
-  requests: { to: "/requests", label: "Requests", icon: Inbox, badge: "requests" },
-  notifications: { to: "/notifications", label: "Notifications", icon: Bell, badge: "notifications" },
-  settings: { to: "/settings", label: "Settings", icon: Settings },
-  admin: { to: "/admin", label: "Overview", icon: Shield, end: true },
-  adminBusinesses: { to: "/admin/businesses", label: "Businesses", icon: Building2 },
-  adminPeople: { to: "/admin/people", label: "People", icon: Users },
-  adminActivity: { to: "/admin/activity", label: "Activity", icon: History },
-  adminAnnounce: { to: "/admin/announce", label: "Announcements", icon: Megaphone },
-  adminSystem: { to: "/admin/system", label: "System", icon: Server },
+  managerHome: { to: "/manager", label: "Home", icon: Home, symbol: "house", end: true },
+  home: { to: "/dashboard", label: "Home", icon: Home, symbol: "house" },
+  myShifts: { to: "/my-shifts", label: "My shifts", icon: Clock, symbol: "clock" },
+  calendar: { to: "/calendar", label: "Calendar", icon: Calendar, symbol: "calendar" },
+  shiftPot: { to: "/shift-pot", label: "Shift pot", icon: ShoppingBag, symbol: "bag" },
+  holidays: { to: "/holidays", label: "Holidays", icon: Sun, symbol: "sun.max", badge: "holidays" },
+  rotaBuilder: { to: "/manager/rota-builder", label: "Rota builder", icon: CalendarPlus, symbol: "calendar.badge.plus" },
+  cover: { to: "/manager/shifts-to-cover", label: "Shifts to cover", icon: AlertCircle, symbol: "exclamationmark.circle", badge: "cover" },
+  templates: { to: "/manager/shift-templates", label: "Templates", icon: LayoutTemplate, symbol: "rectangle.3.group" },
+  employees: { to: "/manager/employees", label: "Employees", icon: Users, symbol: "person.2" },
+  reports: { to: "/manager/reports", label: "Reports", icon: BarChart3, symbol: "chart.bar" },
+  timesheets: { to: "/manager/timesheets", label: "Timesheets", icon: Timer, symbol: "timer" },
+  stores: { to: "/manager/stores", label: "Stores", icon: Store, symbol: "storefront" },
+  availability: { to: "/availability", label: "Availability", icon: CalendarCheck, symbol: "calendar.badge.checkmark" },
+  requests: { to: "/requests", label: "Requests", icon: Inbox, symbol: "tray", badge: "requests" },
+  notifications: { to: "/notifications", label: "Notifications", icon: Bell, symbol: "bell", badge: "notifications" },
+  settings: { to: "/settings", label: "Settings", icon: Settings, symbol: "gearshape" },
+  admin: { to: "/admin", label: "Overview", icon: Shield, symbol: "shield", end: true },
+  adminBusinesses: { to: "/admin/businesses", label: "Businesses", icon: Building2, symbol: "building.2" },
+  adminPeople: { to: "/admin/people", label: "People", icon: Users, symbol: "person.2" },
+  adminActivity: { to: "/admin/activity", label: "Activity", icon: History, symbol: "clock.arrow.circlepath" },
+  adminAnnounce: { to: "/admin/announce", label: "Announcements", icon: Megaphone, symbol: "megaphone" },
+  adminSystem: { to: "/admin/system", label: "System", icon: Server, symbol: "server.rack" },
 } satisfies Record<string, NavItem>;
 
 // Sidebar groups for desktop

@@ -1,4 +1,5 @@
 import clsx from "clsx";
+import { haptic } from "../../lib/appBridge";
 
 interface SegmentedProps<T extends string> {
   options: { value: T; label: React.ReactNode }[];
@@ -21,7 +22,10 @@ export function Segmented<T extends string>({ options, value, onChange, label, c
             type="button"
             role="radio"
             aria-checked={active}
-            onClick={() => onChange(o.value)}
+            onClick={() => {
+              if (o.value !== value) haptic("selection");
+              onChange(o.value);
+            }}
             className={clsx(
               "flex-1 whitespace-nowrap rounded-lg px-3.5 font-medium transition-colors",
               size === "sm" ? "h-7 text-[13px]" : "h-[30px] text-[13px]",

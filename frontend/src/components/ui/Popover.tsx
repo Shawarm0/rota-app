@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import clsx from "clsx";
+import { appTabBarCover } from "../../lib/appBridge";
 
 interface PopoverProps {
   open: boolean;
@@ -36,7 +37,8 @@ export function Popover({ open, onClose, anchorRef, children, className, align =
       const ph = panel.offsetHeight;
       const pw = matchWidth ? Math.max(r.width, 220) : panel.offsetWidth;
       const vw = window.innerWidth;
-      const vh = window.innerHeight;
+      // Kept clear of the iPhone app's tab bar, which sits over the bottom of the page
+      const vh = window.innerHeight - appTabBarCover();
       if (side === "right") {
         setPos({ top: Math.min(Math.max(8, r.bottom - ph), vh - ph - 8), left: Math.min(r.right + 10, vw - pw - 8) });
         return;

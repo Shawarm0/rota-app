@@ -1,5 +1,6 @@
 import { useId } from "react";
 import clsx from "clsx";
+import { haptic } from "../../lib/appBridge";
 
 interface SwitchProps {
   checked: boolean;
@@ -25,7 +26,10 @@ export function Switch({ checked, onChange, label, description, disabled, classN
         role="switch"
         aria-checked={checked}
         disabled={disabled}
-        onClick={() => onChange(!checked)}
+        onClick={() => {
+          haptic("selection");
+          onChange(!checked);
+        }}
         className={clsx(
           "relative mt-0.5 inline-flex h-6 w-10 flex-shrink-0 items-center rounded-full transition-colors",
           checked ? "bg-iris" : "bg-line-strong",

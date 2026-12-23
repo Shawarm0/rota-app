@@ -303,3 +303,30 @@ html.dark .hatch-open {
 html.dark aside .text-line-strong {
   color: #d5d8de;
 }
+
+/*
+ * Inside the Rota iPhone app only: lib/appBridge.ts adds .ios-app, which the website never has.
+ * The phone's own font, and none of the web's grey tap flashes, text selection or link callouts.
+ */
+@custom-variant ios (&:where(.ios-app, .ios-app *));
+/* The app's own tab bar is showing (AppTabBar); it's --app-tabbar tall, from the bottom of the screen */
+@custom-variant app-tabs (&:where(.app-tabs, .app-tabs *));
+
+html.ios-app {
+  --font-sans: -apple-system, system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+html.ios-app :is(input, textarea, select, [contenteditable="true"]) {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+
+/* Buttons and links dim while pressed, as native ones do */
+html.ios-app :is(button, a[href], [role="button"]):not(:disabled, [role="switch"]):active {
+  opacity: 0.6;
+}

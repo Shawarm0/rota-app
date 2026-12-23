@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { CheckCircle, XCircle, AlertCircle, X } from "lucide-react";
 import clsx from "clsx";
+import { haptic } from "../../lib/appBridge";
 
 interface ToastAction {
   label: string;
@@ -42,6 +43,9 @@ export const useToastStore = create<ToastState>((set) => ({
 }));
 
 export function toast(message: string, type: Toast["type"] = "info", options?: ToastOptions) {
+  // In the iPhone app, done and failed are felt as well as seen
+  if (type === "success") haptic("success");
+  else if (type === "error") haptic("error");
   useToastStore.getState().addToast(message, type, options);
 }
 
@@ -91,7 +95,7 @@ export function ToastContainer() {
   if (toasts.length === 0) return null;
 
   return (
-    <div className="fixed top-3 inset-x-3 z-[100] flex flex-col gap-2 sm:inset-x-auto sm:top-4 sm:right-4 sm:w-[360px]">
+    <div className="fixed top-3 ios:top-[calc(env(safe-area-inset-top)+6px)] inset-x-3 z-[100] flex flex-col gap-2 sm:inset-x-auto sm:top-4 sm:right-4 sm:w-[360px]">
       {toasts.map((t) => (
         <ToastItem key={t.id} toast={t} onRemove={() => removeToast(t.id)} />
       ))}
