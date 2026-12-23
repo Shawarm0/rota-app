@@ -119,7 +119,8 @@ export function PhonePerson({ person, loading, canEdit, isOwner, canRemovePhoto,
   const today = toDateString(new Date());
   const later = toDateString(addDays(new Date(), 120));
   const { data: holidays } = useApprovedHolidays(today, later, !!id);
-  const { data: rules } = useTeamAvailability(today, later, !!id);
+  // The server gives availability for up to 100 days at a time
+  const { data: rules } = useTeamAvailability(today, toDateString(addDays(new Date(), 90)), !!id);
   const { data: rates } = usePayRates(isOwner && !!id);
   const back = { to: "/manager/employees", label: "Team" };
 

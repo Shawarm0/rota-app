@@ -205,6 +205,33 @@
   }
 }
 
+/* A dialog's buttons on phones: big and sharing the width, like the phone screens' own (BigButton) */
+@media (max-width: 639px) {
+  /* A group of buttons shares the row with the rest, unless it stacks them */
+  .modal-footer {
+    flex-wrap: wrap;
+  }
+  .modal-footer div:not([class*="flex-col"]) {
+    display: contents;
+  }
+  .modal-footer > div[class*="flex-col"] {
+    width: 100%;
+  }
+  .modal-footer > div[class*="flex-col"] button {
+    width: 100%;
+    flex: none;
+  }
+  .modal-footer button {
+    flex: 1 1 0%;
+    height: 48px;
+    border-radius: 13px;
+    font-size: 16px;
+    font-weight: 600;
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+}
+
 /* iOS zooms in on any field under 16px when it's focused, and the app stays zoomed */
 @media (max-width: 767px) {
   input,

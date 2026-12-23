@@ -256,7 +256,8 @@ export function NotificationsCard() {
 }
 
 // A private link calendar apps subscribe to, so shifts show up in Google, Apple or Outlook calendars
-export function CalendarFeedCard() {
+// The feed's link and switching it on, off or to a new link; shared with the phone's page
+export function useCalendarFeed() {
   const user = useAuthStore((s) => s.user);
   const setUser = useAuthStore((s) => s.setUser);
   const [copied, setCopied] = useState(false);
@@ -285,6 +286,21 @@ export function CalendarFeedCard() {
       toast("Copy the link by hand: select it and copy", "info");
     }
   };
+  // A new link stops the old one working, so it's asked first
+  const renew = async () => {
+    const ok = await confirmAction({
+      title: "Make a new link?",
+      body: "The current link stops working. Calendars using it need the new link.",
+      confirmLabel: "Make new link",
+      tone: "default",
+    });
+    if (ok) turnOn.mutate();
+  };
+  return { token, url, webcal, copied, copy, turnOn, turnOff, renew };
+}
+
+export function CalendarFeedCard() {
+  const { token, url, webcal, copied, copy, turnOn, turnOff, renew } = useCalendarFeed();
 
   return (
     <Card padding={false} id="calendar" className="scroll-mt-6">
@@ -325,15 +341,7 @@ export function CalendarFeedCard() {
             <button
               type="button"
               className="inline-flex items-center gap-1.5 font-medium text-iris hover:text-iris-hover"
-              onClick={async () => {
-                const ok = await confirmAction({
-                  title: "Make a new link?",
-                  body: "The current link stops working. Calendars using it need the new link.",
-                  confirmLabel: "Make new link",
-                  tone: "default",
-                });
-                if (ok) turnOn.mutate();
-              }}
+              onClick={renew}
             >
               <RefreshCw className="h-3.5 w-3.5" /> Make a new link
             </button>

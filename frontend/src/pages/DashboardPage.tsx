@@ -119,7 +119,7 @@ export function DashboardPage() {
                   </button>
                 )}
                 <Link to="/calendar" className="flex h-[42px] items-center justify-center rounded-xl bg-white text-sm font-medium text-fg hover:bg-canvas">
-                  View calendar
+                  {isDesktop ? "View calendar" : "Full schedule"}
                 </Link>
               </div>
             </section>
@@ -161,7 +161,7 @@ export function DashboardPage() {
           <Card padding={false} className="overflow-hidden">
             <CardHeader
               title="Coming up"
-              actions={<Link to="/my-shifts" className="text-[13px] font-medium text-iris hover:text-iris-hover">All shifts</Link>}
+              actions={<Link to="/my-shifts" className="text-[13px] font-medium text-iris hover:text-iris-hover max-md:-my-3 max-md:px-1 max-md:py-3">All shifts</Link>}
               className="pb-1"
             />
             {isLoading ? (

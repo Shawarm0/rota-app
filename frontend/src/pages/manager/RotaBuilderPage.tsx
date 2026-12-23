@@ -32,7 +32,9 @@ import { addDays, toDateString, formatShortDate, formatRange, fromDateString, ge
 import { rotaEnd, weeksLabel } from "../../lib/rotaLength";
 import { formatHours, partOfDay, shiftHours, toHours } from "../../lib/time";
 import { SHIFT_CHIP_COLORS, PENDING_CHIP_COLORS } from "../../lib/constants";
-import { AlertTriangle, CalendarPlus, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, Copy, Plus, RotateCcw, Send, Target, Trash2, Undo2 } from "lucide-react";
+import { AlertTriangle, CalendarPlus, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, Copy, Ellipsis, Plus, RotateCcw, Send, Target, Trash2, Undo2 } from "lucide-react";
+import { ActionSheet } from "../../phone/ActionSheet";
+import { BarButton } from "../../phone/ui";
 import type { Rota, Shift, ShiftStatus, User } from "../../types";
 import clsx from "clsx";
 import { PersonLink } from "../../components/people/PersonLink";
@@ -137,6 +139,7 @@ export function RotaBuilderPage() {
   const createRota = useCreateRota();
   const publishRota = usePublishRota();
   const deleteRota = useDeleteRota();
+  const [phoneMenu, setPhoneMenu] = useState(false);
   const { weeksFor } = useRotaLength();
   const syncShifts = useSyncShifts();
   const setStaffTargets = useSetStaffTargets();
@@ -830,12 +833,32 @@ export function RotaBuilderPage() {
 
   return (
     <>
-      <TopBar eyebrow={selectedRota ? "Rota builder" : undefined} title={rotaTitle} actions={isDesktop ? saveActions : undefined} />
+      <TopBar
+        eyebrow={selectedRota ? "Rota builder" : undefined}
+        title={rotaTitle}
+        actions={isDesktop ? saveActions : undefined}
+        phoneRight={
+          <BarButton label="Rota options" onClick={() => setPhoneMenu(true)}>
+            <Ellipsis />
+          </BarButton>
+        }
+      />
+      {/* On phones the rota's actions are in "…", leaving the pickers the whole row */}
+      <ActionSheet
+        open={phoneMenu}
+        onClose={() => setPhoneMenu(false)}
+        title={selectedRota ? rotaTitle : undefined}
+        items={[
+          { label: "Copy last rota", icon: Copy, onSelect: copyPrevious, hidden: !(editable && previousRota), disabled: copying },
+          { label: "New rota", icon: Plus, onSelect: openNewRota },
+          { label: "Delete rota", icon: Trash2, onSelect: handleDeleteRota, danger: true, hidden: !editable },
+        ]}
+      />
 
       <div className="flex max-w-[1600px] flex-col gap-4 px-4 pb-32 pt-3 md:px-8 md:pb-10 md:pt-0">
         {/* Toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2 max-md:w-full max-md:flex-nowrap">
             <StorePicker screen="rota" />
             <div className="relative min-w-0 flex-1 sm:flex-none">
               <select
@@ -859,9 +882,10 @@ export function RotaBuilderPage() {
                 {selectedRota.location.name}
               </span>
             )}
-            {statusPill}
+            {/* Phones show whether a draft is saved in the bar at the bottom */}
+            {(isDesktop || !isDraft) && statusPill}
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="hidden flex-wrap items-center gap-2 md:flex">
             {editable && previousRota && (
               <Button variant="secondary" onClick={copyPrevious} loading={copying} title={`Copy the shifts from ${formatRange(previousRota.startDate, previousRota.endDate)}`}>
                 {!copying && <Copy className="h-4 w-4" />} Copy last rota

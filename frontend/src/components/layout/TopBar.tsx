@@ -5,6 +5,9 @@ import { useAuthStore } from "../../stores/authStore";
 import { Avatar } from "../ui/Avatar";
 import { useOverlays } from "../../lib/overlays";
 import { useIsDesktop } from "../../hooks/useMediaQuery";
+import { PushPrompt } from "./PushPrompt";
+import { signedInAs } from "../../lib/signInAs";
+import { inIosApp } from "../../lib/appBridge";
 import { LargeTitle, PhoneNavBar, useScrolledPast } from "../../phone/ui";
 
 interface TopBarProps {
@@ -15,11 +18,13 @@ interface TopBarProps {
   actions?: React.ReactNode;
   // Home: on phones, search, notifications and the signed-in person sit in its top corner (and only there)
   home?: boolean;
+  // Phones: an action in the top bar's corner (a "…" menu, say), on pages other than Home
+  phoneRight?: React.ReactNode;
 }
 
 // Page header. Desktop: large title with actions on the right. Phone: a large title that tucks into the
 // top bar as the page scrolls, as in iPhone apps, with the actions on their own row underneath.
-export function TopBar({ title, subtitle, eyebrow, actions, home }: TopBarProps) {
+export function TopBar({ title, subtitle, eyebrow, actions, home, phoneRight }: TopBarProps) {
   const user = useAuthStore((s) => s.user);
   // The system admin doesn't get notifications
   const isSystemAdmin = user?.role === "SYSTEM_ADMIN";
@@ -36,7 +41,7 @@ export function TopBar({ title, subtitle, eyebrow, actions, home }: TopBarProps)
           title={title}
           showTitle={past}
           right={
-            home && (
+            home ? (
               <>
                 {!isSystemAdmin && (
                   <button type="button" onClick={() => setSearchOpen(true)} aria-label="Search" className={round}>
@@ -55,10 +60,14 @@ export function TopBar({ title, subtitle, eyebrow, actions, home }: TopBarProps)
                   </Link>
                 )}
               </>
+            ) : (
+              phoneRight
             )
           }
         />
         <LargeTitle innerRef={titleRef} title={title} eyebrow={eyebrow} subtitle={subtitle} />
+        {/* Home is where phones are asked about notifications */}
+        {home && !isSystemAdmin && !signedInAs && !inIosApp() && <PushPrompt phone />}
         {actions && <div className="flex flex-wrap items-center gap-2 px-4 pb-1 [&>*]:flex-1">{actions}</div>}
       </>
     );

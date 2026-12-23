@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import { Card, CardHeader } from "../ui/Card";
 import { Switch } from "../ui/Switch";
+import { Group, Row } from "../../phone/ui";
 import { toast } from "../ui/Toast";
 import { askApp, type AppReminderState, type AppStatus } from "../../lib/iosApp";
 import { term } from "../../lib/terms";
 
 // What only the iOS app does: a reminder to clock in on arriving for a shift, and the next-shift widget.
 // Only shown inside the app.
-export function IphoneAppCard() {
+export function IphoneAppCard({ phone }: { phone?: boolean } = {}) {
   const [reminders, setReminders] = useState<AppReminderState | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -32,6 +33,31 @@ export function IphoneAppCard() {
       setBusy(false);
     }
   };
+
+  const fix = (reminders === "needs-always" || reminders === "denied") && (
+    <>
+      {reminders === "denied"
+        ? "Rota isn't allowed to use your location. "
+        : `To remind you on arrival, Rota needs your location even when it's closed. Until then you'll be reminded when shifts start. `}
+      <button type="button" className="font-medium text-iris" onClick={() => askApp("openSettings").catch(() => {})}>
+        Open Settings
+      </button>{" "}
+      and set Location to <span className="font-medium">Always</span>.
+    </>
+  );
+
+  // The phone's page: grouped lists, as the rest of Settings is there
+  if (phone)
+    return (
+      <>
+        <Group footer={fix || `A nudge to clock in when you get to the ${term.store} for a shift, or when it starts if the ${term.store} hasn't set where it is.`}>
+          <Switch size="lg" className="px-4 py-3.5" label="Clock-in reminders" checked={reminders !== null && reminders !== "off"} disabled={reminders === null || busy} onChange={toggle} />
+        </Group>
+        <Group header="Next shift widget" footer="Touch and hold your Home Screen or Lock Screen, tap Edit, then Add Widget, and search for Rota.">
+          <Row title="Shows your next shift and when to clock in" />
+        </Group>
+      </>
+    );
 
   return (
     <Card padding={false} id="iphone" className="scroll-mt-6">

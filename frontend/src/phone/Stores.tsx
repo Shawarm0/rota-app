@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { useParams } from "react-router-dom";
-import { Plus, Store, Tag, Trash2, Users } from "lucide-react";
-import { PhonePage, BarButton, Group, Row, PhoneEmpty, PhoneLoading } from "./ui";
+import { MapPin, PoundSterling, Plus, Store, Tag, Trash2, Users } from "lucide-react";
+import { PhonePage, BarButton, FieldRow, Group, Row, PhoneEmpty, PhoneLoading } from "./ui";
 import { PhoneSheet } from "./PhoneSheet";
 import { useGoBack } from "./nav";
-import { Input } from "../components/ui/Input";
-import { StoreBudgets } from "../components/pay/StoreBudgets";
-import { StoreClockAreas } from "../components/pay/StoreClockAreas";
+import { ClockAreaModal } from "../components/pay/StoreClockAreas";
+import { useSetBudget } from "../hooks/useTime";
+import { parsePounds } from "../lib/money";
 import { CategoriesCard } from "../pages/manager/StoresPage";
 import { confirmAction } from "../lib/confirm";
 import { useTabStores } from "../hooks/useTabStores";
@@ -95,7 +95,9 @@ export function PhoneStores() {
         }
       >
         <div className="pt-2">
-          <Input id="phoneNewStore" label="Name" placeholder={`e.g. High Street`} value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+          <Group>
+            <FieldRow label="Name" value={name} onChange={setName} placeholder="e.g. High Street" maxLength={100} autoFocus />
+          </Group>
         </div>
       </PhoneSheet>
     </PhonePage>
@@ -114,6 +116,10 @@ export function PhoneStore() {
   const deleteLocation = useDeleteLocation();
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState("");
+  const [placing, setPlacing] = useState(false);
+  const [budgeting, setBudgeting] = useState(false);
+  const [budget, setBudget] = useState("");
+  const saveBudget = useSetBudget();
   const back = { to: "/manager/stores", label: term.Stores };
 
   if (id === "categories") {
@@ -169,16 +175,64 @@ export function PhoneStore() {
         />
         <Row title="Employees" value={String(store._count?.users || 0)} />
       </Group>
-      <div className="mb-6 flex flex-col gap-5 rounded-card bg-white px-4 py-4 [&>section:first-child]:border-t-0 [&>section:first-child]:pt-0">
-        <StoreClockAreas stores={[store]} />
-        <StoreBudgets stores={[store]} />
-      </div>
+      <Group footer="Staff can only clock in when they're there. The rota builder shows each week's labour cost against the budget.">
+        <Row
+          icon={MapPin}
+          title="Clock-in location"
+          value={store.latitude != null && store.longitude != null ? `Within ${store.clockRadiusMeters ?? 100} m` : "Anywhere"}
+          onClick={() => setPlacing(true)}
+          chevron
+        />
+        <Row
+          icon={PoundSterling}
+          title="Weekly wage budget"
+          value={store.weeklyBudgetPence == null ? "None" : `£${(store.weeklyBudgetPence / 100).toLocaleString("en-GB")}`}
+          onClick={() => {
+            setBudget(store.weeklyBudgetPence == null ? "" : String(store.weeklyBudgetPence / 100));
+            setBudgeting(true);
+          }}
+          chevron
+        />
+      </Group>
       {!lockedHere && (
         <Group>
           <Row icon={Trash2} title={`Delete ${term.store}`} tone="danger" onClick={remove} />
         </Group>
       )}
 
+      <ClockAreaModal store={placing ? store : null} onClose={() => setPlacing(false)} />
+      <PhoneSheet
+        open={budgeting}
+        onClose={() => setBudgeting(false)}
+        title="Weekly wage budget"
+        dirty={budget !== (store.weeklyBudgetPence == null ? "" : String(store.weeklyBudgetPence / 100))}
+        right={
+          <BarButton
+            strong
+            disabled={(!!budget.trim() && parsePounds(budget) === null) || saveBudget.isPending}
+            onClick={() => saveBudget.mutate({ locationId: store.id, pence: budget.trim() ? parsePounds(budget) : null }, { onSuccess: () => setBudgeting(false) })}
+          >
+            Save
+          </BarButton>
+        }
+      >
+        <div className="pt-2">
+          <Group footer={budget.trim() && parsePounds(budget) === null ? <span className="text-bad">Enter an amount like 2500</span> : "What the store aims to spend on wages a week. Leave empty for no budget."}>
+            <label className="flex min-h-[50px] items-center gap-1 px-4">
+              <span className="text-[16px] text-fg-3">£</span>
+              <input
+                inputMode="decimal"
+                value={budget}
+                onChange={(e) => setBudget(e.target.value)}
+                placeholder="No budget"
+                autoFocus
+                aria-label="Weekly wage budget in pounds"
+                className="tnum h-[50px] min-w-0 flex-1 bg-transparent text-[16px] text-fg outline-none placeholder:text-fg-3/80"
+              />
+            </label>
+          </Group>
+        </div>
+      </PhoneSheet>
       <PhoneSheet
         open={renaming}
         onClose={() => setRenaming(false)}
@@ -195,7 +249,9 @@ export function PhoneStore() {
         }
       >
         <div className="pt-2">
-          <Input id="phoneStoreName" label="Name" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+          <Group>
+            <FieldRow label="Name" value={name} onChange={setName} maxLength={100} autoFocus />
+          </Group>
         </div>
       </PhoneSheet>
     </PhonePage>
