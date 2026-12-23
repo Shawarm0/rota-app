@@ -91,6 +91,7 @@ export function ShiftTemplatesPage() {
       confirmLabel: "Delete template",
     });
     if (ok) deleteTemplate.mutate(t.id);
+    return ok;
   };
 
   return (
@@ -184,12 +185,20 @@ export function ShiftTemplatesPage() {
         dirty={form.formState.isDirty}
         title={editing === "new" ? "New template" : "Edit template"}
         footer={
+          <>
+          {/* Phones delete from here too, as a swipe isn't the only way to do it */}
+          {!isDesktop && editing && editing !== "new" && (
+            <Button variant="danger-ghost" type="button" className="px-2" onClick={async () => (await remove(editing)) && setEditing(null)}>
+              Delete
+            </Button>
+          )}
           <div className="ml-auto flex gap-2">
             <Button variant="secondary" type="button" onClick={() => setEditing(null)}>Cancel</Button>
             <Button type="submit" form="template-form" loading={createTemplate.isPending || updateTemplate.isPending}>
               {editing === "new" ? "Create template" : "Save changes"}
             </Button>
           </div>
+          </>
         }
       >
         <form id="template-form" onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">

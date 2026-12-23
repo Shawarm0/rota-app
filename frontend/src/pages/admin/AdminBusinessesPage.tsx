@@ -11,6 +11,7 @@ import { ListSkeleton } from "../../components/ui/Skeleton";
 import { compactFieldClass } from "../../components/ui/styles";
 import {
   ActivityModal,
+  AddOwnerModal,
   DeleteBusinessModal,
   OwnerFields,
   RenameBusinessModal,
@@ -18,7 +19,6 @@ import {
 } from "../../components/admin/AdminDialogs";
 import { footerClass, whenText } from "../../lib/adminFormat";
 import { useBusinesses, useCreateBusiness } from "../../hooks/useBusinesses";
-import { useCreateUser } from "../../hooks/useUsers";
 import { useSignInAs } from "../../hooks/useAdmin";
 import type { BusinessSummary } from "../../api/business.api";
 import { Plus, MapPin, UserPlus, History, Pencil, Trash2, LogIn, Search, ArrowRight } from "lucide-react";
@@ -31,7 +31,6 @@ export function AdminBusinessesPage() {
   const isDesktop = useIsDesktop();
   const { data: businesses, isLoading } = useBusinesses();
   const createBusiness = useCreateBusiness();
-  const createUser = useCreateUser();
   const signInAs = useSignInAs();
   const [search, setSearch] = useState("");
   const [showNew, setShowNew] = useState(false);
@@ -40,7 +39,6 @@ export function AdminBusinessesPage() {
   const [renaming, setRenaming] = useState<BusinessSummary | null>(null);
   const [deleting, setDeleting] = useState<BusinessSummary | null>(null);
   const businessForm = useForm<OwnerForm>();
-  const ownerForm = useForm<OwnerForm>();
 
   const shown = (businesses ?? []).filter((b) =>
     `${b.name} ${b.users.map((o) => `${o.firstName} ${o.lastName} ${o.email}`).join(" ")} ${b.locations.map((l) => l.name).join(" ")}`
@@ -168,29 +166,7 @@ export function AdminBusinessesPage() {
         </form>
       </Modal>
 
-      <Modal
-        open={!!ownerFor}
-        onClose={() => setOwnerFor(null)}
-        dirty={ownerForm.formState.isDirty}
-        title={`Add owner · ${ownerFor?.name ?? ""}`}
-        footer={
-          <div className={footerClass}>
-            <Button variant="secondary" type="button" onClick={() => setOwnerFor(null)}>Cancel</Button>
-            <Button type="submit" form="admin-add-owner" loading={createUser.isPending}>Add owner</Button>
-          </div>
-        }
-      >
-        <form
-          id="admin-add-owner"
-          className="flex flex-col gap-4"
-          onSubmit={ownerForm.handleSubmit(({ name: _name, ...data }) =>
-            ownerFor &&
-            createUser.mutate({ ...data, role: "OWNER", businessId: ownerFor.id }, { onSuccess: () => { setOwnerFor(null); ownerForm.reset(); } }),
-          )}
-        >
-          <OwnerFields register={ownerForm.register} />
-        </form>
-      </Modal>
+      <AddOwnerModal business={ownerFor} onClose={() => setOwnerFor(null)} />
 
       <ActivityModal businessId={activityFor?.id ?? null} businessName={activityFor?.name ?? ""} onClose={() => setActivityFor(null)} />
       <RenameBusinessModal business={renaming} onClose={() => setRenaming(null)} />

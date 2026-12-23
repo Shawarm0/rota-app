@@ -9,7 +9,7 @@ import { ListSkeleton } from "../../components/ui/Skeleton";
 import { PasswordField } from "../../components/ui/PasswordField";
 import { toast } from "../../components/ui/Toast";
 import { confirmAction } from "../../lib/confirm";
-import { useResetPassword } from "../../hooks/useUsers";
+import { useCreateUser, useResetPassword } from "../../hooks/useUsers";
 import { useDeleteBusiness, useBusinessActivity, useDeleteBusinessActivity, useRenameBusiness } from "../../hooks/useBusinesses";
 import type { BusinessSummary } from "../../api/business.api";
 import * as userApi from "../../api/user.api";
@@ -43,6 +43,37 @@ export function OwnerFields({ register }: { register: UseFormRegister<OwnerForm>
 }
 
 // A business's activity log, where entries can be ticked and deleted, or the whole log cleared
+// Adds an owner to a business that has none, or another one
+export function AddOwnerModal({ business, onClose }: { business: { id: string; name: string } | null; onClose: () => void }) {
+  const createUser = useCreateUser();
+  const ownerForm = useForm<OwnerForm>();
+  return (
+    <Modal
+      open={!!business}
+      onClose={onClose}
+      dirty={ownerForm.formState.isDirty}
+      title={`Add owner · ${business?.name ?? ""}`}
+      footer={
+        <div className={footerClass}>
+          <Button variant="secondary" type="button" onClick={onClose}>Cancel</Button>
+          <Button type="submit" form="admin-add-owner" loading={createUser.isPending}>Add owner</Button>
+        </div>
+      }
+    >
+      <form
+        id="admin-add-owner"
+        className="flex flex-col gap-4"
+        onSubmit={ownerForm.handleSubmit(({ name: _name, ...data }) =>
+          business &&
+          createUser.mutate({ ...data, role: "OWNER", businessId: business.id }, { onSuccess: () => { onClose(); ownerForm.reset(); } }),
+        )}
+      >
+        <OwnerFields register={ownerForm.register} />
+      </form>
+    </Modal>
+  );
+}
+
 export function ActivityModal({ businessId, businessName, onClose }: { businessId: string | null; businessName: string; onClose: () => void }) {
   const { data, isLoading } = useBusinessActivity(businessId);
   const deleteActivity = useDeleteBusinessActivity();

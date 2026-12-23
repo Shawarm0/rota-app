@@ -16,6 +16,7 @@ import { ArrowLeft, LogIn, Monitor, CalendarDays, Sun, History, BadgeCheck } fro
 import { term } from "../../lib/terms";
 import { useIsDesktop } from "../../hooks/useMediaQuery";
 import { PhoneAdminPerson, PhoneAdminPersonLoading } from "../../phone/Admin";
+import { useGoBack } from "../../phone/nav";
 
 const dayText = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 
@@ -36,6 +37,9 @@ export function AdminPersonPage() {
   const { data: p, isLoading, isError } = useAdminPerson(id);
   const actions = usePersonActions();
   const endSession = useEndSession();
+  const home = p?.business ? `/admin/businesses/${p.business.id}` : "/admin/people";
+  // A phone steps back to the page it came from, as an app does; desktop goes to the business
+  const goBack = useGoBack(home);
 
   if (isLoading) return isDesktop ? <ListSkeleton rows={4} /> : <PhoneAdminPersonLoading />;
   if (isError || !p) {
@@ -53,7 +57,7 @@ export function AdminPersonPage() {
       body: "It goes back to the sign-in page within a few minutes.",
       confirmLabel: "Sign out",
     }).then((ok) => ok && endSession.mutate(sessionId));
-  const items = actions.items(p, { view: false, afterDelete: () => navigate(p.business ? `/admin/businesses/${p.business.id}` : "/admin/people") });
+  const items = actions.items(p, { view: false, afterDelete: () => (isDesktop ? navigate(home, { replace: true }) : goBack()) });
 
   return (
     <>

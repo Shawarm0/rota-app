@@ -11,7 +11,7 @@ import { Menu } from "../../components/ui/Menu";
 import { ListSkeleton } from "../../components/ui/Skeleton";
 import { compactFieldClass } from "../../components/ui/styles";
 import { confirmAction } from "../../lib/confirm";
-import { DeleteBusinessModal, RenameBusinessModal } from "../../components/admin/AdminDialogs";
+import { AddOwnerModal, DeleteBusinessModal, RenameBusinessModal } from "../../components/admin/AdminDialogs";
 import { usePersonActions } from "../../components/admin/usePersonActions";
 import { ActivityList, StatGrid, StatTile } from "../../components/admin/AdminParts";
 import { footerClass, roleBadge, roleText, whenText } from "../../lib/adminFormat";
@@ -25,11 +25,12 @@ import {
   useSignOutBusiness,
 } from "../../hooks/useAdmin";
 import { useBusinesses } from "../../hooks/useBusinesses";
-import { ArrowLeft, Download, LogIn, LogOut, MapPin, Pencil, Plus, Store, Trash2, Users, CalendarDays, History } from "lucide-react";
+import { ArrowLeft, Download, LogIn, LogOut, MapPin, Pencil, Plus, Store, Trash2, Users, CalendarDays, History, UserPlus } from "lucide-react";
 import { term } from "../../lib/terms";
 import type { MenuItem } from "../../components/ui/Menu";
 import { useIsDesktop } from "../../hooks/useMediaQuery";
 import { PhoneAdminBusiness, PhoneAdminBusinessLoading } from "../../phone/Admin";
+import { useGoBack } from "../../phone/nav";
 
 const rangeText = (start: string, end: string) => {
   const s = new Date(start);
@@ -55,6 +56,8 @@ export function AdminBusinessPage() {
   const [storeDialog, setStoreDialog] = useState<{ id?: string; name: string } | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [addingOwner, setAddingOwner] = useState(false);
+  const goBack = useGoBack("/admin/businesses");
   const [search, setSearch] = useState("");
   const summary = summaries?.find((s) => s.id === id) ?? null;
 
@@ -273,7 +276,8 @@ export function AdminBusinessPage() {
           onRenameStore={(s) => setStoreDialog({ id: s.id, name: s.name })}
           onDeleteStore={removeStore}
           onExport={() => exportData.mutate({ id: b.id, name: b.name })}
-          menu={menu}
+          // Desktop adds owners from the list of businesses; a phone has no other tap to it
+          menu={[{ label: "Add owner", icon: UserPlus, onSelect: () => setAddingOwner(true) }, ...menu]}
         />
       )}
 
@@ -307,7 +311,8 @@ export function AdminBusinessPage() {
         </form>
       </Modal>
       <RenameBusinessModal business={renaming ? summary : null} onClose={() => setRenaming(false)} />
-      <DeleteBusinessModal business={deleting ? summary : null} onClose={() => setDeleting(false)} onDeleted={() => navigate("/admin/businesses")} />
+      <DeleteBusinessModal business={deleting ? summary : null} onClose={() => setDeleting(false)} onDeleted={() => (isDesktop ? navigate("/admin/businesses", { replace: true }) : goBack())} />
+      <AddOwnerModal business={addingOwner ? b : null} onClose={() => setAddingOwner(false)} />
       {actions.dialogs}
     </>
   );

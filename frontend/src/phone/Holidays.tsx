@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { CalendarDays, Check, ChevronRight, Plus, Sun, Trash2, X } from "lucide-react";
 import { PhonePage, BarButton, Group, Row, PhoneEmpty, PhoneLoading, Pill, BigButton } from "./ui";
 import { SwipeRow } from "./SwipeRow";
+import { useGoBack } from "./nav";
 import { Segmented } from "../components/ui/Segmented";
 import { Avatar } from "../components/ui/Avatar";
 import { StorePicker } from "../components/layout/StorePicker";
@@ -142,7 +143,8 @@ export function PhoneWhosOff() {
 // One booking: whose, which days, why, and what you can do about it
 export function PhoneHoliday() {
   const { key } = useParams();
-  const navigate = useNavigate();
+  // Back to the list, or to it when the page was opened from a link
+  const goBack = useGoBack("/holidays");
   const { isLoading, bookings, act, canDecide, name, saveEdit, isManager, isAssistantManager, myId, saving } = useHolidayBookings();
   const [editing, setEditing] = useState<HolidayBooking | null>(null);
   const b = bookings.find((x) => x.key === key);
@@ -171,7 +173,7 @@ export function PhoneHoliday() {
   const canDecline = decides && b.status !== "REJECTED" && b.status !== "CANCELLED";
   const canCancel = mine && b.status === "PENDING";
   const run = async (action: "approve" | "reject" | "cancel" | "delete") => {
-    if (await act(b, action)) navigate(-1);
+    if (await act(b, action)) goBack();
   };
   const start = fromDateString(b.start);
   const end = fromDateString(b.end);

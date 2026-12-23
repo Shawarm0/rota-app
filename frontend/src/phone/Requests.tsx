@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
+import { Link, Navigate, useParams } from "react-router-dom";
 import { Check, ChevronRight, Inbox, X } from "lucide-react";
 import clsx from "clsx";
 import { PhonePage, BarButton, Group, Row, PhoneEmpty, PhoneLoading, BigButton, Pill } from "./ui";
 import { SwipeRow } from "./SwipeRow";
+import { useGoBack } from "./nav";
 import { Avatar } from "../components/ui/Avatar";
 import { StorePicker } from "../components/layout/StorePicker";
 import { useAttentionItems, kindStyle, type AttentionItem } from "../components/manager/AttentionList";
@@ -191,7 +192,8 @@ function SelectRow({ item, checked, onToggle }: { item: AttentionItem; checked: 
 // One request: who and when, what approving it changes, and Approve or Decline at the bottom
 export function PhoneRequest() {
   const { id } = useParams();
-  const navigate = useNavigate();
+  // Back to the list, or to it when the page was opened from a link
+  const goBack = useGoBack("/requests");
   const { items, loading } = useAttentionItems("requests");
   const { data: staff } = useUsers(STAFF_ROLES);
   const item = items.find((i) => i.id === id);
@@ -220,7 +222,7 @@ export function PhoneRequest() {
   const decide = async (approve: boolean) => {
     if (approve) item.onApprove?.();
     else if (!(await decline(item))) return;
-    navigate(-1);
+    goBack();
   };
 
   return (

@@ -12,11 +12,14 @@ import {
   Mail,
   MapPin,
   MoreHorizontal,
+  Pencil,
   Phone,
   Plus,
   Sun,
+  Trash2,
   UserPlus,
   Users,
+  X,
 } from "lucide-react";
 import { Avatar } from "../components/ui/Avatar";
 import { Switch } from "../components/ui/Switch";
@@ -179,10 +182,11 @@ export function PhoneAdminOverview({
   itemsFor: (u: User) => MenuItem[];
 }) {
   const [options, setOptions] = useState<User | null>(null);
+  const [request, setRequest] = useState<PasswordRequest | null>(null);
   return (
     <div className="px-4 pb-6">
       {requests.length > 0 && (
-        <Group header={<span className="text-warn">Can't sign in</span>} footer="Tap to set a new password. Swipe left to dismiss.">
+        <Group header={<span className="text-warn">Can't sign in</span>} footer="Tap to set a new password or dismiss it. Swipe left to dismiss.">
           {requests.map(({ person, ids, at }) => (
             <SwipeRow key={person.id} trailing={{ label: "Dismiss", tone: "gray", onAction: () => onDismiss(ids) }}>
               <Row
@@ -190,13 +194,26 @@ export function PhoneAdminOverview({
                 title={`${person.firstName} ${person.lastName}`}
                 subtitle={`${businessName(person.businessId)} · asked ${whenText(at)}`}
                 value={<KeyRound className="h-4 w-4 text-warn" />}
-                onClick={() => onReset(person)}
+                onClick={() => setRequest({ person, ids, at })}
                 chevron
               />
             </SwipeRow>
           ))}
         </Group>
       )}
+      <ActionSheet
+        open={!!request}
+        onClose={() => setRequest(null)}
+        title={request ? `${request.person.firstName} ${request.person.lastName} can't sign in` : undefined}
+        items={
+          request
+            ? [
+                { label: "Set a new password", icon: KeyRound, onSelect: () => onReset(request.person) },
+                { label: "Dismiss", icon: X, onSelect: () => onDismiss(request.ids) },
+              ]
+            : []
+        }
+      />
 
       {!o ? (
         <PhoneLoading rows={2} />
@@ -256,8 +273,10 @@ export function PhoneAdminOverview({
 export function PhoneAdminBusinesses({ businesses, loading, onNew, itemsFor }: { businesses?: BusinessSummary[]; loading: boolean; onNew: () => void; itemsFor: (b: BusinessSummary) => MenuItem[] }) {
   const [search, setSearch] = useState("");
   const [options, setOptions] = useState<BusinessSummary | null>(null);
+  const searchable = (businesses?.length ?? 0) > 3;
+  const q = searchable ? search.toLowerCase() : "";
   const shown = (businesses ?? []).filter((b) =>
-    `${b.name} ${b.users.map((o) => `${o.firstName} ${o.lastName} ${o.email}`).join(" ")} ${b.locations.map((l) => l.name).join(" ")}`.toLowerCase().includes(search.toLowerCase()),
+    `${b.name} ${b.users.map((o) => `${o.firstName} ${o.lastName} ${o.email}`).join(" ")} ${b.locations.map((l) => l.name).join(" ")}`.toLowerCase().includes(q),
   );
   return (
     <PhonePage
@@ -268,7 +287,7 @@ export function PhoneAdminBusinesses({ businesses, loading, onNew, itemsFor }: {
           <Plus className="h-6 w-6" />
         </BarButton>
       }
-      header={(businesses?.length ?? 0) > 3 ? <SearchField value={search} onChange={setSearch} placeholder={`Business, owner or ${term.store}`} label="Search businesses" /> : undefined}
+      header={searchable ? <SearchField value={search} onChange={setSearch} placeholder={`Business, owner or ${term.store}`} label="Search businesses" /> : undefined}
     >
       {loading ? (
         <PhoneLoading rows={4} />
@@ -349,8 +368,11 @@ export function PhoneAdminBusiness({
   menu: MenuItem[];
 }) {
   const [search, setSearch] = useState("");
+  const [store, setStore] = useState<AdminBusiness["stores"][number] | null>(null);
   const backLabel = useBackLabel("Businesses");
-  const people = b.people.filter((p) => `${p.firstName} ${p.lastName} ${p.email}`.toLowerCase().includes(search.toLowerCase()));
+  const searchable = b.people.length > 6;
+  const q = searchable ? search.toLowerCase() : "";
+  const people = b.people.filter((p) => `${p.firstName} ${p.lastName} ${p.email}`.toLowerCase().includes(q));
   const deactivated = b.people.filter((p) => !p.active).length;
   return (
     <PhonePage
@@ -386,22 +408,35 @@ export function PhoneAdminBusiness({
         <Stat label="Templates" value={b.counts.templates} hint={`${b.counts.categories} colour groups`} />
       </StatGrid>
 
-      <Group header={term.Stores} footer={b.stores.length ? `Tap to rename. Swipe left to delete.` : undefined}>
+      <Group header={term.Stores} footer={b.stores.length ? `Tap to rename or delete. Swipe left to delete.` : undefined}>
         {b.stores.map((s) => (
           <SwipeRow key={s.id} trailing={{ label: "Delete", tone: "bad", onAction: () => onDeleteStore(s) }}>
             <Row
               icon={MapPin}
               title={s.name}
               subtitle={`${s._count.users} ${s._count.users === 1 ? "person" : "people"} · ${s._count.rotas} ${s._count.rotas === 1 ? "rota" : "rotas"}`}
-              onClick={() => onRenameStore(s)}
+              onClick={() => setStore(s)}
               chevron={false}
             />
           </SwipeRow>
         ))}
         <Row icon={Plus} title={`Add ${term.aStore}`} tone="accent" onClick={onAddStore} chevron={false} />
       </Group>
+      <ActionSheet
+        open={!!store}
+        onClose={() => setStore(null)}
+        title={store?.name}
+        items={
+          store
+            ? [
+                { label: "Rename", icon: Pencil, onSelect: () => onRenameStore(store) },
+                { label: `Delete ${term.store}`, icon: Trash2, onSelect: () => onDeleteStore(store), danger: true },
+              ]
+            : []
+        }
+      />
 
-      {b.people.length > 6 && (
+      {searchable && (
         <div className="mb-2">
           <SearchField value={search} onChange={setSearch} placeholder="Search people" />
         </div>

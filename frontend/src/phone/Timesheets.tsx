@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { Check, Plus, Share, Timer, Trash2 } from "lucide-react";
+import { Check, Pencil, Plus, Share, Timer, Trash2 } from "lucide-react";
 import { PhonePage, BarButton, Group, Row, PhoneLoading, Pill, BigButton } from "./ui";
 import { WeekStrip } from "./WeekStrip";
 import { SwipeRow } from "./SwipeRow";
+import { ActionSheet } from "./ActionSheet";
 import { Avatar } from "../components/ui/Avatar";
 import { StorePicker } from "../components/layout/StorePicker";
 import { addDays, fromDateString, getMonday, toDateString } from "../lib/dateUtils";
@@ -58,6 +59,8 @@ export function PhoneTimesheets(p: PhoneTimesheetsProps) {
   const todayKey = toDateString(new Date());
   const weekDays = Array.from({ length: 7 }, (_, i) => toDateString(addDays(fromDateString(p.monday), i)));
   const [picked, setPicked] = useState<string | null>(null);
+  // Tapping an entry offers what a swipe does, plus changing the times
+  const [entry, setEntry] = useState<{ e: SheetEntry; name: string } | null>(null);
   // Today when it's in the week shown, else the first day that needs something, else Monday
   const needsYou = (date: string) => {
     const d = p.days.find((x) => x.date === date);
@@ -167,7 +170,7 @@ export function PhoneTimesheets(p: PhoneTimesheetsProps) {
                   leading={e.status === "PENDING" ? { label: "Approve", icon: Check, tone: "ok", onAction: () => p.onApprove([e.id]) } : undefined}
                   trailing={{ label: "Delete", icon: Trash2, tone: "bad", onAction: () => p.onDelete(e) }}
                 >
-                  <button type="button" onClick={() => p.onEdit(e)} className="flex w-full items-center gap-3 bg-white px-4 py-2.5 text-left active:bg-line-soft">
+                  <button type="button" onClick={() => setEntry({ e, name })} className="flex w-full items-center gap-3 bg-white px-4 py-2.5 text-left active:bg-line-soft">
                     {avatar}
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[16px]">{name}</span>
@@ -186,7 +189,7 @@ export function PhoneTimesheets(p: PhoneTimesheetsProps) {
           })}
         </div>
       )}
-      {dayPending.length > 0 && <p className="mb-6 px-4 text-[13px] text-fg-3">Swipe right to approve one, or tap to change the times.</p>}
+      {dayPending.length > 0 && <p className="mb-6 px-4 text-[13px] text-fg-3">Tap one to approve it or change the times, or swipe right to approve.</p>}
 
       {p.people.length > 0 && (
         <Group header="Week by person" footer="Tap someone to download their hours.">
@@ -202,6 +205,20 @@ export function PhoneTimesheets(p: PhoneTimesheetsProps) {
           ))}
         </Group>
       )}
+      <ActionSheet
+        open={!!entry}
+        onClose={() => setEntry(null)}
+        title={entry ? `${entry.name} · ${p.timeOf(entry.e.clockIn)}–${entry.e.clockOut ? p.timeOf(entry.e.clockOut) : "now"}` : undefined}
+        items={
+          entry
+            ? [
+                { label: "Approve", icon: Check, onSelect: () => p.onApprove([entry.e.id]), hidden: entry.e.status !== "PENDING" },
+                { label: "Change the times", icon: Pencil, onSelect: () => p.onEdit(entry.e) },
+                { label: "Delete hours", icon: Trash2, onSelect: () => p.onDelete(entry.e), danger: true },
+              ]
+            : []
+        }
+      />
     </PhonePage>
   );
 }

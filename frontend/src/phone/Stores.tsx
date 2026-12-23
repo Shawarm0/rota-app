@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { Plus, Store, Tag, Trash2, Users } from "lucide-react";
 import { PhonePage, BarButton, Group, Row, PhoneEmpty, PhoneLoading } from "./ui";
 import { PhoneSheet } from "./PhoneSheet";
+import { useGoBack } from "./nav";
 import { Input } from "../components/ui/Input";
 import { StoreBudgets } from "../components/pay/StoreBudgets";
 import { StoreClockAreas } from "../components/pay/StoreClockAreas";
@@ -104,7 +105,8 @@ export function PhoneStores() {
 // One store: its name, where staff clock in, its wage budget, and deleting it
 export function PhoneStore() {
   const { id } = useParams();
-  const navigate = useNavigate();
+  // Back to the list, or to it when the page was opened from a link
+  const goBack = useGoBack("/manager/stores");
   const { isOwner } = usePermissions();
   const { allowsId, lockedHere } = useTabStores();
   const { data: locations, isLoading } = useLocations();
@@ -150,7 +152,7 @@ export function PhoneStore() {
     });
     if (!ok) return;
     deleteLocation.mutate(store.id);
-    navigate(-1);
+    goBack();
   };
 
   return (

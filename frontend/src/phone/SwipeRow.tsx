@@ -25,7 +25,8 @@ let closeOpenRow: (() => void) | null = null;
 
 // A row that slides sideways to show an action: right for the leading one (approve, say), left for the
 // trailing one (decline, delete). A long swipe does it; a short one leaves the button showing. Tapping
-// the row works as it always does, so nothing here is the only way to do anything.
+// the row works as it always does, and each screen keeps a tap route to every action, so nothing here is
+// the only way to do anything. VoiceOver and the keyboard get each action as a button after the row.
 export function SwipeRow({ leading, trailing, children, className }: { leading?: SwipeAction; trailing?: SwipeAction; children: ReactNode; className?: string }) {
   const wrap = useRef<HTMLDivElement>(null);
   const face = useRef<HTMLDivElement>(null);
@@ -48,6 +49,14 @@ export function SwipeRow({ leading, trailing, children, className }: { leading?:
   useEffect(() => () => {
     if (closeOpenRow === close) closeOpenRow = null;
   });
+
+  // Focusing an action's button (keyboard, VoiceOver) slides the row open, so it's seen as well as read
+  const reveal = (x: number) => {
+    if (closeOpenRow && closeOpenRow !== close) closeOpenRow();
+    place(x, true);
+    g.current.base = x;
+    closeOpenRow = close;
+  };
 
   const run = (a: SwipeAction) => {
     haptic("success");
@@ -154,6 +163,16 @@ export function SwipeRow({ leading, trailing, children, className }: { leading?:
       >
         {children}
       </div>
+      {leading && (
+        <button type="button" className="sr-only" onFocus={() => reveal(REVEAL)} onBlur={close} onClick={() => run(leading)}>
+          {leading.label}
+        </button>
+      )}
+      {trailing && (
+        <button type="button" className="sr-only" onFocus={() => reveal(-REVEAL)} onBlur={close} onClick={() => run(trailing)}>
+          {trailing.label}
+        </button>
+      )}
     </div>
   );
 }
