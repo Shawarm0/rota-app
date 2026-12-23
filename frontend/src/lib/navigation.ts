@@ -107,7 +107,8 @@ export function sidebarGroups({ isOwner, isManager, isAssistantManager, isSystem
 
 export const sidebarFooter: NavItem[] = [item.notifications, item.settings];
 
-// Phone tab bar: four main tabs, everything else under More
+// Phone tab bar: four main tabs, everything else under More. On phones My shifts and Calendar are one
+// Schedule (your shifts, or everyone's), so only one of them is listed.
 export function mobileTabs({ isOwner, isManager, isAssistantManager, isSystemAdmin }: NavAccess): { tabs: NavItem[]; more: NavItem[] } {
   if (isSystemAdmin) {
     return { tabs: [item.admin, item.adminBusinesses, item.adminPeople, item.adminActivity], more: [item.adminAnnounce, item.adminSystem, item.settings] };
@@ -115,18 +116,18 @@ export function mobileTabs({ isOwner, isManager, isAssistantManager, isSystemAdm
   if (isManager) {
     return {
       tabs: [item.managerHome, { ...item.rotaBuilder, label: "Rota" }, item.requests, { ...item.employees, label: "Team" }],
-      more: [item.timesheets, storesItem(isOwner), item.calendar, item.cover, item.shiftPot, item.holidays, item.templates, item.reports, { ...item.home, label: "My week" }, item.myShifts, item.availability, item.notifications, item.settings],
+      more: [item.timesheets, storesItem(isOwner), { ...item.calendar, label: "Schedule" }, item.cover, item.shiftPot, item.holidays, item.templates, item.reports, { ...item.home, label: "My week" }, item.availability, item.notifications, item.settings],
     };
   }
   if (isAssistantManager) {
     return {
       tabs: [item.home, { ...item.myShifts, label: "Schedule" }, { ...item.cover, label: "Cover" }, { ...item.employees, label: "Team" }],
-      more: [item.calendar, item.shiftPot, item.holidays, item.reports, item.availability, item.notifications, item.settings],
+      more: [item.shiftPot, item.holidays, item.reports, item.availability, item.notifications, item.settings],
     };
   }
   return {
     tabs: [item.home, { ...item.myShifts, label: "Schedule" }, item.shiftPot, item.holidays],
-    more: [item.calendar, item.availability, item.notifications, item.settings],
+    more: [item.availability, item.notifications, item.settings],
   };
 }
 

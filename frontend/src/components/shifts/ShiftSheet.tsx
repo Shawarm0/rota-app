@@ -17,6 +17,8 @@ import { formatDuration, shiftHours } from "../../lib/time";
 import { fromDateString } from "../../lib/dateUtils";
 import type { ShiftStatus, User } from "../../types";
 import { term } from "../../lib/terms";
+import { useIsDesktop } from "../../hooks/useMediaQuery";
+import { PhoneShiftSheet } from "../../phone/ShiftSheet";
 
 export interface ShiftValues {
   userId: string;
@@ -37,7 +39,7 @@ const STATUSES: { value: ShiftStatus; label: string }[] = [
 
 const validTime = (t: string) => /^\d{2}:\d{2}$/.test(t);
 
-interface ShiftSheetProps {
+export interface ShiftSheetProps {
   open: boolean;
   onClose: () => void;
   title: string;
@@ -67,8 +69,13 @@ interface ShiftSheetProps {
   needsStore?: boolean;
 }
 
-// The one shift form: Additional shift, the rota builder, the calendar and Shifts to cover all use it
-export function ShiftSheet({
+// The one shift form: Additional shift, the rota builder, the calendar and Shifts to cover all use it.
+// Phones get it in two steps, who then when (src/phone/ShiftSheet).
+export function ShiftSheet(props: ShiftSheetProps) {
+  return useIsDesktop() ? <DesktopShiftSheet {...props} /> : <PhoneShiftSheet {...props} />;
+}
+
+function DesktopShiftSheet({
   open,
   onClose,
   title,

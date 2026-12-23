@@ -166,6 +166,45 @@
 .animate-pop-in { animation: pop-in 160ms ease-out; }
 .animate-panel-in { animation: panel-in 180ms ease-out; }
 
+/* The phone's own screens (src/phone): sheets rise from the bottom, pages slide in from the side as an
+   app's do, and the week strip slides when swiped. None of these run on desktop. */
+@keyframes sheet-up {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+@keyframes page-push {
+  from { transform: translateX(32%); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+@keyframes page-pop {
+  from { transform: translateX(-24%); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+@keyframes week-next {
+  from { transform: translateX(18%); opacity: 0.3; }
+  to { transform: translateX(0); opacity: 1; }
+}
+@keyframes week-prev {
+  from { transform: translateX(-18%); opacity: 0.3; }
+  to { transform: translateX(0); opacity: 1; }
+}
+.animate-sheet-up { animation: sheet-up 320ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.animate-week-next { animation: week-next 220ms ease-out; }
+.animate-week-prev { animation: week-prev 220ms ease-out; }
+@media (max-width: 767px) {
+  .page-push { animation: page-push 300ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .page-pop { animation: page-pop 260ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .page-push,
+  .page-pop,
+  .animate-sheet-up,
+  .animate-week-next,
+  .animate-week-prev {
+    animation: none;
+  }
+}
+
 /* iOS zooms in on any field under 16px when it's focused, and the app stays zoomed */
 @media (max-width: 767px) {
   input,

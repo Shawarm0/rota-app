@@ -4,6 +4,8 @@ import { useUnreadCount } from "../../hooks/useNotifications";
 import { useAuthStore } from "../../stores/authStore";
 import { Avatar } from "../ui/Avatar";
 import { useOverlays } from "../../lib/overlays";
+import { useIsDesktop } from "../../hooks/useMediaQuery";
+import { LargeTitle, PhoneNavBar, useScrolledPast } from "../../phone/ui";
 
 interface TopBarProps {
   title: React.ReactNode;
@@ -11,16 +13,56 @@ interface TopBarProps {
   // Small line above the title, e.g. today's date or the section a page belongs to
   eyebrow?: React.ReactNode;
   actions?: React.ReactNode;
+  // Home: on phones, search, notifications and the signed-in person sit in its top corner (and only there)
+  home?: boolean;
 }
 
-// Page header. Desktop: large title with actions on the right. Phone: a sticky bar with notifications and
-// the signed-in person, and the actions on their own row underneath.
-export function TopBar({ title, subtitle, eyebrow, actions }: TopBarProps) {
+// Page header. Desktop: large title with actions on the right. Phone: a large title that tucks into the
+// top bar as the page scrolls, as in iPhone apps, with the actions on their own row underneath.
+export function TopBar({ title, subtitle, eyebrow, actions, home }: TopBarProps) {
   const user = useAuthStore((s) => s.user);
   // The system admin doesn't get notifications
   const isSystemAdmin = user?.role === "SYSTEM_ADMIN";
   const { data: unreadCount } = useUnreadCount(!isSystemAdmin);
   const setSearchOpen = useOverlays((s) => s.setSearchOpen);
+  const isDesktop = useIsDesktop();
+  const { ref: titleRef, past } = useScrolledPast(!isDesktop);
+
+  if (!isDesktop) {
+    const round = "flex h-9 w-9 items-center justify-center rounded-full bg-white text-fg";
+    return (
+      <>
+        <PhoneNavBar
+          title={title}
+          showTitle={past}
+          right={
+            home && (
+              <>
+                {!isSystemAdmin && (
+                  <button type="button" onClick={() => setSearchOpen(true)} aria-label="Search" className={round}>
+                    <Search className="h-[18px] w-[18px]" strokeWidth={1.9} />
+                  </button>
+                )}
+                {!isSystemAdmin && (
+                  <Link to="/notifications" aria-label={unreadCount ? `Notifications, ${unreadCount} unread` : "Notifications"} className={`relative ${round}`}>
+                    <Bell className="h-[18px] w-[18px]" strokeWidth={1.9} />
+                    {unreadCount ? <span className="absolute right-2 top-1.5 h-[7px] w-[7px] rounded-full bg-[#f04438] ring-2 ring-white" /> : null}
+                  </Link>
+                )}
+                {user && (
+                  <Link to="/settings" aria-label="Settings" className="ml-1">
+                    <Avatar userId={user.id} firstName={user.firstName} lastName={user.lastName} size="md" self />
+                  </Link>
+                )}
+              </>
+            )
+          }
+        />
+        <LargeTitle innerRef={titleRef} title={title} eyebrow={eyebrow} subtitle={subtitle} />
+        {actions && <div className="flex flex-wrap items-center gap-2 px-4 pb-1 [&>*]:flex-1">{actions}</div>}
+      </>
+    );
+  }
 
   return (
     <>

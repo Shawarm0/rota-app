@@ -20,6 +20,8 @@ import { useMyShifts } from "../hooks/useShifts";
 import { addDays, formatShortDate, getMonday, toDateString } from "../lib/dateUtils";
 import { formatHours, shiftHours, toHours } from "../lib/time";
 import type { Shift } from "../types";
+import { useIsDesktop } from "../hooks/useMediaQuery";
+import { PhoneSchedule } from "../phone/Schedule";
 
 function weekTitle(monday: Date, thisMonday: Date) {
   const diff = Math.round((monday.getTime() - thisMonday.getTime()) / (7 * 86_400_000));
@@ -47,7 +49,7 @@ function groupByWeek(shifts: Shift[], thisMonday: Date) {
 
 const byTime = (a: Shift, b: Shift) => new Date(a.date).getTime() - new Date(b.date).getTime() || toHours(a.startTime) - toHours(b.startTime);
 
-export function MyShiftsPage() {
+function MyShiftsPageDesktop() {
   const { data: shifts, isLoading } = useMyShifts();
   const feedOn = useAuthStore((s) => !!s.user?.calendarToken);
   const [showPast, setShowPast] = useState(false);
@@ -153,4 +155,10 @@ export function MyShiftsPage() {
       <WhoIsOn date={whoDay} onClose={() => setWhoDay(null)} />
     </>
   );
+}
+
+// Phones get their own layout of this screen (src/phone); the desktop one above is unchanged
+export function MyShiftsPage() {
+  const isDesktop = useIsDesktop();
+  return isDesktop ? <MyShiftsPageDesktop /> : <PhoneSchedule initialMode="mine" />;
 }

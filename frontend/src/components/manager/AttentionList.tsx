@@ -35,13 +35,17 @@ export interface AttentionItem {
   // The store it belongs to, for the sidebar's store filter (null when unknown)
   storeId?: string | null;
   details?: string[];
+  // For the phone's request page: whose it is, which shift, and who else is off then
+  userId?: string;
+  shiftId?: string;
+  othersOff?: string[];
   onApprove?: () => void;
   onDecline?: () => void;
   // Asks why first, then declines; resolves to whether it was. onDecline declines straight away (several at once).
   askDecline?: () => Promise<boolean>;
 }
 
-function shortDate(date: string) {
+export function shortDate(date: string) {
   const d = fromDateString(date.slice(0, 10));
   const today = new Date();
   const tomorrow = new Date();
@@ -51,7 +55,7 @@ function shortDate(date: string) {
   return d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
 }
 
-const kindStyle: Record<Kind, { icon: typeof Sun; tile: string; tag: string; label: string }> = {
+export const kindStyle: Record<Kind, { icon: typeof Sun; tile: string; tag: string; label: string }> = {
   cover: { icon: AlertCircle, tile: "bg-warn-soft text-warn", tag: "bg-warn-soft text-warn", label: "Cover needed" },
   holiday: { icon: Sun, tile: "bg-iris-soft text-iris", tag: "bg-iris-soft text-iris-ink", label: "Holiday" },
   store: { icon: ArrowLeftRight, tile: "bg-line-soft text-fg-2", tag: "bg-line-soft text-fg-2", label: `Other ${term.store}` },
@@ -80,12 +84,9 @@ interface AttentionListProps {
   onShown?: (items: AttentionItem[]) => void;
 }
 
-// Everything waiting on a manager in one list: shifts needing cover, holiday requests and staff asked to
-// work at another store. Approve and decline happen in place, one at a time or together.
-export function AttentionList({ limit, selectable, selectedId, onSelect, screen = "requests", onCounts, onShown }: AttentionListProps) {
-  const navigate = useNavigate();
-  const [tab, setTab] = useState<"all" | Kind>("all");
-  const [picked, setPicked] = useState<Set<string>>(new Set());
+// What's waiting on a manager at the stores in view, newest first: shared by this list and the phone's
+// Requests inbox (src/phone/Requests)
+export function useAttentionItems(screen = "requests") {
   const { data: toCover, isLoading: coverLoading } = useShiftsToCover();
   const { data: crossStore } = useCrossStoreRequests(true);
   const { data: holidays, isLoading: holidaysLoading } = useHolidayRequests("PENDING");
@@ -118,6 +119,7 @@ export function AttentionList({ limit, selectable, selectedId, onSelect, screen 
         kind: "cover",
         date: s.date,
         storeId: storeIdOf(store),
+        shiftId: s.id,
         title: store ? `Open shift at ${store}` : "Open shift needs cover",
         meta: `${shortDate(s.date)} · ${s.startTime}–${s.endTime}`,
       });
@@ -126,6 +128,7 @@ export function AttentionList({ limit, selectable, selectedId, onSelect, screen 
       list.push({
         id: `store-${r.id}`,
         kind: "store",
+        userId: r.user.id,
         storeId: r.user.locationId ?? homeOf(r.user.id),
         date: r.date,
         title: `${r.user.firstName} ${r.user.lastName}${r.store ? ` to ${r.store}` : ""}`,
@@ -139,7 +142,9 @@ export function AttentionList({ limit, selectable, selectedId, onSelect, screen 
     for (const b of bookings) {
       const dates = bookingDates(b);
       const theirs: Shift[] = (rangeShifts ?? []).filter((s) => s.userId === b.userId && dates.includes(s.date.slice(0, 10)));
-      const othersOff = new Set((approvedOff ?? []).filter((h) => h.userId !== b.userId && h.status === "APPROVED" && dates.includes(h.date.slice(0, 10))).map((h) => h.userId));
+      const offList = (approvedOff ?? []).filter((h) => h.userId !== b.userId && h.status === "APPROVED" && dates.includes(h.date.slice(0, 10)));
+      const othersOff = new Set(offList.map((h) => h.userId));
+      const offNames = [...new Map(offList.map((h) => [h.userId, h.user ? `${h.user.firstName} ${h.user.lastName}` : "Someone"])).values()];
       const first = b.user?.firstName ?? "Their";
       const shiftLabel = (s: Shift) => `${fromDateString(s.date.slice(0, 10)).toLocaleDateString("en-GB", { weekday: "short", day: "numeric" })} ${s.startTime}–${s.endTime}`;
       const impact = !rangeShifts
@@ -159,6 +164,8 @@ export function AttentionList({ limit, selectable, selectedId, onSelect, screen 
         impact: impact && (othersOff.size ? `${impact} · ${othersOff.size} other${othersOff.size > 1 ? "s" : ""} off` : impact),
         impactTone: theirs.length || othersOff.size ? "warn" : "muted",
         details: theirs.map(shiftLabel),
+        userId: b.userId,
+        othersOff: offNames,
         onApprove: () => bookingAction.mutate({ ids: b.ids, action: "decide-approve" }),
         onDecline: () => bookingAction.mutate({ ids: b.ids, action: "decide-reject" }),
         askDecline: async () => {
@@ -178,6 +185,17 @@ export function AttentionList({ limit, selectable, selectedId, onSelect, screen 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [toCover, crossStore, bookings, rangeShifts, approvedOff, inScope, allowsId, staff, locations]);
 
+  return { items, loading: coverLoading || holidaysLoading };
+}
+
+// Everything waiting on a manager in one list: shifts needing cover, holiday requests and staff asked to
+// work at another store. Approve and decline happen in place, one at a time or together.
+export function AttentionList({ limit, selectable, selectedId, onSelect, screen = "requests", onCounts, onShown }: AttentionListProps) {
+  const navigate = useNavigate();
+  const [tab, setTab] = useState<"all" | Kind>("all");
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const { items, loading } = useAttentionItems(screen);
+
   const counts = {
     all: items.length,
     cover: items.filter((i) => i.kind === "cover").length,
@@ -195,7 +213,6 @@ export function AttentionList({ limit, selectable, selectedId, onSelect, screen 
     onShown?.(shown);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shownKey]);
-  const loading = coverLoading || holidaysLoading;
   const decidable = shown.filter((i) => i.onApprove);
   const chosen = decidable.filter((i) => picked.has(i.id));
   const toggle = (id: string) =>

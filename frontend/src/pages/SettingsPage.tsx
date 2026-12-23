@@ -29,6 +29,8 @@ import { useLogout } from "../hooks/useAuth";
 import { usePushNotifications } from "../hooks/usePushNotifications";
 import * as userApi from "../api/user.api";
 import { term } from "../lib/terms";
+import { useIsDesktop } from "../hooks/useMediaQuery";
+import { PhoneSettings } from "../phone/Settings";
 
 const SECTIONS = [
   { id: "profile", label: "Profile", icon: UserIcon },
@@ -41,7 +43,7 @@ const SECTIONS = [
   { id: "password", label: "Password", icon: KeyRound },
 ];
 
-export function SettingsPage() {
+function SettingsPageDesktop() {
   const user = useAuthStore((s) => s.user);
   const logoutMutation = useLogout();
   const isSystemAdmin = user?.role === "SYSTEM_ADMIN";
@@ -139,7 +141,7 @@ export function SettingsPage() {
   );
 }
 
-function ProfileCard() {
+export function ProfileCard() {
   const user = useAuthStore((s) => s.user);
   const setUser = useAuthStore((s) => s.setUser);
   const { isAssistantManager } = usePermissions();
@@ -191,7 +193,7 @@ function ProfileCard() {
 }
 
 // The alert groups the server sends; managers also hear about requests and staff from other stores
-const ALERTS: { key: string; label: string; description: string; managers?: boolean }[] = [
+export const ALERTS: { key: string; label: string; description: string; managers?: boolean }[] = [
   { key: "ROTA", label: "New rotas and shifts", description: "A rota is published or you're given an extra shift" },
   { key: "COVER", label: "Shifts needing cover", description: "Someone's asked for a shift to be picked up" },
   { key: "HOLIDAY", label: "Holidays", description: "Decisions on your holidays, and requests from your team" },
@@ -199,7 +201,7 @@ const ALERTS: { key: string; label: string; description: string; managers?: bool
   { key: "ACCOUNT", label: "Password requests", description: "Someone can't sign in and needs a new password", managers: true },
 ];
 
-function NotificationsCard() {
+export function NotificationsCard() {
   const { state, busy, enable, disable } = usePushNotifications();
   const user = useAuthStore((s) => s.user);
   const setUser = useAuthStore((s) => s.setUser);
@@ -254,7 +256,7 @@ function NotificationsCard() {
 }
 
 // A private link calendar apps subscribe to, so shifts show up in Google, Apple or Outlook calendars
-function CalendarFeedCard() {
+export function CalendarFeedCard() {
   const user = useAuthStore((s) => s.user);
   const setUser = useAuthStore((s) => s.setUser);
   const [copied, setCopied] = useState(false);
@@ -345,7 +347,7 @@ function CalendarFeedCard() {
   );
 }
 
-function AppearanceCard() {
+export function AppearanceCard() {
   const choice = useTheme((s) => s.choice);
   const setChoice = useTheme((s) => s.setChoice);
   return (
@@ -370,7 +372,7 @@ function AppearanceCard() {
   );
 }
 
-function PasswordCard() {
+export function PasswordCard() {
   const changePassword = useChangePassword();
   const { register, handleSubmit, reset, watch, formState: { errors } } = useForm<{ currentPassword: string; newPassword: string; confirmPassword: string }>();
   return (
@@ -403,4 +405,10 @@ function PasswordCard() {
       </form>
     </Card>
   );
+}
+
+// Phones get their own layout of this screen (src/phone); the desktop one above is unchanged
+export function SettingsPage() {
+  const isDesktop = useIsDesktop();
+  return isDesktop ? <SettingsPageDesktop /> : <PhoneSettings />;
 }

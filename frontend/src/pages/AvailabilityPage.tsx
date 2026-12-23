@@ -13,6 +13,8 @@ import { WEEKDAYS } from "../lib/availabilityRules";
 import { toDateString } from "../lib/dateUtils";
 import type { WeeklyDay } from "../api/time.api";
 import { CalendarX, Plus, Trash2 } from "lucide-react";
+import { useIsDesktop } from "../hooks/useMediaQuery";
+import { PhoneAvailability } from "../phone/Availability";
 
 type Choice = "ANY" | "UNAVAILABLE" | "ONLY";
 interface DayRow {
@@ -27,7 +29,7 @@ const dayText = (iso: string) =>
   new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 
 // When you can work: a usual week, plus dates you can't. Managers see it while building rotas.
-export function AvailabilityPage() {
+function AvailabilityPageDesktop() {
   const { data: rules, isLoading } = useMyAvailability();
   const saveWeekly = useSaveWeekly();
   const addDate = useAddUnavailableDate();
@@ -200,4 +202,10 @@ export function AvailabilityPage() {
       </Modal>
     </>
   );
+}
+
+// Phones get their own layout of this screen (src/phone); the desktop one above is unchanged
+export function AvailabilityPage() {
+  const isDesktop = useIsDesktop();
+  return isDesktop ? <AvailabilityPageDesktop /> : <PhoneAvailability />;
 }

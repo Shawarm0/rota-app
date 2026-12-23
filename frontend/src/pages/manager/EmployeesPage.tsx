@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useForm } from "react-hook-form";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams, useParams } from "react-router-dom";
 import { TopBar } from "../../components/layout/TopBar";
 import { Button } from "../../components/ui/Button";
 import { Input } from "../../components/ui/Input";
@@ -17,6 +17,8 @@ import { openPerson } from "../../lib/overlays";
 import { StorePicker } from "../../components/layout/StorePicker";
 import { useStoreView } from "../../hooks/useStoreView";
 import { PayRateSection } from "../../components/pay/PayRateSection";
+import { useIsDesktop } from "../../hooks/useMediaQuery";
+import { PhoneTeam, PhonePerson } from "../../phone/Team";
 import { usePhotoMap, useRemovePhotoFor } from "../../hooks/usePhotos";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { useUsers, useCreateUser, useDisableUser, useEnableUser, useResetPassword, useUpdateUser, useDeleteUser } from "../../hooks/useUsers";
@@ -87,6 +89,8 @@ export function EmployeesPage() {
   const resetPassword = useResetPassword();
   const deleteUserMut = useDeleteUser();
   const navigate = useNavigate();
+  const isDesktop = useIsDesktop();
+  const { id: personParam } = useParams();
   const [params, setParams] = useSearchParams();
   const [showCreate, setShowCreate] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
@@ -321,8 +325,40 @@ export function EmployeesPage() {
   );
   const resetUser = users?.find((u) => u.id === resetUserId);
 
+  // Phones: the team as a list, and each person's own page (/manager/employees/:id), with the same
+  // dialogs as below for adding, editing and resetting passwords
+  const person = personParam ? users?.find((u) => u.id === personParam) : undefined;
+  const phoneView = personParam ? (
+    <PhonePerson
+      person={person}
+      loading={isLoading}
+      canEdit={!!person && canEdit(person)}
+      isOwner={isOwner}
+      canRemovePhoto={!!person && photos.has(person.id) && (isOwner || currentUser?.role === "SYSTEM_ADMIN") && person.id !== currentUser?.id}
+      alsoWorksAt={person ? alsoWorksAt(person) : undefined}
+      onEdit={() => person && setEditingUser(person)}
+      onReset={() => person && setResetUserId(person.id)}
+      onDeactivate={() => person && deactivate(person)}
+      onReactivate={() => person && enableUser.mutate(person.id)}
+      onRemovePhoto={() => person && removePhotoOf(person)}
+    />
+  ) : (
+    <PhoneTeam
+      groups={groups}
+      showHeadings={showHeadings}
+      total={users?.length || 0}
+      loading={isLoading}
+      filtering={isFiltering}
+      search={filter}
+      onSearch={setFilter}
+      onAdd={() => setShowCreate(true)}
+    />
+  );
+
   return (
     <>
+      {isDesktop ? (
+      <>
       <TopBar
         title="Employees"
         subtitle={`${users?.length || 0} people`}
@@ -428,6 +464,10 @@ export function EmployeesPage() {
           ))
         )}
       </div>
+      </>
+      ) : (
+        phoneView
+      )}
 
       {/* Add Employee modal */}
       <Modal

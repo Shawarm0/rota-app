@@ -29,6 +29,8 @@ import * as shiftApi from "../api/shift.api";
 import { groupHolidays, bookingDates, type HolidayBooking } from "../lib/holidayGroups";
 import { addDays, daysInclusive, formatDayRange, fromDateString, getMonday, isSameDay, toDateString } from "../lib/dateUtils";
 import type { HolidayStatus } from "../types";
+import { useIsDesktop } from "../hooks/useMediaQuery";
+import { PhoneHolidays } from "../phone/Holidays";
 
 const STATUS_STYLES: Record<HolidayStatus, string> = {
   PENDING: "bg-warn-soft text-warn",
@@ -37,7 +39,7 @@ const STATUS_STYLES: Record<HolidayStatus, string> = {
   CANCELLED: "bg-line-soft text-fg-3",
 };
 
-const STATUS_LABELS: Record<HolidayStatus, string> = {
+export const STATUS_LABELS: Record<HolidayStatus, string> = {
   PENDING: "Pending",
   APPROVED: "Approved",
   REJECTED: "Declined",
@@ -47,23 +49,14 @@ const STATUS_LABELS: Record<HolidayStatus, string> = {
 const MAX_DAYS = 28;
 type Tab = "pending" | "upcoming" | "history";
 
-export function HolidaysPage() {
+// Everyone's holidays as bookings, sorted into lists, and what can be done to each. Shared by this page
+// and the phone's (src/phone/Holidays).
+export function useHolidayBookings() {
   const { data: requests, isLoading } = useHolidayRequests();
   const bookingAction = useHolidayBookingAction();
   const updateMutation = useUpdateHoliday();
   const { isAssistantManager, isManager } = usePermissions();
   const myId = useAuthStore((s) => s.user?.id);
-  const [showForm, setShowForm] = useState(false);
-  const [editing, setEditing] = useState<HolidayBooking | null>(null);
-  const [tab, setTab] = useState<Tab | null>(null);
-  // From search: /holidays?request=1 opens the request form
-  const [params, setParams] = useSearchParams();
-  useEffect(() => {
-    if (!params.get("request")) return;
-    setShowForm(true);
-    setParams({}, { replace: true });
-  }, [params, setParams]);
-
   const today = toDateString(new Date());
   // Managers see the sidebar's store: people based there, plus their own requests
   const { inScope } = useStoreView("holidays");
@@ -87,10 +80,6 @@ export function HolidaysPage() {
         .sort((a, b) => b.start.localeCompare(a.start)),
     };
   }, [bookings, today]);
-  // Open on whatever needs attention first
-  const active: Tab = tab ?? (lists.pending.length ? "pending" : "upcoming");
-  const shown = lists[active];
-
   const act = async (b: HolidayBooking, action: "approve" | "reject" | "cancel" | "delete") => {
     const span = b.days > 1 ? `${b.days} days` : "day";
     if (action === "delete" || action === "cancel") {
@@ -100,20 +89,55 @@ export function HolidaysPage() {
         confirmLabel: action === "delete" ? `Delete ${span}` : "Cancel request",
         cancelLabel: "Keep it",
       });
-      if (!ok) return;
+      if (!ok) return false;
     }
     let reason: string | undefined;
     if (action === "reject") {
       const why = await askDeclineReason(b.user?.firstName ?? "this", formatDayRange(b.start, b.end));
-      if (why === null) return;
+      if (why === null) return false;
       reason = why || undefined;
     }
     // Assistant managers decide pending requests through approve/reject
     const viaDecide = !isManager && (action === "approve" || action === "reject");
     bookingAction.mutate({ ids: b.ids, action: viaDecide ? (action === "approve" ? "decide-approve" : "decide-reject") : action, reason });
+    return true;
   };
 
   const name = (b: HolidayBooking) => (b.user ? `${b.user.firstName} ${b.user.lastName}` : "You");
+
+  // A single day can move; a longer booking keeps its days and changes status or reason for all of them
+  const saveEdit = async (b: HolidayBooking, { date, reason, status }: EditValues) => {
+    for (const id of b.ids) {
+      await updateMutation.mutateAsync({
+        id,
+        data: {
+          ...(b.days === 1 && date !== b.start ? { date } : {}),
+          reason: reason || null,
+          ...(status !== b.status ? { status } : {}),
+        },
+      });
+    }
+  };
+
+  return { isLoading, bookings, lists, act, canDecide, name, saveEdit, isManager, isAssistantManager, myId, saving: updateMutation.isPending || bookingAction.isPending };
+}
+
+function HolidaysPageDesktop() {
+  const { isLoading, bookings, lists, act, canDecide, name, saveEdit, isManager, isAssistantManager, myId, saving } = useHolidayBookings();
+  const [showForm, setShowForm] = useState(false);
+  const [editing, setEditing] = useState<HolidayBooking | null>(null);
+  const [tab, setTab] = useState<Tab | null>(null);
+  // From search: /holidays?request=1 opens the request form
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    if (!params.get("request")) return;
+    setShowForm(true);
+    setParams({}, { replace: true });
+  }, [params, setParams]);
+
+  // Open on whatever needs attention first
+  const active: Tab = tab ?? (lists.pending.length ? "pending" : "upcoming");
+  const shown = lists[active];
   const tabs: { value: Tab; label: string }[] = [
     { value: "pending", label: `Pending${lists.pending.length ? ` ${lists.pending.length}` : ""}` },
     { value: "upcoming", label: "Upcoming" },
@@ -217,19 +241,9 @@ export function HolidaysPage() {
       <EditHolidayModal
         booking={editing}
         onClose={() => setEditing(null)}
-        saving={updateMutation.isPending || bookingAction.isPending}
-        onSave={async (b, { date, reason, status }) => {
-          // A single day can move; a longer booking keeps its days and changes status or reason for all of them
-          for (const id of b.ids) {
-            await updateMutation.mutateAsync({
-              id,
-              data: {
-                ...(b.days === 1 && date !== b.start ? { date } : {}),
-                reason: reason || null,
-                ...(status !== b.status ? { status } : {}),
-              },
-            });
-          }
+        saving={saving}
+        onSave={async (b, v) => {
+          await saveEdit(b, v);
           setEditing(null);
         }}
       />
@@ -238,7 +252,7 @@ export function HolidaysPage() {
 }
 
 // The month at a glance: who's off on each day
-function MonthOverview({ bookings, myId }: { bookings: HolidayBooking[]; myId?: string }) {
+export function MonthOverview({ bookings, myId }: { bookings: HolidayBooking[]; myId?: string }) {
   const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   const first = getMonday(month);
   const cells = Array.from({ length: 42 }, (_, i) => addDays(first, i));
@@ -353,7 +367,7 @@ function MonthOverview({ bookings, myId }: { bookings: HolidayBooking[]; myId?: 
 }
 
 // Pick the first and last day on a calendar, with the days and shifts it covers shown before sending
-function RequestHolidayModal({ open, onClose, taken }: { open: boolean; onClose: () => void; taken: HolidayBooking[] }) {
+export function RequestHolidayModal({ open, onClose, taken }: { open: boolean; onClose: () => void; taken: HolidayBooking[] }) {
   const requestMutation = useRequestHoliday();
   const [start, setStart] = useState<string | null>(null);
   const [end, setEnd] = useState<string | null>(null);
@@ -446,13 +460,13 @@ function RequestHolidayModal({ open, onClose, taken }: { open: boolean; onClose:
   );
 }
 
-interface EditValues {
+export interface EditValues {
   date: string;
   reason: string;
   status: HolidayStatus;
 }
 
-function EditHolidayModal({ booking, onClose, onSave, saving }: { booking: HolidayBooking | null; onClose: () => void; onSave: (b: HolidayBooking, v: EditValues) => void; saving: boolean }) {
+export function EditHolidayModal({ booking, onClose, onSave, saving }: { booking: HolidayBooking | null; onClose: () => void; onSave: (b: HolidayBooking, v: EditValues) => void; saving: boolean }) {
   const [v, setV] = useState<EditValues>({ date: "", reason: "", status: "PENDING" });
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   if (booking && booking.key !== loadedKey) {
@@ -501,4 +515,9 @@ function EditHolidayModal({ booking, onClose, onSave, saving }: { booking: Holid
       </div>
     </Modal>
   );
+}
+
+// Phones get their own layout of this screen (src/phone); the desktop one above is unchanged
+export function HolidaysPage() {
+  return useIsDesktop() ? <HolidaysPageDesktop /> : <PhoneHolidays />;
 }

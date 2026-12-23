@@ -1,12 +1,14 @@
 import { NavLink } from "react-router-dom";
-import { useEffect, useState } from "react";
-import { LogOut, Menu, X, LifeBuoy } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ChevronRight, LifeBuoy, LogOut, Menu, X } from "lucide-react";
 import { openSupport } from "../../lib/support";
 import clsx from "clsx";
 import { useLogout } from "../../hooks/useAuth";
 import { useNavCounts } from "../../hooks/useNavCounts";
 import { roleLabel, type NavItem } from "../../lib/navigation";
 import { usePhoneNav } from "../../hooks/usePhoneNav";
+import { confirmAction } from "../../lib/confirm";
+import { TAB_STATE } from "../../phone/nav";
 import { Avatar } from "../ui/Avatar";
 
 function TabBadge({ item, counts }: { item: NavItem; counts: ReturnType<typeof useNavCounts> }) {
@@ -30,8 +32,27 @@ export function BottomNav() {
   const [moreOpen, setMoreOpen] = useState(false);
   const logoutMutation = useLogout();
   const { user, isAssistantManager, counts, pathname, tabs, more, moreActive, support } = usePhoneNav();
+  const bar = useRef<HTMLElement>(null);
 
   useEffect(() => setMoreOpen(false), [pathname]);
+
+  // Bars that sit just above this one (a page's main action) need its height
+  useEffect(() => {
+    const el = bar.current;
+    if (!el) return;
+    const html = document.documentElement;
+    const measure = new ResizeObserver(() => html.style.setProperty("--phone-tabbar", `${el.offsetHeight}px`));
+    measure.observe(el);
+    return () => {
+      measure.disconnect();
+      html.style.removeProperty("--phone-tabbar");
+    };
+  }, []);
+
+  const logOut = async () => {
+    const ok = await confirmAction({ title: "Log out of Rota?", body: "You'll need your email and password to sign in again.", confirmLabel: "Log out", tone: "default" });
+    if (ok) logoutMutation.mutate();
+  };
 
   return (
     <>
@@ -40,29 +61,23 @@ export function BottomNav() {
           <div
             role="dialog"
             aria-label="More"
-            className="absolute inset-x-0 bottom-0 rounded-t-sheet bg-white px-4 pt-2 pb-[calc(env(safe-area-inset-bottom)+88px)] shadow-pop animate-sheet-in"
+            className="absolute inset-x-0 bottom-0 max-h-[85dvh] overflow-y-auto rounded-t-sheet bg-canvas px-4 pt-2 pb-[calc(var(--phone-tabbar,80px)+16px)] shadow-pop animate-sheet-in"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-line-strong" aria-hidden="true" />
             {user && (
-              <div className="mb-3 flex items-center gap-3 rounded-card bg-canvas px-3 py-3">
-                <Avatar userId={user.id} firstName={user.firstName} lastName={user.lastName} size="lg" self />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[15px] font-semibold">
+              <NavLink to="/settings" className="mb-5 flex items-center gap-3 rounded-card bg-white px-4 py-3 active:bg-line-soft">
+                <Avatar userId={user.id} firstName={user.firstName} lastName={user.lastName} size="lg" self className="!h-12 !w-12 text-base" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[17px] font-semibold">
                     {user.firstName} {user.lastName}
-                  </p>
-                  <p className="text-[13px] text-fg-3">{roleLabel(user.role, isAssistantManager)}</p>
-                </div>
-                <button
-                  onClick={() => logoutMutation.mutate()}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-control border border-line-strong bg-white px-3 text-[13px] font-medium"
-                >
-                  <LogOut className="h-4 w-4" />
-                  Log out
-                </button>
-              </div>
+                  </span>
+                  <span className="block text-[13px] text-fg-3">{roleLabel(user.role, isAssistantManager)}</span>
+                </span>
+                <ChevronRight className="h-[18px] w-[18px] text-fg-3/70" strokeWidth={2.2} />
+              </NavLink>
             )}
-            <div className="grid grid-cols-3 gap-2">
+            <div className="mb-5 divide-y divide-line-soft overflow-hidden rounded-card bg-white">
               {more.map((item) => {
                 const Icon = item.icon;
                 const count = item.badge ? counts[item.badge] : 0;
@@ -70,23 +85,17 @@ export function BottomNav() {
                   <NavLink
                     key={item.to + item.label}
                     to={item.to}
-                    className={({ isActive }) =>
-                      clsx(
-                        "relative flex flex-col items-center gap-1.5 rounded-card border px-2 py-3 text-center text-[13px] font-medium",
-                        isActive ? "border-iris bg-iris-soft text-iris-ink" : "border-line text-fg",
-                      )
-                    }
+                    className={({ isActive }) => clsx("flex min-h-[50px] items-center gap-3 px-4 py-2.5 active:bg-line-soft", isActive && "bg-iris-soft/50")}
                   >
-                    <Icon className="h-5 w-5" strokeWidth={1.9} />
-                    {item.label}
-                    {count > 0 && (
-                      <span className="tnum absolute right-2 top-2 min-w-[18px] rounded-full bg-warn-soft px-1 text-[11px] font-semibold leading-[18px] text-warn-ink">
-                        {count}
-                      </span>
-                    )}
+                    <Icon className="h-[22px] w-[22px] flex-shrink-0 text-iris" strokeWidth={1.9} />
+                    <span className="flex-1 text-[16px] text-fg">{item.label}</span>
+                    {count > 0 && <span className="tnum rounded-full bg-warn-soft px-2 text-[13px] font-semibold leading-6 text-warn-ink">{count}</span>}
+                    <ChevronRight className="h-[18px] w-[18px] text-fg-3/70" strokeWidth={2.2} />
                   </NavLink>
                 );
               })}
+            </div>
+            <div className="divide-y divide-line-soft overflow-hidden rounded-card bg-white">
               {support?.enabled && (
                 <button
                   type="button"
@@ -94,18 +103,23 @@ export function BottomNav() {
                     setMoreOpen(false);
                     openSupport();
                   }}
-                  className="flex flex-col items-center gap-1.5 rounded-card border border-line px-2 py-3 text-center text-[13px] font-medium text-fg"
+                  className="flex min-h-[50px] w-full items-center gap-3 px-4 py-2.5 text-left active:bg-line-soft"
                 >
-                  <LifeBuoy className="h-5 w-5" strokeWidth={1.9} />
-                  Report a problem
+                  <LifeBuoy className="h-[22px] w-[22px] text-iris" strokeWidth={1.9} />
+                  <span className="flex-1 text-[16px]">Report a problem</span>
                 </button>
               )}
+              <button type="button" onClick={logOut} className="flex min-h-[50px] w-full items-center gap-3 px-4 py-2.5 text-left active:bg-line-soft">
+                <LogOut className="h-[22px] w-[22px] text-bad" strokeWidth={1.9} />
+                <span className="flex-1 text-[16px] text-bad">Log out</span>
+              </button>
             </div>
           </div>
         </div>
       )}
 
       <nav
+        ref={bar}
         aria-label="Main"
         className="safe-area-pb fixed inset-x-0 bottom-0 z-50 grid border-t border-line bg-white/95 px-2 pt-2 backdrop-blur"
         style={{ gridTemplateColumns: `repeat(${tabs.length + (more.length ? 1 : 0)}, minmax(0, 1fr))` }}
@@ -116,6 +130,7 @@ export function BottomNav() {
             <NavLink
               key={item.to}
               to={item.to}
+              state={TAB_STATE}
               end={item.end}
               className={({ isActive }) =>
                 clsx(

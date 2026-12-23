@@ -1,5 +1,6 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { useIsDesktop } from "../../hooks/useMediaQuery";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Mail, Phone, Plus, Sun, Users } from "lucide-react";
 import clsx from "clsx";
@@ -29,7 +30,15 @@ export function PersonPanel() {
   const [weekStart, setWeekStart] = useState(() => getMonday(new Date()));
   const [adding, setAdding] = useState(false);
   const person = people?.find((p) => p.id === personId);
-  const open = !!personId && canManageStaff;
+  // Phones open the person's own page instead of this panel
+  const isDesktop = useIsDesktop();
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (isDesktop || !personId || !canManageStaff) return;
+    close();
+    navigate(`/manager/employees/${personId}`);
+  }, [isDesktop, personId, canManageStaff, close, navigate]);
+  const open = !!personId && canManageStaff && isDesktop;
 
   const from = toDateString(weekStart);
   const to = toDateString(addDays(weekStart, 6));

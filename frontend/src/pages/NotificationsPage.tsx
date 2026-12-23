@@ -6,8 +6,10 @@ import { EmptyState } from "../components/ui/EmptyState";
 import { ListSkeleton } from "../components/ui/Skeleton";
 import { NotificationList } from "../components/notifications/NotificationList";
 import { useNotifications, useMarkAllRead } from "../hooks/useNotifications";
+import { useIsDesktop } from "../hooks/useMediaQuery";
+import { PhoneNotifications } from "../phone/Notifications";
 
-export function NotificationsPage() {
+function NotificationsPageDesktop() {
   const { data, isLoading } = useNotifications();
   const markAllRead = useMarkAllRead();
 
@@ -45,4 +47,10 @@ export function NotificationsPage() {
       </div>
     </>
   );
+}
+
+// Phones get their own layout of this screen (src/phone); the desktop one above is unchanged
+export function NotificationsPage() {
+  const isDesktop = useIsDesktop();
+  return isDesktop ? <NotificationsPageDesktop /> : <PhoneNotifications />;
 }

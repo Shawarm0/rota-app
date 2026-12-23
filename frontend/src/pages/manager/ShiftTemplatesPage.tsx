@@ -20,6 +20,8 @@ import { usePermissions } from "../../hooks/usePermissions";
 import { MapPin, Pencil, Plus, Trash2, LayoutTemplate } from "lucide-react";
 import type { ShiftTemplate } from "../../types";
 import { term } from "../../lib/terms";
+import { useIsDesktop } from "../../hooks/useMediaQuery";
+import { PhoneTemplates } from "../../phone/Templates";
 
 interface TemplateForm {
   name: string;
@@ -30,6 +32,7 @@ interface TemplateForm {
 }
 
 export function ShiftTemplatesPage() {
+  const isDesktop = useIsDesktop();
   const { data: allTemplates, isLoading } = useShiftTemplates();
   // The sidebar's store, plus templates for every store
   const { inScope } = useStoreView("templates");
@@ -81,8 +84,22 @@ export function ShiftTemplatesPage() {
     else if (editing) updateTemplate.mutate({ id: editing.id, data: input }, done);
   };
 
+  const remove = async (t: ShiftTemplate) => {
+    const ok = await confirmAction({
+      title: `Delete “${t.name}”?`,
+      body: "Shifts already made from it stay as they are.",
+      confirmLabel: "Delete template",
+    });
+    if (ok) deleteTemplate.mutate(t.id);
+  };
+
   return (
     <>
+      {/* Phones: a list to tap and swipe (src/phone), with the same form as below */}
+      {!isDesktop ? (
+        <PhoneTemplates templates={templates} loading={isLoading} canManage={canManage} onOpen={open} onDelete={remove} />
+      ) : (
+      <>
       <TopBar
         title="Shift templates"
         subtitle="Presets that fill in a shift's times in one tap"
@@ -158,6 +175,8 @@ export function ShiftTemplatesPage() {
           </div>
         )}
       </div>
+      </>
+      )}
 
       <Modal
         open={editing !== null}

@@ -43,6 +43,7 @@ import { StorePicker } from "../components/layout/StorePicker";
 import { useStoreView } from "../hooks/useStoreView";
 import { confirmAction } from "../lib/confirm";
 import { term } from "../lib/terms";
+import { PhoneSchedule } from "../phone/Schedule";
 
 const VIEWS: { value: CalendarView; label: string }[] = [
   { value: "month", label: "Month" },
@@ -53,7 +54,7 @@ const VIEWS: { value: CalendarView; label: string }[] = [
 // Employees never see categories, so their own shifts use the default colour
 const OWN_SHIFT_COLOR = DEFAULT_CAT_COLOR;
 
-export function CalendarPage() {
+function CalendarPageDesktop() {
   // Always opens on the week; a link (search, Home) can open a day or month just for that visit
   const [view, setView] = useState<CalendarView>("week");
   const [cursor, setCursor] = useState(() => new Date());
@@ -452,4 +453,11 @@ export function CalendarPage() {
 
     </>
   );
+}
+
+// Phones get their own layout of this screen (src/phone); the desktop one above is unchanged
+export function CalendarPage() {
+  const isDesktop = useIsDesktop();
+  const { canManageStaff } = usePermissions();
+  return isDesktop ? <CalendarPageDesktop /> : <PhoneSchedule initialMode={canManageStaff ? "everyone" : "mine"} />;
 }

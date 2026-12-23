@@ -7,6 +7,7 @@ import { openSupport } from "../../lib/support";
 import { askApp, onAppAction } from "../../lib/appBridge";
 import { usePhoneNav } from "../../hooks/usePhoneNav";
 import { BottomNav } from "./BottomNav";
+import { TAB_STATE } from "../../phone/nav";
 
 interface AppTab {
   path: string;
@@ -80,7 +81,11 @@ export function AppTabBar() {
     const html = document.documentElement;
     html.classList.add("app-tabs");
     askApp<{ height: number }>("tabs", JSON.parse(sent))
-      .then(({ height }) => html.style.setProperty("--app-tabbar", `${height}px`))
+      .then(({ height }) => {
+        html.style.setProperty("--app-tabbar", `${height}px`);
+        // What the phone's own screens put their bottom bars above
+        html.style.setProperty("--phone-tabbar", `${height}px`);
+      })
       .catch(() => {
         html.classList.remove("app-tabs");
         setNative(false);
@@ -92,6 +97,7 @@ export function AppTabBar() {
     if (!native) return;
     return () => {
       document.documentElement.classList.remove("app-tabs");
+      document.documentElement.style.removeProperty("--phone-tabbar");
       askApp("tabs", null).catch(() => {});
     };
   }, [native]);
@@ -99,7 +105,7 @@ export function AppTabBar() {
   useEffect(() => {
     if (!native) return;
     const stops = [
-      onAppAction("navigate", (path) => navigate(String(path))),
+      onAppAction("navigate", (path) => navigate(String(path), { state: TAB_STATE })),
       // The tab already showing was tapped again
       onAppAction("top", () => window.scrollTo({ top: 0, behavior: "smooth" })),
       // Pulled down to refresh: what's on the page is fetched again, without reloading it

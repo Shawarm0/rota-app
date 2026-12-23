@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Plus } from "lucide-react";
@@ -12,7 +12,8 @@ import { Card, CardHeader } from "../../components/ui/Card";
 import { Button } from "../../components/ui/Button";
 import { Avatar } from "../../components/ui/Avatar";
 import { CardSkeleton, ListSkeleton, Skeleton, StatSkeleton } from "../../components/ui/Skeleton";
-import { AttentionList } from "../../components/manager/AttentionList";
+import { AttentionList, useAttentionItems } from "../../components/manager/AttentionList";
+import { useIsDesktop } from "../../hooks/useMediaQuery";
 import { TodayTimeline } from "../../components/manager/TodayTimeline";
 import { WeekHoursChart } from "../../components/manager/WeekHoursChart";
 import { buttonClass } from "../../components/ui/styles";
@@ -59,6 +60,7 @@ export function ManagerDashboardPage() {
   const { data: crossStore } = useCrossStoreRequests(true);
   const { homeStore, canEditStoreId, canEditStore } = usePermissions();
   const navigate = useNavigate();
+  const isDesktop = useIsDesktop();
   const { data: draftRotas } = useRotas("DRAFT");
   const [showAddShift, setShowAddShift] = useState(false);
 
@@ -116,6 +118,7 @@ export function ManagerDashboardPage() {
   return (
     <>
       <TopBar
+        home
         eyebrow={`${dateLine} · ${storeLabel}`}
         title={`${greeting(now)}, ${user?.firstName ?? ""}`}
         actions={
@@ -240,10 +243,15 @@ export function ManagerDashboardPage() {
 
               </div>
               <div className="contents lg:flex lg:flex-col lg:gap-5">
-              <Card padding={false} className="order-1 overflow-hidden">
-                <CardHeader title="Needs your attention" className="pb-2" />
-                <AttentionList screen="home" limit={5} onCounts={setAttnCounts} />
-              </Card>
+              {/* Phones: the tile above counts them and opens Requests */}
+              {isDesktop ? (
+                <Card padding={false} className="order-1 overflow-hidden">
+                  <CardHeader title="Needs your attention" className="pb-2" />
+                  <AttentionList screen="home" limit={5} onCounts={setAttnCounts} />
+                </Card>
+              ) : (
+                <AttentionCounts onCounts={setAttnCounts} />
+              )}
 
               <Card padding={false} className="order-4">
                 <CardHeader title="Recent activity" />
@@ -278,4 +286,14 @@ export function ManagerDashboardPage() {
       <AdditionalShiftModal open={showAddShift} onClose={() => setShowAddShift(false)} />
     </>
   );
+}
+
+// The attention tile's counts for the stores in view, without the list (phones)
+function AttentionCounts({ onCounts }: { onCounts: (c: { cover: number; holiday: number; store: number }) => void }) {
+  const { items } = useAttentionItems("home");
+  const cover = items.filter((i) => i.kind === "cover").length;
+  const holiday = items.filter((i) => i.kind === "holiday").length;
+  const store = items.filter((i) => i.kind === "store").length;
+  useEffect(() => onCounts({ cover, holiday, store }), [cover, holiday, store, onCounts]);
+  return null;
 }

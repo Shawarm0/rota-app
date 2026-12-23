@@ -27,6 +27,8 @@ import * as timeApi from "../../api/time.api";
 import type { SheetEntry, SheetShift } from "../../api/time.api";
 import { Check, ChevronLeft, ChevronRight, Download, FileText, Pencil, Plus, Timer, Trash2 } from "lucide-react";
 import { term } from "../../lib/terms";
+import { useIsDesktop } from "../../hooks/useMediaQuery";
+import { PhoneTimesheets } from "../../phone/Timesheets";
 
 const timeOf = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 const localDate = (iso: string) => toDateString(new Date(iso));
@@ -74,6 +76,7 @@ interface EntryForm {
 // Hours worked against the rota, for managers to check, approve and send to payroll
 export function TimesheetsPage() {
   const { homeStore } = usePermissions();
+  const isDesktop = useIsDesktop();
   const { storeId: sharedStore, multi, storeParam } = useStoreView("timesheets");
   const storeId = storeParam ?? sharedStore ?? (multi ? "" : homeStore?.id ?? "");
   const stores = storeParam ? storeParam.split(",") : storeId ? [storeId] : undefined;
@@ -247,6 +250,33 @@ export function TimesheetsPage() {
 
   return (
     <>
+      {/* Phones: a day at a time (src/phone), with the same dialogs as below */}
+      {!isDesktop ? (
+        <PhoneTimesheets
+          monday={monday}
+          onMonday={setMonday}
+          loading={isLoading}
+          days={days}
+          people={people}
+          pending={pending}
+          clockedIn={clockedIn}
+          workedMinutes={workedMinutes}
+          missing={missing}
+          showPay={showPay}
+          workedPay={workedPay}
+          ended={(date, shift) => date < today || (date === today && toMin(shift.endTime) < nowMin && toMin(shift.endTime) > toMin(shift.startTime))}
+          timeOf={timeOf}
+          flags={differences}
+          payOf={payOf}
+          onApprove={(ids) => approve.mutate(ids)}
+          approving={approve.isPending}
+          onEdit={openEdit}
+          onAdd={openAdd}
+          onDelete={remove}
+          onExport={openExport}
+        />
+      ) : (
+      <>
       <TopBar
         title="Timesheets"
         subtitle={`${fromDateString(monday).toLocaleDateString("en-GB", { day: "numeric", month: "short" })} – ${fromDateString(sunday).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}`}
@@ -446,6 +476,8 @@ export function TimesheetsPage() {
           </Card>
         )}
       </div>
+      </>
+      )}
 
       <Modal
         open={!!form}

@@ -14,8 +14,10 @@ import { useAuthStore } from "../stores/authStore";
 import * as shiftApi from "../api/shift.api";
 import { formatHours, shiftHours } from "../lib/time";
 import type { Shift } from "../types";
+import { useIsDesktop } from "../hooks/useMediaQuery";
+import { PhoneShiftPot } from "../phone/ShiftPot";
 
-export function ShiftPotPage() {
+function ShiftPotPageDesktop() {
   const { data: shifts, isLoading } = useAvailableShifts();
   const claimMutation = useClaimShift();
   const myId = useAuthStore((s) => s.user?.id);
@@ -85,4 +87,10 @@ export function ShiftPotPage() {
       </div>
     </>
   );
+}
+
+// Phones get their own layout of this screen (src/phone); the desktop one above is unchanged
+export function ShiftPotPage() {
+  const isDesktop = useIsDesktop();
+  return isDesktop ? <ShiftPotPageDesktop /> : <PhoneShiftPot />;
 }

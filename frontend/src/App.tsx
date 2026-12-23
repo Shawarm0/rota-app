@@ -33,6 +33,15 @@ import { AdminAnnouncePage } from "./pages/admin/AdminAnnouncePage";
 import { AdminSystemPage } from "./pages/admin/AdminSystemPage";
 import { RequestsPage } from "./pages/manager/RequestsPage";
 import { HomeRedirect } from "./components/auth/HomeRedirect";
+import { PhoneOnly } from "./phone/PhoneOnly";
+import { PhoneShiftPage } from "./phone/ShiftPage";
+import { PhonePotShift } from "./phone/ShiftPot";
+import { PhoneAvailabilityDay } from "./phone/Availability";
+import { PhoneSettingsSection } from "./phone/Settings";
+import { PhoneHoliday, PhoneWhosOff } from "./phone/Holidays";
+import { PhoneRequest } from "./phone/Requests";
+import { PhoneCoverShift } from "./phone/Cover";
+import { PhoneStore } from "./phone/Stores";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -74,6 +83,17 @@ function AppRoutes() {
           <Route path="/manager/shifts-to-cover" element={<ShiftsToCoverPage />} />
           <Route path="/manager/shift-templates" element={<ShiftTemplatesPage />} />
           <Route path="/requests" element={<RequestsPage />} />
+          {/* Pages only phones have; on a wider screen each opens the desktop page it belongs to */}
+          <Route path="/my-shifts/:id" element={<PhoneOnly desktop="/my-shifts"><PhoneShiftPage /></PhoneOnly>} />
+          <Route path="/shift-pot/:id" element={<PhoneOnly desktop="/shift-pot"><PhonePotShift /></PhoneOnly>} />
+          <Route path="/availability/:day" element={<PhoneOnly desktop="/availability"><PhoneAvailabilityDay /></PhoneOnly>} />
+          <Route path="/holidays/whos-off" element={<PhoneOnly desktop="/holidays"><PhoneWhosOff /></PhoneOnly>} />
+          <Route path="/holidays/:key" element={<PhoneOnly desktop="/holidays"><PhoneHoliday /></PhoneOnly>} />
+          <Route path="/settings/:section" element={<PhoneOnly desktop={(p) => `/settings#${p.section}`}><PhoneSettingsSection /></PhoneOnly>} />
+          <Route path="/requests/:id" element={<PhoneOnly desktop="/requests"><PhoneRequest /></PhoneOnly>} />
+          <Route path="/manager/shifts-to-cover/:id" element={<PhoneOnly desktop="/manager/shifts-to-cover"><PhoneCoverShift /></PhoneOnly>} />
+          <Route path="/manager/employees/:id" element={<PhoneOnly desktop={(p) => `/manager/employees?person=${p.id}`}><EmployeesPage /></PhoneOnly>} />
+          <Route path="/manager/stores/:id" element={<PhoneOnly desktop="/manager/stores"><PhoneStore /></PhoneOnly>} />
           <Route path="/admin" element={<AdminPage />} />
           <Route path="/admin/businesses" element={<AdminBusinessesPage />} />
           <Route path="/admin/businesses/:id" element={<AdminBusinessPage />} />

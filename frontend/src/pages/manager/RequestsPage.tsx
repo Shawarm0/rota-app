@@ -9,10 +9,12 @@ import { AttentionList, type AttentionItem } from "../../components/manager/Atte
 import { usePermissions } from "../../hooks/usePermissions";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { term } from "../../lib/terms";
+import { useIsDesktop } from "../../hooks/useMediaQuery";
+import { PhoneRequests } from "../../phone/Requests";
 
 // Everything waiting on a manager, in one place: cover, holidays and requests from other stores.
 // On wide screens the chosen request's details sit beside the list.
-export function RequestsPage() {
+function RequestsPageDesktop() {
   const { isManager } = usePermissions();
   const isWide = useMediaQuery("(min-width: 1280px)");
   const navigate = useNavigate();
@@ -107,4 +109,9 @@ export function RequestsPage() {
       </div>
     </>
   );
+}
+
+// Phones get their own layout of this screen (src/phone); the desktop one above is unchanged
+export function RequestsPage() {
+  return useIsDesktop() ? <RequestsPageDesktop /> : <PhoneRequests />;
 }

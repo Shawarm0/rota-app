@@ -24,18 +24,20 @@ import type { ShiftToCover } from "../../api/dashboard.api";
 import type { Location, User } from "../../types";
 import { STAFF_ROLES } from "../../types";
 import { term } from "../../lib/terms";
+import { useIsDesktop } from "../../hooks/useMediaQuery";
+import { PhoneCover } from "../../phone/Cover";
 
-function storeOf(shift: ShiftToCover) {
+export function storeOf(shift: ShiftToCover) {
   return shift.location ?? shift.rota.location?.name ?? null;
 }
 
 // People who can work at the shift's store: based there or also working there
-function staffFor(people: User[], locations: Location[] | undefined, store: string | null) {
+export function staffFor(people: User[], locations: Location[] | undefined, store: string | null) {
   const id = locations?.find((l) => l.name === store)?.id;
   return people.filter((p) => p.active !== false && (!id || p.locationId === id || p.workStores?.some((w) => w.locationId === id)));
 }
 
-export function ShiftsToCoverPage() {
+function ShiftsToCoverPageDesktop() {
   const { data: allShifts, isLoading } = useShiftsToCover();
   // Only the sidebar's store (shifts with no store show everywhere)
   const { inScopeName } = useStoreView("cover");
@@ -234,4 +236,10 @@ function CoverRow({ shift, people, editable, onAssign, onOpen, onRequestCover, r
       )}
     </div>
   );
+}
+
+// Phones get their own layout of this screen (src/phone); the desktop one above is unchanged
+export function ShiftsToCoverPage() {
+  const isDesktop = useIsDesktop();
+  return isDesktop ? <ShiftsToCoverPageDesktop /> : <PhoneCover />;
 }

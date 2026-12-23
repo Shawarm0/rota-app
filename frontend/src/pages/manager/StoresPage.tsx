@@ -17,12 +17,14 @@ import { useLocations, useCreateLocation, useDeleteLocation, useUpdateLocation }
 import { useCategories, useCreateCategory, useDeleteCategory, useUpdateCategory } from "../../hooks/useCategories";
 import type { Category, Location } from "../../types";
 import { term } from "../../lib/terms";
+import { useIsDesktop } from "../../hooks/useMediaQuery";
+import { PhoneStores } from "../../phone/Stores";
 
 const PRESET_COLORS = ["#5B5BD6", "#059669", "#DC2626", "#D97706", "#7C3AED", "#0891B2", "#EA580C", "#DB2777"];
 
 // The business's stores (owners) and staff categories (owners and store managers), in one place
 // rather than tucked behind buttons on Employees
-export function StoresPage() {
+function StoresPageDesktop() {
   const { isOwner, canSeeCategoryNames } = usePermissions();
   const { lockedHere } = useTabStores();
   const { data: locations, isLoading } = useLocations();
@@ -154,7 +156,7 @@ function StoresCard({ locations }: { locations: Location[] }) {
   );
 }
 
-function CategoriesCard({ locations }: { locations: Location[] }) {
+export function CategoriesCard({ locations }: { locations: Location[] }) {
   const { isOwner, sharedStaff } = usePermissions();
   const { allowsId } = useTabStores();
   const { data: categories } = useCategories(true);
@@ -373,4 +375,10 @@ function CategoryRow({
       </button>
     </div>
   );
+}
+
+// Phones get their own layout of this screen (src/phone); the desktop one above is unchanged
+export function StoresPage() {
+  const isDesktop = useIsDesktop();
+  return isDesktop ? <StoresPageDesktop /> : <PhoneStores />;
 }

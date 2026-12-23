@@ -22,9 +22,18 @@ import { addDays, daysInclusive, formatRange, fromDateString, getMonday, toDateS
 import { usePermissions } from "../../hooks/usePermissions";
 import { useLocations } from "../../hooks/useLocations";
 import { term } from "../../lib/terms";
+import { useIsDesktop } from "../../hooks/useMediaQuery";
+import { Select } from "../../components/ui/Select";
 
 type Range = "this-week" | "last-week" | "this-month" | "last-month" | "custom";
 type SortKey = "name" | "totalShifts" | "rotaHours" | "extraHours" | "totalHours";
+const PERIODS: { value: Range; label: string }[] = [
+  { value: "this-week", label: "This week" },
+  { value: "last-week", label: "Last week" },
+  { value: "this-month", label: "This month" },
+  { value: "last-month", label: "Last month" },
+  { value: "custom", label: "Custom" },
+];
 
 // The dates for a quick range
 function rangeFor(r: Range, now = new Date()): { from: string; to: string } | null {
@@ -57,6 +66,7 @@ function previousPeriod(from: string, to: string, r: Range) {
 const round = (n: number) => Math.round(n * 100) / 100;
 
 export function ReportsPage() {
+  const isDesktop = useIsDesktop();
   // A row opens that person: their week, holidays and contact details
   const openPerson = useOverlays((o) => o.openPerson);
   const [range, setRange] = useState<Range>("this-month");
@@ -181,6 +191,8 @@ export function ReportsPage() {
           <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
             <div className="min-w-0">
               <div className="mb-1.5 text-[13px] font-medium text-fg-2">Period</div>
+              {/* Phones: a menu, since five choices don't fit across */}
+              {isDesktop ? (
               <div className="-mx-1 overflow-x-auto px-1">
                 <Segmented
                   label="Period"
@@ -189,15 +201,22 @@ export function ReportsPage() {
                     if (r === "custom") setCustom({ from, to });
                     setRange(r);
                   }}
-                  options={[
-                    { value: "this-week", label: "This week" },
-                    { value: "last-week", label: "Last week" },
-                    { value: "this-month", label: "This month" },
-                    { value: "last-month", label: "Last month" },
-                    { value: "custom", label: "Custom" },
-                  ]}
+                  options={PERIODS}
                 />
               </div>
+              ) : (
+                <Select
+                  id="reportPeriod"
+                  aria-label="Period"
+                  value={range}
+                  onChange={(e) => {
+                    const r = e.target.value as Range;
+                    if (r === "custom") setCustom({ from, to });
+                    setRange(r);
+                  }}
+                  options={PERIODS}
+                />
+              )}
             </div>
             <div className="flex flex-col gap-1.5">
               <span className="text-[13px] font-medium text-fg-2 max-lg:hidden">&nbsp;</span>

@@ -27,6 +27,21 @@ interface ModalProps {
 // Open dialogs, newest last: Esc only closes the top one (a confirm over an edit panel, say)
 const openStack: symbol[] = [];
 
+// Joins that stack while open, for other overlays (the phone's sheets) that close on Esc; says whether it's on top
+export function useOverlayLayer(open: boolean) {
+  const me = useRef(Symbol("overlay"));
+  useEffect(() => {
+    if (!open) return;
+    const id = me.current;
+    openStack.push(id);
+    return () => {
+      const i = openStack.lastIndexOf(id);
+      if (i >= 0) openStack.splice(i, 1);
+    };
+  }, [open]);
+  return () => openStack[openStack.length - 1] === me.current;
+}
+
 export function Modal({ open, onClose, title, description, children, className, variant = "dialog", footer, size = "md", dirty }: ModalProps) {
   const overlayRef = useRef<HTMLDivElement>(null);
   const me = useRef(Symbol("modal"));

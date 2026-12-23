@@ -1,5 +1,5 @@
-import { useEffect } from "react";
-import { Navigate, Outlet, useLocation, useSearchParams } from "react-router-dom";
+import { useEffect, useLayoutEffect, useRef } from "react";
+import { Navigate, Outlet, useLocation, useNavigationType, useSearchParams } from "react-router-dom";
 import { Sidebar } from "./Sidebar";
 import { BottomNav } from "./BottomNav";
 import { AppTabBar } from "./AppTabBar";
@@ -22,6 +22,7 @@ import { LOCKS_KEY, useStoreViewState } from "../../lib/storeView";
 import { useNewVersion } from "../../hooks/useNewVersion";
 import { signedInAs } from "../../lib/signInAs";
 import { SignedInAsBanner } from "./SignedInAsBanner";
+import { consumeBackPress, isTabNavigation } from "../../phone/nav";
 
 export function AppLayout() {
   const userId = useAuthStore((s) => s.user?.id);
@@ -29,7 +30,9 @@ export function AppLayout() {
   useSupportWidget();
   const setUser = useAuthStore((s) => s.setUser);
   const role = useAuthStore((s) => s.user?.role);
-  const { pathname, search } = useLocation();
+  const location = useLocation();
+  const { pathname, search } = location;
+  const navType = useNavigationType();
   const isDesktop = useIsDesktop();
   const { canManageStaff } = usePermissions();
   // Screens with colours worked out in code redraw when the theme changes
@@ -115,10 +118,34 @@ export function AppLayout() {
       .catch(() => {});
   }, [userId, setUser]);
 
-  // A link to part of a page (/settings#rotas) scrolls there itself
+  // Where each page was scrolled to, so going back on a phone returns to the same place
+  const scrolls = useRef(new Map<string, number>());
   useEffect(() => {
-    if (!window.location.hash) window.scrollTo(0, 0);
-  }, [pathname]);
+    const save = () => scrolls.current.set(location.key, window.scrollY);
+    window.addEventListener("scroll", save, { passive: true });
+    return () => window.removeEventListener("scroll", save);
+  }, [location.key]);
+
+  // A new page starts at the top (a link to part of a page, /settings#rotas, scrolls there itself).
+  // On phones, a page opened from another slides in, and the back button slides back to where it was.
+  const page = useRef<HTMLDivElement>(null);
+  const lastPath = useRef(pathname);
+  useLayoutEffect(() => {
+    const back = consumeBackPress();
+    if (lastPath.current === pathname) return;
+    lastPath.current = pathname;
+    if (!isDesktop && navType === "POP") window.scrollTo(0, scrolls.current.get(location.key) ?? 0);
+    else if (!window.location.hash) window.scrollTo(0, 0);
+    const el = page.current;
+    if (isDesktop || !el) return;
+    el.classList.remove("page-push", "page-pop");
+    const slide = navType === "PUSH" && !isTabNavigation(location.state) ? "page-push" : back ? "page-pop" : null;
+    if (slide) {
+      void el.offsetWidth;
+      el.classList.add(slide);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.key]);
 
   // The system admin uses the admin screens and settings (and "Sign in as" for everything else);
   // nobody else can open the admin screens
@@ -134,8 +161,11 @@ export function AppLayout() {
       {/* On phones the page scrolls behind the tab bar, so leave room for it at the bottom (the iPhone app's own bar is --app-tabbar tall) */}
       <main className="min-w-0 flex-1 pb-[calc(env(safe-area-inset-bottom)+92px)] app-tabs:pb-[calc(var(--app-tabbar,83px)+40px)] md:pb-0">
         {/* The iPhone app asks for notifications itself when someone signs in */}
-        {!isSystemAdmin && !signedInAs && !inIosApp() && <PushPrompt />}
-        <Outlet key={themeVersion} />
+        {/* (on phones, only on Home, so it isn't on every page) */}
+        {!isSystemAdmin && !signedInAs && !inIosApp() && (isDesktop || pathname === "/dashboard" || pathname === "/manager") && <PushPrompt />}
+        <div ref={page}>
+          <Outlet key={themeVersion} />
+        </div>
       </main>
       {!isDesktop && (inIosApp() ? <AppTabBar /> : <BottomNav />)}
       {signedInAs && <SignedInAsBanner />}

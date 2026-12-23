@@ -13,7 +13,7 @@ import { Button } from "../ui/Button";
 import type { Notification } from "../../types";
 
 type Look = { icon: typeof Bell; tile: string };
-const looks: Record<string, Look> = {
+export const looks: Record<string, Look> = {
   ROTA_PUBLISHED: { icon: CalendarCheck, tile: "bg-iris-soft text-iris" },
   SHIFT_ADDITIONAL: { icon: CalendarPlus, tile: "bg-ok-soft text-ok" },
   SHIFT_COVER: { icon: AlertCircle, tile: "bg-warn-soft text-warn" },
@@ -34,10 +34,10 @@ const looks: Record<string, Look> = {
   // From the people who run Rota
   ANNOUNCEMENT: { icon: Megaphone, tile: "bg-iris-soft text-iris-ink" },
 };
-const fallback: Look = { icon: Bell, tile: "bg-line-soft text-fg-2" };
+export const fallback: Look = { icon: Bell, tile: "bg-line-soft text-fg-2" };
 
 // Where each kind of notification takes you
-function linkFor(n: Notification, isManager: boolean): string | null {
+export function linkFor(n: Notification, isManager: boolean): string | null {
   const d = (n.data ?? {}) as Record<string, string>;
   switch (d.type) {
     case "ROTA_PUBLISHED":
@@ -67,7 +67,7 @@ function linkFor(n: Notification, isManager: boolean): string | null {
   }
 }
 
-function groupLabel(date: Date) {
+export function groupLabel(date: Date) {
   const now = new Date();
   const yesterday = new Date();
   yesterday.setDate(now.getDate() - 1);
@@ -77,7 +77,7 @@ function groupLabel(date: Date) {
   return "Earlier";
 }
 
-function when(date: Date) {
+export function when(date: Date) {
   const now = new Date();
   if (isSameDay(date, now)) return date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
   if (now.getTime() - date.getTime() < 7 * 86400000) return date.toLocaleDateString("en-GB", { weekday: "short" });

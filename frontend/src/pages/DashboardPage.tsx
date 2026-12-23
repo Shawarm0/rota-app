@@ -18,6 +18,7 @@ import { useMyShifts, useAvailableShifts } from "../hooks/useShifts";
 import { addDays, getMonday, isSameDay, toDateString } from "../lib/dateUtils";
 import { shiftHours, toHours, formatHours } from "../lib/time";
 import type { Shift } from "../types";
+import { useIsDesktop } from "../hooks/useMediaQuery";
 
 function whenLabel(date: Date) {
   const today = new Date();
@@ -42,6 +43,7 @@ function isUpcoming(s: Shift, now: Date) {
 // Employee home: the next shift up front, this week at a glance, and what's coming up
 export function DashboardPage() {
   const user = useAuthStore((s) => s.user);
+  const isDesktop = useIsDesktop();
   const { data: shifts, isLoading } = useMyShifts();
   const { data: openShifts } = useAvailableShifts();
   const now = new Date();
@@ -67,6 +69,7 @@ export function DashboardPage() {
   return (
     <>
       <TopBar
+        home
         eyebrow={now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}
         title={`Hi, ${user?.firstName ?? ""}`}
       />
@@ -167,9 +170,19 @@ export function DashboardPage() {
               <p className="px-5 pb-5 pt-1 text-[13px] text-fg-3">Nothing else scheduled yet.</p>
             ) : (
               <div className="divide-y divide-line-soft">
-                {later.map((s) => (
-                  <ShiftRow key={s.id} shift={s} className="py-2.5" />
-                ))}
+                {later.map((s) =>
+                  // Phones: each opens its own page
+                  isDesktop ? (
+                    <ShiftRow key={s.id} shift={s} className="py-2.5" />
+                  ) : (
+                    <Link key={s.id} to={`/my-shifts/${s.id}`} className="block active:bg-line-soft">
+                      <span className="flex items-center pr-4">
+                        <ShiftRow shift={s} className="min-w-0 flex-1 py-2.5" hideStatus={s.status === "ASSIGNED"} />
+                        <ChevronRight className="h-[18px] w-[18px] flex-shrink-0 text-fg-3/70" strokeWidth={2.2} />
+                      </span>
+                    </Link>
+                  ),
+                )}
               </div>
             )}
           </Card>
