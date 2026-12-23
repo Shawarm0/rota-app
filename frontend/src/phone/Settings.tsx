@@ -4,10 +4,9 @@ import clsx from "clsx";
 import { PhonePage, Group, Row } from "./ui";
 import { Avatar } from "../components/ui/Avatar";
 import { Switch } from "../components/ui/Switch";
-import { PlaceWordCard } from "../components/settings/PlaceWordCard";
-import { RotaLengthCard } from "../components/settings/RotaLengthCard";
 import { IphoneAppCard } from "../components/settings/IphoneAppCard";
-import { ProfileCard, CalendarFeedCard, PasswordCard, ALERTS } from "../pages/SettingsPage";
+import { ALERTS } from "../pages/SettingsPage";
+import { PhoneBusiness, PhoneCalendarFeed, PhonePassword, PhoneProfile, PhoneRotaLength } from "./SettingsSections";
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "../components/ui/Toast";
 import { confirmAction } from "../lib/confirm";
@@ -109,6 +108,12 @@ export function PhoneSettingsSection() {
     (section !== "rotas" || setsRotas) &&
     (section !== "iphone" || inIosApp());
   const back = { to: "/settings", label: "Settings" };
+  // Pages with their own Save or layout
+  if (allowed && section === "profile") return <PhoneProfile back={back} />;
+  if (allowed && section === "password") return <PhonePassword back={back} />;
+  if (allowed && section === "calendar") return <PhoneCalendarFeed back={back} />;
+  if (allowed && section === "business") return <PhoneBusiness back={back} />;
+  if (allowed && section === "rotas") return <PhoneRotaLength back={back} isOwner={isOwner} />;
   return (
     <PhonePage title={TITLES[section] ?? "Settings"} large={false} back={back}>
       {!allowed ? (
@@ -118,14 +123,7 @@ export function PhoneSettingsSection() {
       ) : section === "appearance" ? (
         <AppearanceSettings />
       ) : (
-        <div className="[&>div]:border-0 [&>div]:shadow-none">
-          {section === "profile" && <ProfileCard />}
-          {section === "iphone" && <IphoneAppCard />}
-          {section === "calendar" && <CalendarFeedCard />}
-          {section === "business" && <PlaceWordCard />}
-          {section === "rotas" && <RotaLengthCard isOwner={isOwner} />}
-          {section === "password" && <PasswordCard />}
-        </div>
+        <IphoneAppCard phone />
       )}
     </PhonePage>
   );
@@ -180,14 +178,14 @@ function NotificationSettings() {
     <>
       <Group footer={footer}>
         {state === "enabled" || state === "disabled" ? (
-          <Switch className={clsx("px-4 py-3.5", busy && "pointer-events-none opacity-60")} label="Notifications on this phone" checked={state === "enabled"} onChange={(on) => (on ? enable() : disable())} />
+          <Switch size="lg" className={clsx("px-4 py-3.5", busy && "pointer-events-none opacity-60")} label="Notifications on this phone" checked={state === "enabled"} onChange={(on) => (on ? enable() : disable())} />
         ) : (
           <Row title="Notifications on this phone" value={state === null ? "Checking…" : "Off"} />
         )}
       </Group>
       <Group header="Tell me about">
         {ALERTS.filter((a) => !a.managers || canManageStaff).map((a) => (
-          <Switch key={a.key} className="px-4 py-3.5" label={a.label} description={a.description} checked={!muted.has(a.key)} onChange={(on) => toggle(a.key, on)} />
+          <Switch size="lg" key={a.key} className="px-4 py-3.5" label={a.label} description={a.description} checked={!muted.has(a.key)} onChange={(on) => toggle(a.key, on)} />
         ))}
       </Group>
     </>

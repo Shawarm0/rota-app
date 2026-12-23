@@ -846,7 +846,7 @@ export function PhoneAdminAnnounce({ a }: { a: Announcement }) {
           <SelectRow label={term.Store} value={a.locationId} onChange={a.setLocationId} options={[{ value: "", label: `Every ${term.store}` }, ...a.stores.map((s) => ({ value: s.id, label: s.name }))]} />
         )}
         {ROLES.map((r) => (
-          <Switch key={r.value} className="px-4 py-3.5" label={r.label} checked={a.roles.includes(r.value)} onChange={(on) => a.toggleRole(r.value, on)} />
+          <Switch size="lg" key={r.value} className="px-4 py-3.5" label={r.label} checked={a.roles.includes(r.value)} onChange={(on) => a.toggleRole(r.value, on)} />
         ))}
       </Group>
 

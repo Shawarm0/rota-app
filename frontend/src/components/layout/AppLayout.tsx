@@ -152,7 +152,7 @@ export function AppLayout() {
   const isSystemAdmin = role === "SYSTEM_ADMIN";
   const onAdminScreen = pathname === "/admin" || pathname.startsWith("/admin/");
   // Links meant for managers (e.g. a password request's ?reset=) carry on to the admin overview
-  if (isSystemAdmin && !onAdminScreen && pathname !== "/settings") return <Navigate to={{ pathname: "/admin", search }} replace />;
+  if (isSystemAdmin && !onAdminScreen && pathname !== "/settings" && !pathname.startsWith("/settings/")) return <Navigate to={{ pathname: "/admin", search }} replace />;
   if (!isSystemAdmin && onAdminScreen) return <Navigate to="/" replace />;
 
   return (
@@ -162,7 +162,7 @@ export function AppLayout() {
       <main className="min-w-0 flex-1 pb-[calc(env(safe-area-inset-bottom)+92px)] app-tabs:pb-[calc(var(--app-tabbar,83px)+40px)] md:pb-0">
         {/* The iPhone app asks for notifications itself when someone signs in */}
         {/* (on phones, only on Home, so it isn't on every page) */}
-        {!isSystemAdmin && !signedInAs && !inIosApp() && (isDesktop || pathname === "/dashboard" || pathname === "/manager") && <PushPrompt />}
+        {!isSystemAdmin && !signedInAs && !inIosApp() && isDesktop && <PushPrompt />}
         <div ref={page}>
           <Outlet key={themeVersion} />
         </div>

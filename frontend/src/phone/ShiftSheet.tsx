@@ -209,7 +209,7 @@ export function PhoneShiftSheet({
         )}
         {coverChoice && !v.userId && (
           <div className="rounded-card bg-white px-4 py-3.5">
-            <Switch checked={v.requestCover} onChange={(c) => set("requestCover", c)} label="Ask staff to cover it" description="Sends an alert so someone can pick it up now" />
+            <Switch size="lg" checked={v.requestCover} onChange={(c) => set("requestCover", c)} label="Ask staff to cover it" description="Sends an alert so someone can pick it up now" />
           </div>
         )}
 

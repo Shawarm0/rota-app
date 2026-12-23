@@ -14,7 +14,7 @@ type Radius = (typeof RADII)[number];
 
 // Setting one store's clock-in location: stand in the store and use the phone's location, or paste
 // coordinates from a map
-function ClockAreaModal({ store, onClose }: { store: Location | null; onClose: () => void }) {
+export function ClockAreaModal({ store, onClose }: { store: Location | null; onClose: () => void }) {
   const save = useSetClockArea();
   const [text, setText] = useState("");
   const [radius, setRadius] = useState<Radius>("100");
@@ -54,7 +54,8 @@ function ClockAreaModal({ store, onClose }: { store: Location | null; onClose: (
       footer={
         <div className="flex w-full flex-wrap items-center justify-between gap-2">
           {store?.latitude != null ? (
-            <Button variant="ghost" onClick={() => store && save.mutate({ locationId: store.id, area: null }, { onSuccess: onClose })}>
+            // On phones, a row of its own under Cancel and Save
+            <Button variant="ghost" className="max-sm:order-last max-sm:!basis-full" onClick={() => store && save.mutate({ locationId: store.id, area: null }, { onSuccess: onClose })}>
               Let staff clock in anywhere
             </Button>
           ) : (

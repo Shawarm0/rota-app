@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
-import { ChevronLeft, ChevronRight, Search, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, ChevronsUpDown, Eye, EyeOff, Search, X } from "lucide-react";
 import clsx from "clsx";
 import { useGoBack } from "./nav";
 
@@ -356,5 +356,94 @@ export function Pill({ children, tone = "gray" }: { children: ReactNode; tone?: 
     >
       {children}
     </span>
+  );
+}
+
+// A row whose value is picked from a list: the phone's own picker opens when it's tapped
+export function PickerRow({
+  id,
+  title,
+  subtitle,
+  value,
+  options,
+  onChange,
+  disabled,
+}: {
+  id: string;
+  title: ReactNode;
+  subtitle?: ReactNode;
+  value: string;
+  options: { value: string; label: string }[];
+  onChange: (value: string) => void;
+  disabled?: boolean;
+}) {
+  const shown = options.find((o) => o.value === value)?.label ?? "";
+  return (
+    <div className={clsx("relative flex min-h-[50px] items-center gap-3 px-4 py-2.5 transition-colors has-[select:active]:bg-line-soft", disabled && "opacity-50")}>
+      <span className="min-w-0 flex-1">
+        <label htmlFor={id} className="block text-[16px] leading-[21px] text-fg">
+          {title}
+        </label>
+        {subtitle && <span className="mt-0.5 block text-[13px] leading-[18px] text-fg-3">{subtitle}</span>}
+      </span>
+      <span className="tnum flex flex-shrink-0 items-center gap-1 text-[15px] text-fg-3" aria-hidden="true">
+        {shown}
+        <ChevronsUpDown className="h-4 w-4 text-fg-3/70" strokeWidth={2.2} />
+      </span>
+      <select id={id} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} className="absolute inset-0 h-full w-full cursor-pointer appearance-none opacity-0">
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+// A text field as a row of a list: its name on the left, what's typed on the right
+export function FieldRow({
+  label,
+  value,
+  onChange,
+  type = "text",
+  placeholder,
+  autoComplete,
+  inputMode,
+  maxLength,
+  autoFocus,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  type?: "text" | "email" | "tel" | "password";
+  placeholder?: string;
+  autoComplete?: string;
+  inputMode?: "text" | "tel" | "email" | "numeric" | "decimal";
+  maxLength?: number;
+  autoFocus?: boolean;
+}) {
+  const [shown, setShown] = useState(false);
+  const isPassword = type === "password";
+  return (
+    <label className="flex min-h-[50px] items-center gap-3 pl-4 pr-2">
+      <span className="w-[7.5rem] flex-shrink-0 text-[16px] text-fg">{label}</span>
+      <input
+        type={isPassword && !shown ? "password" : isPassword ? "text" : type}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        autoComplete={autoComplete}
+        inputMode={inputMode}
+        maxLength={maxLength}
+        autoFocus={autoFocus}
+        className="h-[50px] min-w-0 flex-1 bg-transparent pr-2 text-[16px] text-fg outline-none placeholder:text-fg-3/80"
+      />
+      {isPassword && (
+        <button type="button" onClick={() => setShown((v) => !v)} aria-label={shown ? "Hide password" : "Show password"} className="flex h-11 w-11 flex-shrink-0 items-center justify-center text-fg-3">
+          {shown ? <EyeOff className="h-[18px] w-[18px]" /> : <Eye className="h-[18px] w-[18px]" />}
+        </button>
+      )}
+    </label>
   );
 }

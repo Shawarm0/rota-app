@@ -21,7 +21,8 @@ const a = (w: string) => (/^[aeiou]/i.test(w) && !/^(uni|use|eu|one)/i.test(w) ?
 
 // Owners: what the business calls its places of work. Construction firms have sites, chains have
 // branches, and so on. The word is used everywhere: screens, messages, PDFs and exports.
-export function PlaceWordCard() {
+// The choice and its saving, shared by this card and the phone's Your business page
+export function usePlaceWordSettings() {
   const business = useAuthStore((s) => s.user?.business);
   const current = placeWordsOf(business);
   const preset = PLACE_PRESETS.find((p) => p.one === current.one && p.many === current.many);
@@ -77,12 +78,23 @@ export function PlaceWordCard() {
   };
 
   const sample = picked ?? current;
+  return { business, current, choice, setChoice, one, setOne, many, setMany, picked, changed, save, shared, setShared, toggleShared, sample };
+}
+
+// What the word looks like in use: "All sites", "Add a site", "Site manager"
+export const placeWordExample = (w: PlaceWords) =>
+  `“All ${w.many.toLowerCase()}”, “Add ${a(w.one)} ${w.one.toLowerCase()}”, “${w.one[0].toUpperCase() + w.one.slice(1).toLowerCase()} manager”`;
+
+export const PLACE_CHOICES = [...PLACE_PRESETS.map((p) => ({ value: p.one, label: p.many[0].toUpperCase() + p.many.slice(1) })), { value: "other", label: "Something else" }];
+
+export function PlaceWordCard() {
+  const { business, choice, setChoice, one, setOne, many, setMany, picked, changed, save, shared, setShared, toggleShared, sample } = usePlaceWordSettings();
   return (
     <Card padding={false} id="business" className="scroll-mt-6">
       <CardHeader title="Your business" subtitle={`What ${business?.name || "your business"} calls its places of work. Everyone in the business sees this word.`} />
       <div className="space-y-4 px-4 pb-5 sm:px-5">
         <div role="radiogroup" aria-label="What you call your places of work" className="flex flex-wrap gap-1.5">
-          {[...PLACE_PRESETS.map((p) => ({ value: p.one, label: p.many[0].toUpperCase() + p.many.slice(1) })), { value: "other", label: "Something else" }].map((o) => (
+          {PLACE_CHOICES.map((o) => (
             <button
               key={o.value}
               type="button"
@@ -105,7 +117,7 @@ export function PlaceWordCard() {
           </div>
         )}
         <p className="rounded-control bg-canvas px-3 py-2.5 text-[13px] text-fg-2">
-          For example: “All {sample.many.toLowerCase()}”, “Add {a(sample.one)} {sample.one.toLowerCase()}”, “{sample.one[0].toUpperCase() + sample.one.slice(1).toLowerCase()} manager”.
+          For example: {placeWordExample(sample)}.
         </p>
         <div className="flex items-center justify-between gap-3">
           <p className="text-[12px] text-fg-3">The app reloads once to use the new word.</p>

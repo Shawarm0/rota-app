@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { Select } from "../../components/ui/Select";
 import clsx from "clsx";
 import { TopBar } from "../../components/layout/TopBar";
 import { StorePicker } from "../../components/layout/StorePicker";
@@ -14,7 +15,6 @@ import { ListSkeleton } from "../../components/ui/Skeleton";
 import { TimeField } from "../../components/ui/TimeField";
 import { DateField } from "../../components/ui/DatePicker";
 import { toast } from "../../components/ui/Toast";
-import { compactFieldClass } from "../../components/ui/styles";
 import { confirmAction } from "../../lib/confirm";
 import { addDays, fromDateString, getMonday, toDateString } from "../../lib/dateUtils";
 import { durationText } from "../../lib/durations";
@@ -495,24 +495,21 @@ export function TimesheetsPage() {
           <div className="flex flex-col gap-4">
             {!form.id && (
               <>
-                <label className="flex flex-col gap-1.5">
-                  <span className="text-[13px] font-medium text-fg-2">Person</span>
-                  <select value={form.userId} onChange={(e) => setForm({ ...form, userId: e.target.value })} className={`${compactFieldClass} h-[38px] cursor-pointer`}>
-                    <option value="">Choose someone</option>
-                    {peopleChoices.map(([id, name]) => (
-                      <option key={id} value={id}>{name}</option>
-                    ))}
-                  </select>
-                </label>
+                <Select
+                  id="hoursPerson"
+                  label="Person"
+                  value={form.userId}
+                  onChange={(e) => setForm({ ...form, userId: e.target.value })}
+                  options={[{ value: "", label: "Choose someone" }, ...peopleChoices.map(([id, name]) => ({ value: id, label: name }))]}
+                />
                 {(data?.stores.length ?? 0) > 1 && (
-                  <label className="flex flex-col gap-1.5">
-                    <span className="text-[13px] font-medium text-fg-2">{term.Store}</span>
-                    <select value={form.locationId} onChange={(e) => setForm({ ...form, locationId: e.target.value })} className={`${compactFieldClass} h-[38px] cursor-pointer`}>
-                      {data?.stores.map((s) => (
-                        <option key={s.id} value={s.id}>{s.name}</option>
-                      ))}
-                    </select>
-                  </label>
+                  <Select
+                    id="hoursStore"
+                    label={term.Store}
+                    value={form.locationId}
+                    onChange={(e) => setForm({ ...form, locationId: e.target.value })}
+                    options={(data?.stores ?? []).map((s) => ({ value: s.id, label: s.name }))}
+                  />
                 )}
                 <DateField label="Date" value={form.date} max={today} onChange={(date) => setForm({ ...form, date })} />
               </>
@@ -553,24 +550,28 @@ export function TimesheetsPage() {
         }
       >
         <div className="flex flex-col gap-4">
-          <label className="flex flex-col gap-1.5">
-            <span className="text-[13px] font-medium text-fg-2">Period</span>
-            <select value={exportRange} onChange={(e) => setExportRange(e.target.value as typeof exportRange)} className={`${compactFieldClass} h-[38px] cursor-pointer`}>
-              <option value="week">The week shown ({fromDateString(monday).toLocaleDateString("en-GB", { day: "numeric", month: "short" })} – {fromDateString(sunday).toLocaleDateString("en-GB", { day: "numeric", month: "short" })})</option>
-              <option value="lastWeek">Last week</option>
-              <option value="month">This month</option>
-              <option value="lastMonth">Last month</option>
-            </select>
-          </label>
-          <label className="flex flex-col gap-1.5">
-            <span className="text-[13px] font-medium text-fg-2">Who</span>
-            <select value={exportPerson} onChange={(e) => setExportPerson(e.target.value)} className={`${compactFieldClass} h-[38px] cursor-pointer`}>
-              <option value="">Everyone</option>
-              {exportChoices.map(([id, name]) => (
-                <option key={id} value={id}>{name}</option>
-              ))}
-            </select>
-          </label>
+          <Select
+            id="exportPeriod"
+            label="Period"
+            value={exportRange}
+            onChange={(e) => setExportRange(e.target.value as typeof exportRange)}
+            options={[
+              {
+                value: "week",
+                label: `The week shown (${fromDateString(monday).toLocaleDateString("en-GB", { day: "numeric", month: "short" })} – ${fromDateString(sunday).toLocaleDateString("en-GB", { day: "numeric", month: "short" })})`,
+              },
+              { value: "lastWeek", label: "Last week" },
+              { value: "month", label: "This month" },
+              { value: "lastMonth", label: "Last month" },
+            ]}
+          />
+          <Select
+            id="exportWho"
+            label="Who"
+            value={exportPerson}
+            onChange={(e) => setExportPerson(e.target.value)}
+            options={[{ value: "", label: "Everyone" }, ...exportChoices.map(([id, name]) => ({ value: id, label: name }))]}
+          />
           <div className="flex flex-col gap-1.5">
             <span className="text-[13px] font-medium text-fg-2">File</span>
             <Segmented<"csv" | "pdf">
