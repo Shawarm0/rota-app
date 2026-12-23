@@ -79,16 +79,17 @@ export async function updateRota(id: string, data: { name?: string; startDate?: 
     throw new AppError(400, "Cannot edit a published rota");
   }
 
-  if (data.startDate || data.endDate) {
-    assertWholeWeeks(data.startDate ? new Date(data.startDate) : rota.startDate, data.endDate ? new Date(data.endDate) : rota.endDate);
+  // A rota keeps the dates it was made with: moving them would leave its shifts outside it, hidden in
+  // the builder but still published. (Its length comes from Settings when it's made.)
+  const moved = (sent: string | undefined, current: Date) => sent !== undefined && new Date(sent).getTime() !== current.getTime();
+  if (moved(data.startDate, rota.startDate) || moved(data.endDate, rota.endDate)) {
+    throw new AppError(400, "A rota's dates can't be changed. Start a new rota for other weeks.");
   }
 
   return prisma.rota.update({
     where: { id },
     data: {
       ...(data.name !== undefined ? { name: data.name } : {}),
-      ...(data.startDate ? { startDate: new Date(data.startDate) } : {}),
-      ...(data.endDate ? { endDate: new Date(data.endDate) } : {}),
       ...(data.locationId !== undefined ? { locationId: data.locationId } : {}),
     },
     include: {

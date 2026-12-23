@@ -506,10 +506,16 @@ export async function createAdditionalShift(
   });
 
   if (!rota) {
-    // Two weeks from the Monday of the shift's week (a Sunday belongs to the week before it)
+    // As long as the store's rotas (Settings › Rota length), from the Monday of the shift's week
+    // (a Sunday belongs to the week before it)
+    const [store, business] = await Promise.all([
+      locationId ? prisma.location.findUnique({ where: { id: locationId }, select: { rotaWeeks: true } }) : null,
+      prisma.business.findUnique({ where: { id: businessId }, select: { rotaWeeks: true } }),
+    ]);
+    const weeks = store?.rotaWeeks ?? business?.rotaWeeks ?? 2;
     const start = weekBounds(data.date).start;
     const end = new Date(start);
-    end.setUTCDate(end.getUTCDate() + 13);
+    end.setUTCDate(end.getUTCDate() + weeks * 7 - 1);
 
     rota = await prisma.rota.create({
       data: {
