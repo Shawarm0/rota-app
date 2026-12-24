@@ -48,6 +48,12 @@ export function PrivacyPage() {
         information are best asked of your employer; anything else, email <Email />.
       </p>
 
+      <h2>Using Rota for your business</h2>
+      <p>
+        Accounts aren't made in the app. If you run a business and would like to use Rota, email <Email /> and we'll set up your business and your
+        account for you.
+      </p>
+
       <h2>What Rota keeps</h2>
       <ul>
         <li>
@@ -165,6 +171,11 @@ export function SupportPage() {
 
       <h2>Your shifts, holidays or pay</h2>
       <p>These are set by your business. Ask your manager or the owner.</p>
+
+      <h2>Using Rota for your business</h2>
+      <p>
+        If you run a business and would like to use Rota, email <Email /> and we'll set up your business and your account for you.
+      </p>
 
       <h2>Something isn't working</h2>
       <p>
