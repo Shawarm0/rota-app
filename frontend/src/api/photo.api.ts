@@ -24,4 +24,5 @@ export async function removeFor(userId: string) {
   return data;
 }
 
-export const photoUrl = (key: string) => `${API_URL}/api/v1/photos/file/${key}`;
+// "?v=2": browsers kept the unreadable pictures the server once sent for a year, so ask under a new address
+export const photoUrl = (key: string) => `${API_URL}/api/v1/photos/file/${key}?v=2`;
