@@ -1,22 +1,20 @@
 import { useState } from "react";
 import { useParams } from "react-router-dom";
-import { MapPin, PoundSterling, Plus, Store, Tag, Trash2, Users } from "lucide-react";
+import { MapPin, PoundSterling, Plus, Store, Trash2, Users } from "lucide-react";
 import { PhonePage, BarButton, FieldRow, Group, Row, PhoneEmpty, PhoneLoading } from "./ui";
 import { PhoneSheet } from "./PhoneSheet";
 import { useGoBack } from "./nav";
 import { ClockAreaModal } from "../components/pay/StoreClockAreas";
 import { useSetBudget } from "../hooks/useTime";
 import { parsePounds } from "../lib/money";
-import { CategoriesCard } from "../pages/manager/StoresPage";
 import { confirmAction } from "../lib/confirm";
 import { useTabStores } from "../hooks/useTabStores";
 import { usePermissions } from "../hooks/usePermissions";
 import { useLocations, useCreateLocation, useDeleteLocation, useUpdateLocation } from "../hooks/useLocations";
 import { term } from "../lib/terms";
 
-// Stores as a list (owners), each opening its own page; categories on a page of their own
+// Stores as a list (owners), each opening its own page
 export function PhoneStores() {
-  const { isOwner, canSeeCategoryNames } = usePermissions();
   const { allowsId, lockedHere } = useTabStores();
   const { data: locations, isLoading } = useLocations();
   const createLocation = useCreateLocation();
@@ -27,25 +25,11 @@ export function PhoneStores() {
     setName("");
   };
 
-  if (!isOwner) {
-    return (
-      <PhonePage title="Categories" subtitle="Group your staff, e.g. by role, so rotas are easy to read">
-        {canSeeCategoryNames ? (
-          <div className="[&>div]:border-0 [&>div]:shadow-none">
-            <CategoriesCard locations={locations ?? []} />
-          </div>
-        ) : (
-          <p className="px-1 text-[15px] text-fg-3">Only owners and managers can change these.</p>
-        )}
-      </PhonePage>
-    );
-  }
-
   const shown = (locations ?? []).filter((l) => !lockedHere || l.id === lockedHere);
   return (
     <PhonePage
       title={term.Stores}
-      subtitle={`Where staff clock in, wage budgets and staff categories`}
+      subtitle="Where staff clock in and wage budgets"
       right={
         !lockedHere && (
           <BarButton label={`Add ${term.aStore}`} onClick={() => setAdding(true)}>
@@ -72,11 +56,6 @@ export function PhoneStores() {
               disabled={!allowsId(l.id)}
             />
           ))}
-        </Group>
-      )}
-      {canSeeCategoryNames && (
-        <Group>
-          <Row icon={Tag} to="/manager/stores/categories" title="Staff categories" />
         </Group>
       )}
       <Group footer={`What you call your ${term.stores}, and whether staff work across them, is in Settings.`}>
@@ -121,16 +100,6 @@ export function PhoneStore() {
   const [budget, setBudget] = useState("");
   const saveBudget = useSetBudget();
   const back = { to: "/manager/stores", label: term.Stores };
-
-  if (id === "categories") {
-    return (
-      <PhonePage title="Staff categories" large={false} back={back}>
-        <div className="[&>div]:border-0 [&>div]:shadow-none">
-          <CategoriesCard locations={locations ?? []} />
-        </div>
-      </PhonePage>
-    );
-  }
 
   const store = locations?.find((l) => l.id === id);
   if (!store || !isOwner || !allowsId(store.id)) {

@@ -36,7 +36,7 @@ interface PhoneTeamProps {
   onAdd: () => void;
 }
 
-// The team as a list, like Contacts: search, then people by category, each opening their own page
+// The team as a list, like Contacts: search, then people by role, each opening their own page
 export function PhoneTeam({ groups, showHeadings, total, loading, filtering, search, onSearch, onAdd }: PhoneTeamProps) {
   return (
     <PhonePage

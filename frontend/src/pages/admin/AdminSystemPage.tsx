@@ -113,7 +113,7 @@ function AdminSystemPageDesktop() {
                   <StatTile label="Notifications" value={s.counts.notifications.toLocaleString()} hint={`${s.counts.unread.toLocaleString()} unread`} />
                   <StatTile label="Activity entries" value={s.counts.activityEntries.toLocaleString()} />
                   <StatTile label="Signed in" value={s.counts.sessions} hint={`${s.counts.expiredSessions} run out`} />
-                  <StatTile label="Templates" value={s.counts.templates} hint={`${s.counts.categories} colour groups · ${s.counts.phones} phones`} />
+                  <StatTile label="Templates" value={s.counts.templates} hint={`${s.counts.categories} roles · ${s.counts.phones} phones`} />
                 </StatGrid>
               </div>
             </Card>

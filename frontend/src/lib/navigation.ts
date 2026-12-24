@@ -20,6 +20,7 @@ import {
   CalendarCheck,
   Timer,
   Store,
+  Tags,
   type LucideIcon,
 } from "lucide-react";
 import { term } from "./terms";
@@ -42,7 +43,7 @@ export interface NavGroup {
 }
 
 export interface NavAccess {
-  // Owners manage stores; store managers only categories
+  // Only owners manage stores
   isOwner?: boolean;
   isManager: boolean;
   isAssistantManager: boolean;
@@ -60,6 +61,7 @@ const item = {
   cover: { to: "/manager/shifts-to-cover", label: "Shifts to cover", icon: AlertCircle, symbol: "exclamationmark.circle", badge: "cover" },
   templates: { to: "/manager/shift-templates", label: "Templates", icon: LayoutTemplate, symbol: "rectangle.3.group" },
   employees: { to: "/manager/employees", label: "Employees", icon: Users, symbol: "person.2" },
+  roles: { to: "/manager/roles", label: "Roles", icon: Tags, symbol: "tag" },
   reports: { to: "/manager/reports", label: "Reports", icon: BarChart3, symbol: "chart.bar" },
   timesheets: { to: "/manager/timesheets", label: "Timesheets", icon: Timer, symbol: "timer" },
   stores: { to: "/manager/stores", label: "Stores", icon: Store, symbol: "storefront" },
@@ -75,10 +77,10 @@ const item = {
   adminSystem: { to: "/admin/system", label: "System", icon: Server, symbol: "server.rack" },
 } satisfies Record<string, NavItem>;
 
-// Sidebar groups for desktop
-// Stores and categories: "Stores" (the business's word) for owners, who manage both; "Categories" for store managers
-const storesItem = (isOwner?: boolean): NavItem => ({ ...item.stores, label: isOwner ? term.Stores : "Categories" });
+// "Stores", in the business's own word, for owners
+const storesItem = (isOwner?: boolean): NavItem[] => (isOwner ? [{ ...item.stores, label: term.Stores }] : []);
 
+// Sidebar groups for desktop
 export function sidebarGroups({ isOwner, isManager, isAssistantManager, isSystemAdmin }: NavAccess): NavGroup[] {
   if (isSystemAdmin) {
     return [
@@ -91,7 +93,7 @@ export function sidebarGroups({ isOwner, isManager, isAssistantManager, isSystem
     return [
       { items: [item.managerHome, item.requests] },
       { label: "Schedule", items: [item.rotaBuilder, item.calendar, item.cover, item.shiftPot, item.templates] },
-      { label: "Team", items: [item.employees, storesItem(isOwner), item.timesheets, item.holidays, item.reports] },
+      { label: "Team", items: [item.employees, item.roles, ...storesItem(isOwner), item.timesheets, item.holidays, item.reports] },
       { label: "Me", items: [{ ...item.home, label: "My week" }, item.myShifts, item.availability] },
     ];
   }
@@ -116,7 +118,7 @@ export function mobileTabs({ isOwner, isManager, isAssistantManager, isSystemAdm
   if (isManager) {
     return {
       tabs: [item.managerHome, { ...item.rotaBuilder, label: "Rota" }, item.requests, { ...item.employees, label: "Team" }],
-      more: [item.timesheets, storesItem(isOwner), { ...item.calendar, label: "Schedule" }, item.cover, item.shiftPot, item.holidays, item.templates, item.reports, { ...item.home, label: "My week" }, item.availability, item.notifications, item.settings],
+      more: [item.timesheets, item.roles, ...storesItem(isOwner), { ...item.calendar, label: "Schedule" }, item.cover, item.shiftPot, item.holidays, item.templates, item.reports, { ...item.home, label: "My week" }, item.availability, item.notifications, item.settings],
     };
   }
   if (isAssistantManager) {

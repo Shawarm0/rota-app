@@ -74,6 +74,7 @@ export async function createUser(input: CreateUserInput, creatorRole: Role, crea
       location: { select: { id: true, name: true } },
       categoryId: true,
       category: { select: { id: true, name: true, color: true } },
+      alsoRoles: { select: { categoryId: true } },
       active: true,
       createdAt: true,
     },
@@ -101,6 +102,7 @@ export async function listUsers(businessId: string | null, roles?: Role[], locat
       location: { select: { id: true, name: true } },
       categoryId: true,
       category: { select: { id: true, name: true, color: true } },
+      alsoRoles: { select: { categoryId: true } },
       active: true,
       phone: true,
       createdAt: true,
@@ -126,6 +128,7 @@ export async function getUser(id: string) {
       location: { select: { id: true, name: true } },
       categoryId: true,
       category: { select: { id: true, name: true, color: true } },
+      alsoRoles: { select: { categoryId: true } },
       active: true,
       createdAt: true,
     },
@@ -150,7 +153,7 @@ export async function updateUser(
 ) {
   const target = await prisma.user.findUnique({
     where: { id },
-    select: { role: true, businessId: true, locationId: true, category: { select: { locationId: true } } },
+    select: { role: true, businessId: true, locationId: true },
   });
   if (!target) throw new NotFoundError("User");
   if (data.role && target.role !== "EMPLOYEE" && target.role !== "MANAGER") {
@@ -175,10 +178,6 @@ export async function updateUser(
   }
 
   const { storeAccess, workStoreIds, ...fields } = data;
-  // Moving to another store drops a category that belongs to the old one
-  if (fields.categoryId === undefined && target.category && target.category.locationId !== locationId) {
-    fields.categoryId = null;
-  }
   return prisma.$transaction(async (tx) => {
     if (role !== "MANAGER" || storeAccess) {
       await tx.storeAccess.deleteMany({ where: { userId: id } });
@@ -196,6 +195,8 @@ export async function updateUser(
       // Their new home store is no longer an "also works at" store
       await tx.userWorkStore.deleteMany({ where: { userId: id, locationId } });
     }
+    // Their new main role is no longer one they can "also" do
+    if (fields.categoryId) await tx.userAlsoRole.deleteMany({ where: { userId: id, categoryId: fields.categoryId } });
     return tx.user.update({
       where: { id },
       // Store managers aren't also assistant managers
@@ -217,6 +218,7 @@ const userSelect = {
   location: { select: { id: true, name: true } },
   categoryId: true,
   category: { select: { id: true, name: true, color: true } },
+      alsoRoles: { select: { categoryId: true } },
   active: true,
   storeAccess: { select: { locationId: true, canEdit: true } },
       workStores: { select: { locationId: true } },
@@ -241,13 +243,8 @@ async function assertBelongsToBusiness(businessId: string, locationId?: string |
     const count = await prisma.location.count({ where: { businessId, id: { in: locationIds } } });
     if (count !== new Set(locationIds).size) throw new AppError(400, `Unknown ${term.store}`);
   }
-  // A category belongs to one store, so it can only be given to staff at that store; a business-wide one
-  // (staff shared across sites) can be given to anyone
-  // Staff shared across sites can have any of the business's categories
-  const shared = (await prisma.business.findUnique({ where: { id: businessId }, select: { sharedStaff: true } }))?.sharedStaff;
-  const fits = shared ? [{}] : locationId ? [{ locationId }, { locationId: null }] : [{ locationId: null }];
-  if (categoryId && !(await prisma.category.count({ where: { businessId, id: categoryId, OR: fits } }))) {
-    throw new AppError(400, `That category belongs to a different ${term.store}`);
+  if (categoryId && !(await prisma.category.count({ where: { businessId, id: categoryId } }))) {
+    throw new AppError(400, "That role no longer exists");
   }
 }
 

@@ -34,6 +34,8 @@ import { AdminSystemPage } from "./pages/admin/AdminSystemPage";
 import { RequestsPage } from "./pages/manager/RequestsPage";
 import { HomeRedirect } from "./components/auth/HomeRedirect";
 import { PrivacyPage, SupportPage } from "./pages/LegalPages";
+import { RolesPage } from "./pages/manager/RolesPage";
+import { PhoneRole } from "./phone/Roles";
 import { PhoneOnly } from "./phone/PhoneOnly";
 import { PhoneShiftPage } from "./phone/ShiftPage";
 import { PhonePotShift } from "./phone/ShiftPot";
@@ -80,6 +82,9 @@ function AppRoutes() {
           <Route path="/manager" element={<ManagerDashboardPage />} />
           <Route path="/manager/employees" element={<EmployeesPage />} />
           <Route path="/manager/stores" element={<StoresPage />} />
+          <Route path="/manager/roles" element={<RolesPage />} />
+          <Route path="/manager/roles/:id" element={<PhoneOnly desktop="/manager/roles"><PhoneRole /></PhoneOnly>} />
+          <Route path="/manager/stores/categories" element={<Navigate to="/manager/roles" replace />} />
           <Route path="/manager/rota-builder" element={<RotaBuilderPage />} />
           <Route path="/manager/reports" element={<ReportsPage />} />
           <Route path="/manager/timesheets" element={<TimesheetsPage />} />

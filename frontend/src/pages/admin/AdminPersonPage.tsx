@@ -122,7 +122,7 @@ export function AdminPersonPage() {
               <Row label="Manages too">{p.storeAccess.map((a) => `${a.location.name}${a.canEdit ? "" : " (view only)"}`).join(", ")}</Row>
             )}
             {p.category && (
-              <Row label="Colour group">
+              <Row label="Main role">
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-2.5 w-2.5 rounded-full" style={{ background: p.category.color }} /> {p.category.name}
                 </span>

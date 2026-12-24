@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { Trash2 } from "lucide-react";
 import clsx from "clsx";
 import { Modal } from "../ui/Modal";
@@ -9,13 +9,15 @@ import { Segmented } from "../ui/Segmented";
 import { Switch } from "../ui/Switch";
 import { DateField } from "../ui/DatePicker";
 import { TimeField } from "../ui/TimeField";
+import { ShiftRoleField } from "../roles/ShiftRoleField";
 import { PeoplePicker } from "./PeoplePicker";
 import { ShiftTemplatePicker } from "./ShiftTemplatePicker";
 import { applyShiftTemplate } from "../../lib/shiftTemplates";
 import { useDayAvailability, type DayShift } from "../../hooks/useAvailability";
 import { formatDuration, shiftHours } from "../../lib/time";
 import { fromDateString } from "../../lib/dateUtils";
-import type { ShiftStatus, User } from "../../types";
+import type { JobRole, ShiftStatus, User } from "../../types";
+import { canDo } from "../../lib/roles";
 import { term } from "../../lib/terms";
 import { useIsDesktop } from "../../hooks/useMediaQuery";
 import { PhoneShiftSheet } from "../../phone/ShiftSheet";
@@ -27,6 +29,8 @@ export interface ShiftValues {
   endTime: string;
   location: string;
   notes: string;
+  // "" for the person's own role, or none
+  categoryId: string;
   status: ShiftStatus;
   requestCover: boolean;
 }
@@ -65,6 +69,8 @@ export interface ShiftSheetProps {
   extra?: React.ReactNode;
   variant?: "dialog" | "panel";
   noneLabel?: string;
+  // Lets them pick a role for the shift, for those who can see roles
+  roles?: JobRole[];
   // A shift has to be somewhere, so staff there can see it and managers can find it
   needsStore?: boolean;
 }
@@ -96,9 +102,10 @@ function DesktopShiftSheet({
   variant = "panel",
   noneLabel = "Open shift",
   needsStore,
+  roles,
 }: ShiftSheetProps) {
   const formId = useId();
-  const blank: ShiftValues = { userId: "", date: "", startTime: "", endTime: "", location: "", notes: "", status: "ASSIGNED", requestCover: true };
+  const blank: ShiftValues = { userId: "", date: "", startTime: "", endTime: "", location: "", notes: "", categoryId: "", status: "ASSIGNED", requestCover: true };
   const [v, setV] = useState<ShiftValues>({ ...blank, ...initial });
   const [errors, setErrors] = useState<{ date?: string; time?: string; store?: string }>({});
   // What it opened with, to tell whether anything's been changed
@@ -148,6 +155,9 @@ function DesktopShiftSheet({
   };
 
   const person = people.find((p) => p.id === v.userId);
+  // For a shift with a role, the people who do it come first
+  const role = roles?.find((r) => r.id === v.categoryId);
+  const choices = useMemo(() => (role ? [...people].sort((a, b) => Number(canDo(b, role.id)) - Number(canDo(a, role.id))) : people), [people, role]);
   const hours = validTime(v.startTime) && validTime(v.endTime) && v.startTime !== v.endTime ? shiftHours(v.startTime, v.endTime) : null;
   const overnight = hours !== null && v.endTime <= v.startTime;
   const dayLabel = v.date ? fromDateString(v.date).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) : null;
@@ -203,7 +213,8 @@ function DesktopShiftSheet({
 
         <PeoplePicker
           label="Who"
-          people={people}
+          people={choices}
+          subtitle={role ? (p) => (canDo(p, role.id) ? `Does ${role.name}` : p.location?.name) : undefined}
           value={v.userId}
           onChange={pickPerson}
           noneLabel={noneLabel}
@@ -255,6 +266,7 @@ function DesktopShiftSheet({
             options={stores.some((o) => o.value === v.location) ? stores : [{ value: v.location, label: v.location || `Rota's ${term.store}` }, ...stores]}
           />
         )}
+        <ShiftRoleField id={`${formId}-role`} roles={roles} value={v.categoryId} person={person} onChange={(id) => set("categoryId", id)} />
         <Input id={`${formId}-note`} label="Note (optional)" placeholder="Anything they should know" value={v.notes} onChange={(e) => set("notes", e.target.value)} />
         {extra}
       </form>

@@ -54,7 +54,7 @@ model Business {
   placeWord       String?
   placeWordPlural String?
   // Staff work across every site instead of belonging to one: employees have no home site, any
-  // manager can schedule them anywhere without approval, and categories are business-wide
+  // manager can schedule them anywhere without approval
   sharedStaff     Boolean @default(false)
   // How many weeks a new rota covers, unless its store has its own length
   rotaWeeks       Int     @default(2)
@@ -87,7 +87,7 @@ model Location {
   users      User[]
   rotas      Rota[]
   access     StoreAccess[]
-  categories Category[]
+  roleNeeds  RoleNeed[]
   templates  ShiftTemplate[]
   workers    UserWorkStore[]
   timeEntries TimeEntry[]
@@ -108,21 +108,46 @@ model StoreAccess {
   @@index([locationId])
 }
 
-// Categories belong to one store: its manager uses them to organise that store's staff
+// A role people do (Kitchen, Till), shared by the whole business. Called a category from when it was only
+// a colour, which it still can be: nobody has to have one, and stores needn't say how many they want.
 model Category {
   id         String    @id @default(cuid())
   name       String
   color      String
   businessId String
   business   Business  @relation(fields: [businessId], references: [id])
-  locationId String?
-  location   Location? @relation(fields: [locationId], references: [id], onDelete: Cascade)
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
+  // People whose main role it is, and those who can also do it
   users      User[]
+  alsoUsers  UserAlsoRole[]
+  needs      RoleNeed[]
+  shifts     Shift[]
 
-  @@unique([locationId, name])
-  @@index([businessId])
+  @@unique([businessId, name])
+}
+
+// A role someone can also do, besides their main one
+model UserAlsoRole {
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  categoryId String
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@id([userId, categoryId])
+  @@index([categoryId])
+}
+
+// How many of a role a store wants each day, Monday first. No row means no numbers.
+model RoleNeed {
+  locationId String
+  location   Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  categoryId String
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  days       Int[]
+
+  @@id([locationId, categoryId])
+  @@index([categoryId])
 }
 
 model User {
@@ -142,6 +167,7 @@ model User {
   location     Location? @relation(fields: [locationId], references: [id])
   categoryId   String?
   category     Category? @relation(fields: [categoryId], references: [id])
+  alsoRoles    UserAlsoRole[]
   // Contact number they choose to share with their managers
   phone        String?
   // Secret in their calendar feed link; null until they turn the feed on
@@ -218,6 +244,9 @@ model Shift {
   crossStoreStatus CrossStoreStatus @default(NONE)
   // Who asked for a visiting staff member, so they hear the home store manager's decision
   requestedById    String?
+  // The role it's for, when that isn't just the person's main one
+  categoryId String?
+  category   Category?  @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   createdAt DateTime    @default(now())
   updatedAt DateTime    @updatedAt
 
@@ -227,6 +256,7 @@ model Shift {
 
   @@index([rotaId])
   @@index([userId, date])
+  @@index([categoryId])
 }
 
 model HolidayRequest {

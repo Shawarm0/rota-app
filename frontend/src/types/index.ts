@@ -30,8 +30,6 @@ export interface Location {
   clockRadiusMeters?: number | null;
 }
 
-// Each category belongs to one store. Staff the viewer can't see the category for come back without one
-// (assistant managers get only the colour, with an empty name).
 // A preset for a shift's times, store and notes; no store means it applies to every store
 export interface ShiftTemplate {
   id: string;
@@ -43,13 +41,15 @@ export interface ShiftTemplate {
   location: { id: string; name: string } | null;
 }
 
-export interface Category {
+// Something people do (Kitchen, Till), shared by every store. Not to be confused with Role, which is
+// what they can do in the app. Staff whose role the viewer can't see come back without one (assistant
+// managers get only the colour, with an empty name).
+export interface JobRole {
   id: string;
   name: string;
   color: string;
-  businessId?: string;
-  locationId?: string | null;
-  location?: { id: string; name: string } | null;
+  // How many each store wants each day, Monday first; a store that isn't here has no numbers
+  needs?: { locationId: string; days: number[] }[];
   _count?: { users: number };
 }
 
@@ -65,6 +65,8 @@ export interface User {
   location?: { id: string; name: string } | null;
   categoryId: string | null;
   category?: { id: string; name: string; color: string } | null;
+  // Roles they can also do, besides that main one
+  alsoRoles?: { categoryId: string }[];
   active?: boolean;
   phone?: string | null;
   // Their business, and what it calls its places of work (null means "store") (from /auth/me)
@@ -112,6 +114,9 @@ export interface Shift {
   endTime: string;
   location: string | null;
   notes: string | null;
+  // Its own role, when that isn't just the person's main one
+  categoryId?: string | null;
+  category?: { id: string; name: string; color: string } | null;
   status: ShiftStatus;
   // Included on team calendar shifts; a shift without its own store belongs to its rota's
   rota?: { id: string; location?: { name: string } | null };

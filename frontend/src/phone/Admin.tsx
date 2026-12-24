@@ -405,7 +405,7 @@ export function PhoneAdminBusiness({
         <Stat label="Upcoming shifts" value={b.counts.upcomingShifts} hint="On published rotas" />
         <Stat label="Open shifts" value={b.counts.openShifts} tone={b.counts.openShifts ? "warn" : undefined} />
         <Stat label="Holidays waiting" value={b.counts.pendingHolidays} tone={b.counts.pendingHolidays ? "warn" : undefined} />
-        <Stat label="Templates" value={b.counts.templates} hint={`${b.counts.categories} colour groups`} />
+        <Stat label="Templates" value={b.counts.templates} hint={`${b.counts.categories} roles`} />
       </StatGrid>
 
       <Group header={term.Stores} footer={b.stores.length ? `Tap to rename or delete. Swipe left to delete.` : undefined}>
@@ -675,7 +675,7 @@ export function PhoneAdminPerson({
         {p.storeAccess.length > 0 && <Row title="Manages too" value={p.storeAccess.map((a) => `${a.location.name}${a.canEdit ? "" : " (view only)"}`).join(", ")} />}
         {p.category && (
           <Row
-            title="Colour group"
+            title="Main role"
             value={
               <span className="inline-flex items-center gap-1.5">
                 <span className="h-2.5 w-2.5 rounded-full" style={{ background: p.category.color }} /> {p.category.name}
@@ -939,7 +939,7 @@ export function PhoneAdminSystem() {
             <Row title="Notifications" subtitle={`${s.counts.unread.toLocaleString()} unread`} value={s.counts.notifications.toLocaleString()} />
             <Row title="Activity entries" value={s.counts.activityEntries.toLocaleString()} />
             <Row title="Signed in" subtitle={`${s.counts.expiredSessions} run out`} value={s.counts.sessions} />
-            <Row title="Templates" subtitle={`${s.counts.categories} colour groups · ${s.counts.phones} phones`} value={s.counts.templates} />
+            <Row title="Templates" subtitle={`${s.counts.categories} roles · ${s.counts.phones} phones`} value={s.counts.templates} />
           </Group>
           <Group header="Housekeeping">
             <Row
