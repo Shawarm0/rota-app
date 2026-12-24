@@ -39,6 +39,7 @@ import { allNavItems } from "../../lib/navigation";
 import { matchesWords, splitDate } from "../../lib/searchMatch";
 import { COMMANDS, matchCommand, suggestCommands, type Access, type CommandDef } from "../../lib/search/commands";
 import { useTheme } from "../../lib/theme";
+import { useFeatures } from "../../hooks/useFeatures";
 import { usePermissions } from "../../hooks/usePermissions";
 import { useUsers } from "../../hooks/useUsers";
 import { useRotas } from "../../hooks/useRotas";
@@ -156,6 +157,7 @@ export function CommandPalette() {
   const list = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
 
+  const { has } = useFeatures();
   const access: Access = useMemo(
     () => ({
       isOwner,
@@ -165,8 +167,9 @@ export function CommandPalette() {
       booksHolidays: role === "EMPLOYEE" || role === "MANAGER",
       multiStore: (stores?.length ?? 0) > 1,
       isSystemAdmin: role === "SYSTEM_ADMIN",
+      hasReports: has("REPORTS"),
     }),
-    [isOwner, isManager, isAssistantManager, canManageStaff, role, stores],
+    [isOwner, isManager, isAssistantManager, canManageStaff, role, stores, has],
   );
 
   useEffect(() => {
@@ -296,7 +299,7 @@ export function CommandPalette() {
       setOpen(false);
     };
     const out: Result[] = [];
-    const navAccess = { isOwner: role === "OWNER", isManager, isAssistantManager, isSystemAdmin: role === "SYSTEM_ADMIN" };
+    const navAccess = { isOwner: role === "OWNER", isManager, isAssistantManager, isSystemAdmin: role === "SYSTEM_ADMIN", has };
     const startCommand = (d: CommandDef): Result => ({
       id: `cmd-${d.id}`,
       kind: "suggest",
@@ -547,7 +550,7 @@ export function CommandPalette() {
         }
         out.push({ id: `store-cal-${st.id}`, kind: "store", label: `${st.name} calendar`, icon: icon(CalendarDays), run: showOn("calendar", st.id, "/calendar") });
         out.push({ id: `store-team-${st.id}`, kind: "store", label: `${st.name} team`, icon: icon(Users), run: showOn("employees", st.id, "/manager/employees") });
-        if (isManager || isAssistantManager) {
+        if ((isManager || isAssistantManager) && has("REPORTS")) {
           out.push({ id: `store-hours-${st.id}`, kind: "store", label: `${st.name} hours`, sub: `Or type: hours at ${word}`, icon: icon(BarChart3), run: showOn("reports", st.id, "/manager/reports") });
         }
       }
@@ -871,7 +874,7 @@ export function CommandPalette() {
           {!query ? (
             <>
               <span>Try</span>
-              {(canManageStaff ? ["on fri", "add tom fri 9-5", "approve all", "hours last week", "?"] : ["next", "holiday 22-24 dec", "claim sat", "hours", "?"]).map((t) => (
+              {(canManageStaff ? ["on fri", "add tom fri 9-5", "approve all", ...(has("REPORTS") ? ["hours last week"] : []), "?"] : ["next", "holiday 22-24 dec", "claim sat", "hours", "?"]).map((t) => (
                 <button key={t} type="button" onClick={() => { type(sample(t)); input.current?.focus(); }} className="rounded-md bg-canvas px-1.5 font-mono font-medium text-fg-2 hover:text-fg">
                   {sample(t)}
                 </button>

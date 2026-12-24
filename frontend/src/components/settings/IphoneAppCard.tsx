@@ -4,6 +4,7 @@ import { Switch } from "../ui/Switch";
 import { Group, Row } from "../../phone/ui";
 import { toast } from "../ui/Toast";
 import { askApp, type AppReminderState, type AppStatus } from "../../lib/iosApp";
+import { useFeatures } from "../../hooks/useFeatures";
 import { term } from "../../lib/terms";
 
 // What only the iOS app does: a reminder to clock in on arriving for a shift, and the next-shift widget.
@@ -11,6 +12,7 @@ import { term } from "../../lib/terms";
 export function IphoneAppCard({ phone }: { phone?: boolean } = {}) {
   const [reminders, setReminders] = useState<AppReminderState | null>(null);
   const [busy, setBusy] = useState(false);
+  const clocks = useFeatures().has("TIMESHEETS");
 
   useEffect(() => {
     const check = () => askApp<AppStatus>("status").then((s) => setReminders(s.reminders)).catch(() => setReminders("off"));
@@ -50,11 +52,13 @@ export function IphoneAppCard({ phone }: { phone?: boolean } = {}) {
   if (phone)
     return (
       <>
-        <Group footer={fix || `A nudge to clock in when you get to the ${term.store} for a shift, or when it starts if the ${term.store} hasn't set where it is.`}>
-          <Switch size="lg" className="px-4 py-3.5" label="Clock-in reminders" checked={reminders !== null && reminders !== "off"} disabled={reminders === null || busy} onChange={toggle} />
-        </Group>
+        {clocks && (
+          <Group footer={fix || `A nudge to clock in when you get to the ${term.store} for a shift, or when it starts if the ${term.store} hasn't set where it is.`}>
+            <Switch size="lg" className="px-4 py-3.5" label="Clock-in reminders" checked={reminders !== null && reminders !== "off"} disabled={reminders === null || busy} onChange={toggle} />
+          </Group>
+        )}
         <Group header="Next shift widget" footer="Touch and hold your Home Screen or Lock Screen, tap Edit, then Add Widget, and search for Rota.">
-          <Row title="Shows your next shift and when to clock in" />
+          <Row title={clocks ? "Shows your next shift and when to clock in" : "Shows your next shift"} />
         </Group>
       </>
     );
@@ -63,26 +67,28 @@ export function IphoneAppCard({ phone }: { phone?: boolean } = {}) {
     <Card padding={false} id="iphone" className="scroll-mt-6">
       <CardHeader title="This iPhone" subtitle="Extras that come with the Rota app." />
       <div className="divide-y divide-line-soft border-t border-line-soft">
-        <div className="px-4 py-3.5 sm:px-5">
-          <Switch
-            label="Clock-in reminders"
-            description={`A nudge to clock in when you get to the ${term.store} for a shift, or when it starts if the ${term.store} hasn't set where it is.`}
-            checked={reminders !== null && reminders !== "off"}
-            disabled={reminders === null || busy}
-            onChange={toggle}
-          />
-          {(reminders === "needs-always" || reminders === "denied") && (
-            <p className="mt-2 text-[13px] text-fg-2">
-              {reminders === "denied"
-                ? "Rota isn't allowed to use your location. "
-                : `To remind you on arrival, Rota needs your location even when it's closed. Until then you'll be reminded when shifts start. `}
-              <button type="button" className="font-medium text-iris underline underline-offset-2" onClick={() => askApp("openSettings").catch(() => {})}>
-                Open Settings
-              </button>{" "}
-              and set Location to <span className="font-medium">Always</span>.
-            </p>
-          )}
-        </div>
+        {clocks && (
+          <div className="px-4 py-3.5 sm:px-5">
+            <Switch
+              label="Clock-in reminders"
+              description={`A nudge to clock in when you get to the ${term.store} for a shift, or when it starts if the ${term.store} hasn't set where it is.`}
+              checked={reminders !== null && reminders !== "off"}
+              disabled={reminders === null || busy}
+              onChange={toggle}
+            />
+            {(reminders === "needs-always" || reminders === "denied") && (
+              <p className="mt-2 text-[13px] text-fg-2">
+                {reminders === "denied"
+                  ? "Rota isn't allowed to use your location. "
+                  : `To remind you on arrival, Rota needs your location even when it's closed. Until then you'll be reminded when shifts start. `}
+                <button type="button" className="font-medium text-iris underline underline-offset-2" onClick={() => askApp("openSettings").catch(() => {})}>
+                  Open Settings
+                </button>{" "}
+                and set Location to <span className="font-medium">Always</span>.
+              </p>
+            )}
+          </div>
+        )}
         <div className="px-4 py-3.5 sm:px-5">
           <p className="text-sm font-medium text-fg">Next shift widget</p>
           <p className="mt-0.5 text-[13px] text-fg-3">

@@ -125,7 +125,7 @@ export async function activityActions() {
 // ---------- A business in full
 
 async function assertBusiness(id: string) {
-  const business = await prisma.business.findUnique({ where: { id }, select: { id: true, name: true, createdAt: true } });
+  const business = await prisma.business.findUnique({ where: { id }, select: { id: true, name: true, createdAt: true, features: true } });
   if (!business) throw new NotFoundError("Business");
   return business;
 }

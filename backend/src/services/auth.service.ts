@@ -6,7 +6,10 @@ import { findStoreManagerIds } from "./recipients.service.js";
 import { sendPush } from "./push.service.js";
 
 export async function login(email: string, password: string) {
-  const include = { location: { select: { id: true, name: true } } };
+  const include = {
+    location: { select: { id: true, name: true } },
+    business: { select: { id: true, name: true, placeWord: true, placeWordPlural: true, sharedStaff: true, rotaWeeks: true, features: true } },
+  };
   // As typed first, then ignoring capitals (phones like to add one)
   const user =
     (await prisma.user.findUnique({ where: { email }, include })) ??
@@ -54,6 +57,8 @@ export async function login(email: string, password: string) {
       businessId: user.businessId,
       locationId: user.locationId,
       location: user.location,
+      // What their plan includes, so the first screen already has the right pages
+      business: user.business,
     },
   };
 }

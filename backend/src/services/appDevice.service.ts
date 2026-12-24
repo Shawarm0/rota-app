@@ -81,6 +81,9 @@ export function londonInstant(date: string, minutes: number) {
 // whether they're clocked in now. Published shifts only, as staff see them.
 export async function summary(device: Device) {
   const { user } = device;
+  const business = user.businessId ? await prisma.business.findUnique({ where: { id: user.businessId }, select: { features: true } }) : null;
+  // Without clocking in on their plan, there's nothing to be reminded of
+  const clocks = !!business?.features.includes("TIMESHEETS");
   const today = londonParts(new Date()).date;
   const [shifts, open] = await Promise.all([
     prisma.shift.findMany({
@@ -136,7 +139,7 @@ export async function summary(device: Device) {
   return {
     person: { firstName: user.firstName },
     generatedAt: new Date().toISOString(),
-    clockedIn: open
+    clockedIn: clocks && open
       ? { since: open.clockIn.toISOString(), onBreakSince: open.breakStartedAt?.toISOString() ?? null, shiftId: open.shiftId, store: open.location?.name ?? null }
       : null,
     shifts: withStores.map((s) => ({
@@ -150,6 +153,6 @@ export async function summary(device: Device) {
       storeId: s.storeId,
       notes: s.notes,
     })),
-    stores,
+    stores: clocks ? stores : [],
   };
 }

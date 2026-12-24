@@ -10,6 +10,7 @@ import { StoreBudgets } from "../../components/pay/StoreBudgets";
 import { StoreClockAreas } from "../../components/pay/StoreClockAreas";
 import { confirmAction } from "../../lib/confirm";
 import { useTabStores } from "../../hooks/useTabStores";
+import { useFeatures } from "../../hooks/useFeatures";
 import { usePermissions } from "../../hooks/usePermissions";
 import { useLocations, useCreateLocation, useDeleteLocation, useUpdateLocation } from "../../hooks/useLocations";
 import type { Location } from "../../types";
@@ -19,6 +20,7 @@ import { PhoneStores } from "../../phone/Stores";
 
 // The business's stores, for owners
 function StoresPageDesktop() {
+  const { has } = useFeatures();
   const { lockedHere } = useTabStores();
   const { data: locations, isLoading } = useLocations();
   const store = lockedHere ? locations?.find((l) => l.id === lockedHere) : undefined;
@@ -30,7 +32,7 @@ function StoresPageDesktop() {
         subtitle={
           store
             ? `This tab only changes ${store.name}. Add or delete ${term.stores} in your main tab.`
-            : `Your ${term.stores}, where staff clock in and wage budgets`
+            : [has("TIMESHEETS") && "Where staff clock in", has("WAGES") && "wage budgets"].filter(Boolean).join(" and ").replace(/^w/, "W") || undefined
         }
       />
       <div className="flex max-w-[1100px] flex-col gap-4 px-4 pb-10 pt-3 md:gap-5 md:px-8 md:pt-0">
@@ -39,17 +41,19 @@ function StoresPageDesktop() {
       ) : (
         <div className="grid gap-4 md:gap-5 lg:grid-cols-2 lg:items-start">
           <StoresCard locations={locations ?? []} />
-          <Card padding={false}>
-            {/* The first section needs no line above it */}
-            <div className="flex flex-col gap-5 px-4 py-4 sm:px-5 [&>section:first-child]:border-t-0 [&>section:first-child]:pt-0">
-              <ClockAndBudgets locations={locations ?? []} />
-            </div>
-          </Card>
+          {has("TIMESHEETS", "WAGES") && (
+            <Card padding={false}>
+              {/* The first section needs no line above it */}
+              <div className="flex flex-col gap-5 px-4 py-4 sm:px-5 [&>section:first-child]:border-t-0 [&>section:first-child]:pt-0">
+                <ClockAndBudgets locations={locations ?? []} />
+              </div>
+            </Card>
+          )}
         </div>
       )}
       <p className="text-[13px] text-fg-3">
         People are on <Link to="/manager/employees" className="font-medium text-iris hover:underline">Employees</Link>.
-        {" "}What they do is on <Link to="/manager/roles" className="font-medium text-iris hover:underline">Roles</Link>.
+        {has("ROLES") && <> What they do is on <Link to="/manager/roles" className="font-medium text-iris hover:underline">Roles</Link>.</>}
         {" "}What you call your {term.stores} and whether staff work across them is in{" "}
         <Link to="/settings#business" className="font-medium text-iris hover:underline">Settings</Link>.
       </p>
@@ -60,17 +64,20 @@ function StoresPageDesktop() {
 
 function ClockAndBudgets({ locations }: { locations: Location[] }) {
   const { allowsId } = useTabStores();
+  const { has } = useFeatures();
   const mine = locations.filter((l) => allowsId(l.id));
   return (
     <>
-      <StoreClockAreas stores={mine} />
-      <StoreBudgets stores={mine} />
+      {has("TIMESHEETS") && <StoreClockAreas stores={mine} />}
+      {has("WAGES") && <StoreBudgets stores={mine} />}
     </>
   );
 }
 
 function StoresCard({ locations }: { locations: Location[] }) {
   const { allowsId, lockedHere } = useTabStores();
+  const { has } = useFeatures();
+  const canAdd = has("MULTI_STORE") || !locations.length;
   const createLocation = useCreateLocation();
   const updateLocation = useUpdateLocation();
   const deleteLocation = useDeleteLocation();
@@ -80,7 +87,7 @@ function StoresCard({ locations }: { locations: Location[] }) {
     <Card padding={false}>
       <CardHeader title={lockedHere ? term.Store : term.Stores} subtitle={lockedHere ? undefined : `${locations.length} ${locations.length === 1 ? term.store : term.stores}`} divided />
       <div className="flex flex-col gap-1 px-4 pb-2 pt-3 sm:px-5">
-        {!lockedHere && (
+        {!lockedHere && canAdd && (
           <div className="flex gap-2.5 pb-1">
             <Input
               id="newLocation"
@@ -96,6 +103,7 @@ function StoresCard({ locations }: { locations: Location[] }) {
             </Button>
           </div>
         )}
+        {!canAdd && <p className="pb-1 text-[13px] text-fg-3">Your plan doesn't include adding another {term.store}.</p>}
         {locations.length > 0 ? (
           <div className="divide-y divide-line-soft">
             {/* In a tab locked to one store, only that store */}

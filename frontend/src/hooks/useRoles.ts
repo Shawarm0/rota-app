@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as roleApi from "../api/role.api";
+import { useAuthStore } from "../stores/authStore";
+import { useFeatures } from "./useFeatures";
 import { toast } from "../components/ui/Toast";
 import type { JobRole, User } from "../types";
 
@@ -8,7 +10,10 @@ const errorText = (err: unknown, fallback: string) =>
 
 // Only owners and store managers can load roles; pass false for everyone else
 export function useRoles(enabled = true) {
-  return useQuery({ queryKey: ["roles"], queryFn: roleApi.listRoles, enabled });
+  const { has } = useFeatures();
+  // System admins have no business, so no roles
+  const inBusiness = useAuthStore((s) => s.user?.role !== "SYSTEM_ADMIN");
+  return useQuery({ queryKey: ["roles"], queryFn: roleApi.listRoles, enabled: enabled && inBusiness && has("ROLES") });
 }
 
 // Names and colours show on people and shifts too

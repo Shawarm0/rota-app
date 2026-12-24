@@ -27,6 +27,7 @@ import { useRoles } from "../../hooks/useRoles";
 import { useAuthStore } from "../../stores/authStore";
 import * as shiftApi from "../../api/shift.api";
 import { addDays, toDateString } from "../../lib/dateUtils";
+import { useFeatures } from "../../hooks/useFeatures";
 import { usePermissions } from "../../hooks/usePermissions";
 import { Users, Plus, UserX, UserCheck, KeyRound, MapPin, Trash2, Search, ChevronsUpDown, Pencil, IdCard, ImageOff } from "lucide-react";
 import { Card } from "../../components/ui/Card";
@@ -82,6 +83,7 @@ export function EmployeesPage() {
   const { data: users, isLoading } = useUsers(STAFF_ROLES);
   const { data: locations } = useLocations();
   const { data: roles } = useRoles(isManager);
+  const { has } = useFeatures();
   const createUser = useCreateUser();
   const updateUser = useUpdateUser();
   const disableUser = useDisableUser();
@@ -182,7 +184,7 @@ export function EmployeesPage() {
 
   // Nobody has to have a role
   const roleOptions = [{ value: "", label: "No role" }, ...(roles ?? []).map((r) => ({ value: r.id, label: r.name }))];
-  const showRoles = isManager && !!roles?.length;
+  const showRoles = isManager && has("ROLES") && !!roles?.length;
   // Shared staff: plain employees belong to no site (managers and assistant managers still look after one)
   const sitelessRole = (role: string | undefined, assistant: boolean | undefined) => sharedStaff && (role ?? "EMPLOYEE") === "EMPLOYEE" && !assistant;
 
@@ -643,7 +645,7 @@ export function EmployeesPage() {
             </Section>
           )}
         </form>
-        {isOwner && editingUser && <PayRateSection userId={editingUser.id} firstName={editingUser.firstName} />}
+        {isOwner && editingUser && has("TIMESHEETS", "WAGES") && <PayRateSection userId={editingUser.id} firstName={editingUser.firstName} />}
       </Modal>
 
       {/* Reset Password modal */}

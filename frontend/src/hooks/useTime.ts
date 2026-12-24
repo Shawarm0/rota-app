@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as timeApi from "../api/time.api";
 import { toast } from "../components/ui/Toast";
+import { useFeatures } from "./useFeatures";
 import { usePermissions } from "./usePermissions";
 
 const errorText = (err: unknown, fallback: string) =>
@@ -50,10 +51,11 @@ export function useRemoveUnavailableDate() {
 // Everyone's availability for building rotas (managers only)
 export function useTeamAvailability(from: string | undefined, to: string | undefined, enabled = true) {
   const { canManageStaff } = usePermissions();
+  const { has } = useFeatures();
   return useQuery({
     queryKey: ["availability", "team", from, to],
     queryFn: () => timeApi.getTeamAvailability(from!, to!),
-    enabled: enabled && canManageStaff && !!from && !!to,
+    enabled: enabled && canManageStaff && !!from && !!to && has("AVAILABILITY"),
     staleTime: 60_000,
   });
 }
@@ -61,7 +63,8 @@ export function useTeamAvailability(from: string | undefined, to: string | undef
 // ---------- Pay
 
 export function usePayRates(enabled = true) {
-  return useQuery({ queryKey: ["payRates"], queryFn: timeApi.getRates, enabled });
+  const { has } = useFeatures();
+  return useQuery({ queryKey: ["payRates"], queryFn: timeApi.getRates, enabled: enabled && has("TIMESHEETS", "WAGES") });
 }
 
 export function useSetRate() {
@@ -119,6 +122,7 @@ export function useSetBudget() {
 // What the shifts being built cost. Asked for a moment after the last change, so typing doesn't flood the server.
 export function useLabourCost(shifts: { userId: string | null; date: string; startTime: string; endTime: string }[], storeId: string | null | undefined, enabled = true) {
   const { canManageStaff, isAssistantManager } = usePermissions();
+  const { has } = useFeatures();
   const key = JSON.stringify(shifts.filter((s) => s.userId).map((s) => [s.userId, s.date, s.startTime, s.endTime]));
   const [settled, setSettled] = useState(key);
   useEffect(() => {
@@ -132,7 +136,7 @@ export function useLabourCost(shifts: { userId: string | null; date: string; sta
       return timeApi.estimate(list, storeId);
     },
     // Store managers and owners; assistant managers don't see costs
-    enabled: enabled && canManageStaff && !isAssistantManager,
+    enabled: enabled && canManageStaff && !isAssistantManager && has("WAGES"),
     placeholderData: (prev) => prev,
     staleTime: 30_000,
   });
@@ -141,7 +145,8 @@ export function useLabourCost(shifts: { userId: string | null; date: string; sta
 // ---------- Clocking
 
 export function useMyClock(enabled = true) {
-  return useQuery({ queryKey: ["myClock"], queryFn: timeApi.getMyClock, enabled, refetchInterval: 60_000 });
+  const { has } = useFeatures();
+  return useQuery({ queryKey: ["myClock"], queryFn: timeApi.getMyClock, enabled: enabled && has("TIMESHEETS"), refetchInterval: 60_000 });
 }
 
 // Today's shifts they're clocked in for ("open") or have clocked out of ("done"): too late to ask for the day off

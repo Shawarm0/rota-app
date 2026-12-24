@@ -6,6 +6,7 @@ import { PhonePage, BarButton, Group, Row, SearchField, PhoneEmpty, PhoneLoading
 import { Avatar } from "../components/ui/Avatar";
 import { StorePicker } from "../components/layout/StorePicker";
 import { useOverlays } from "../lib/overlays";
+import { useFeatures } from "../hooks/useFeatures";
 import { useApprovedHolidays } from "../hooks/useHolidays";
 import { usePayRates, useTeamAvailability } from "../hooks/useTime";
 import * as shiftApi from "../api/shift.api";
@@ -110,6 +111,7 @@ interface PhonePersonProps {
 // One person, laid out like a contact: call, message and email across the top, then their week,
 // holidays, usual availability and pay, and what a manager can change
 export function PhonePerson({ person, loading, canEdit, isOwner, canRemovePhoto, alsoWorksAt, onEdit, onReset, onDeactivate, onReactivate, onRemovePhoto }: PhonePersonProps) {
+  const { has } = useFeatures();
   const openAddShift = useOverlays((o) => o.openAddShift);
   const [weekStart, setWeekStart] = useState(() => getMonday(new Date()));
   const id = person?.id;
@@ -260,15 +262,17 @@ export function PhonePerson({ person, loading, canEdit, isOwner, canRemovePhoto,
         )}
       </Group>
 
-      <Group header="Usual week">
-        {weekly.length ? (
-          weekly.map((r) => <Row key={r.id} title={WEEKDAYS[r.dayOfWeek!]} value={r.kind === "UNAVAILABLE" ? "Not available" : `Only ${r.startTime} – ${r.endTime}`} />)
-        ) : (
-          <Row title="Any time" />
-        )}
-      </Group>
+      {has("AVAILABILITY") && (
+        <Group header="Usual week">
+          {weekly.length ? (
+            weekly.map((r) => <Row key={r.id} title={WEEKDAYS[r.dayOfWeek!]} value={r.kind === "UNAVAILABLE" ? "Not available" : `Only ${r.startTime} – ${r.endTime}`} />)
+          ) : (
+            <Row title="Any time" />
+          )}
+        </Group>
+      )}
 
-      {isOwner && (
+      {isOwner && has("TIMESHEETS", "WAGES") && (
         <Group header="Pay" footer={canEdit ? "Change pay under Edit." : undefined}>
           <Row title="Current pay" value={pay} onClick={canEdit ? onEdit : undefined} />
         </Group>

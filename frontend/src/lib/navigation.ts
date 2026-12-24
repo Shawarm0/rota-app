@@ -24,6 +24,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { term } from "./terms";
+import type { Feature } from "./features";
 
 export interface NavItem {
   to: string;
@@ -35,6 +36,8 @@ export interface NavItem {
   badge?: "cover" | "holidays" | "requests" | "notifications";
   // Match the path exactly (for routes that are a prefix of others)
   end?: boolean;
+  // Only for businesses with this on their plan
+  feature?: Feature;
 }
 
 export interface NavGroup {
@@ -48,7 +51,11 @@ export interface NavAccess {
   isManager: boolean;
   isAssistantManager: boolean;
   isSystemAdmin: boolean;
+  // Whether their plan includes something
+  has: (feature: Feature) => boolean;
 }
+
+const onPlan = (has: NavAccess["has"]) => (i: NavItem) => !i.feature || has(i.feature);
 
 const item = {
   managerHome: { to: "/manager", label: "Home", icon: Home, symbol: "house", end: true },
@@ -61,11 +68,11 @@ const item = {
   cover: { to: "/manager/shifts-to-cover", label: "Shifts to cover", icon: AlertCircle, symbol: "exclamationmark.circle", badge: "cover" },
   templates: { to: "/manager/shift-templates", label: "Templates", icon: LayoutTemplate, symbol: "rectangle.3.group" },
   employees: { to: "/manager/employees", label: "Employees", icon: Users, symbol: "person.2" },
-  roles: { to: "/manager/roles", label: "Roles", icon: Tags, symbol: "tag" },
-  reports: { to: "/manager/reports", label: "Reports", icon: BarChart3, symbol: "chart.bar" },
-  timesheets: { to: "/manager/timesheets", label: "Timesheets", icon: Timer, symbol: "timer" },
+  roles: { to: "/manager/roles", label: "Roles", icon: Tags, symbol: "tag", feature: "ROLES" },
+  reports: { to: "/manager/reports", label: "Reports", icon: BarChart3, symbol: "chart.bar", feature: "REPORTS" },
+  timesheets: { to: "/manager/timesheets", label: "Timesheets", icon: Timer, symbol: "timer", feature: "TIMESHEETS" },
   stores: { to: "/manager/stores", label: "Stores", icon: Store, symbol: "storefront" },
-  availability: { to: "/availability", label: "Availability", icon: CalendarCheck, symbol: "calendar.badge.checkmark" },
+  availability: { to: "/availability", label: "Availability", icon: CalendarCheck, symbol: "calendar.badge.checkmark", feature: "AVAILABILITY" },
   requests: { to: "/requests", label: "Requests", icon: Inbox, symbol: "tray", badge: "requests" },
   notifications: { to: "/notifications", label: "Notifications", icon: Bell, symbol: "bell", badge: "notifications" },
   settings: { to: "/settings", label: "Settings", icon: Settings, symbol: "gearshape" },
@@ -81,7 +88,11 @@ const item = {
 const storesItem = (isOwner?: boolean): NavItem[] => (isOwner ? [{ ...item.stores, label: term.Stores }] : []);
 
 // Sidebar groups for desktop
-export function sidebarGroups({ isOwner, isManager, isAssistantManager, isSystemAdmin }: NavAccess): NavGroup[] {
+export function sidebarGroups(access: NavAccess): NavGroup[] {
+  return everyGroup(access).map((g) => ({ ...g, items: g.items.filter(onPlan(access.has)) }));
+}
+
+function everyGroup({ isOwner, isManager, isAssistantManager, isSystemAdmin }: NavAccess): NavGroup[] {
   if (isSystemAdmin) {
     return [
       { items: [item.admin] },
@@ -111,7 +122,12 @@ export const sidebarFooter: NavItem[] = [item.notifications, item.settings];
 
 // Phone tab bar: four main tabs, everything else under More. On phones My shifts and Calendar are one
 // Schedule (your shifts, or everyone's), so only one of them is listed.
-export function mobileTabs({ isOwner, isManager, isAssistantManager, isSystemAdmin }: NavAccess): { tabs: NavItem[]; more: NavItem[] } {
+export function mobileTabs(access: NavAccess): { tabs: NavItem[]; more: NavItem[] } {
+  const { tabs, more } = everyTab(access);
+  return { tabs, more: more.filter(onPlan(access.has)) };
+}
+
+function everyTab({ isOwner, isManager, isAssistantManager, isSystemAdmin }: NavAccess): { tabs: NavItem[]; more: NavItem[] } {
   if (isSystemAdmin) {
     return { tabs: [item.admin, item.adminBusinesses, item.adminPeople, item.adminActivity], more: [item.adminAnnounce, item.adminSystem, item.settings] };
   }

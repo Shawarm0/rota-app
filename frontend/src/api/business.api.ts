@@ -17,6 +17,8 @@ export interface BusinessSummary {
 export interface CreateBusinessInput {
   name: string;
   owner: { email: string; password: string; firstName: string; lastName: string };
+  // The extras its plan includes
+  features: string[];
 }
 
 export async function listBusinesses(): Promise<BusinessSummary[]> {
@@ -26,6 +28,11 @@ export async function listBusinesses(): Promise<BusinessSummary[]> {
 
 export async function createBusiness(input: CreateBusinessInput) {
   const { data } = await client.post<{ id: string; name: string }>("/businesses", input);
+  return data;
+}
+
+export async function setFeatures(businessId: string, features: string[]) {
+  const { data } = await client.put<{ id: string; name: string; features: string[] }>(`/businesses/${businessId}/features`, { features });
   return data;
 }
 

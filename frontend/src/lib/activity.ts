@@ -124,6 +124,7 @@ export function describeActivity(log: ActivityEntry) {
   }
   if (log.action === "SET_PAY_RATE" || log.action === "DELETE_PAY_RATE") return { summary: "changed a pay rate", detail: null };
   if (log.action === "SET_BUDGET") return { summary: `changed ${term.aStore}'s wage budget`, detail: null };
+  if (log.action === "SET_PLAN") return { summary: "changed what a business's plan includes", detail: null };
   if (log.action === "SET_CLOCK_AREA") return { summary: "changed where staff can clock in", detail: null };
   if (log.entity === "Availability") return { summary: "updated their availability", detail: null };
 

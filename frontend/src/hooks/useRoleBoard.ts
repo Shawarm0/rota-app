@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { STAFF_ROLES, type User } from "../types";
+import { useFeatures } from "./useFeatures";
 import { useLocations } from "./useLocations";
 import { usePermissions } from "./usePermissions";
 import { useRoles } from "./useRoles";
@@ -10,6 +11,7 @@ import { useUsers } from "./useUsers";
 // numbers are being set (none while looking at every store)
 export function useRoleBoard() {
   const { isManager, isOwner, sharedStaff, canEditStoreId } = usePermissions();
+  const { has } = useFeatures();
   const { data: roles, isLoading: rolesLoading } = useRoles(isManager);
   const { data: users, isLoading: usersLoading } = useUsers(STAFF_ROLES, isManager);
   const { data: locations } = useLocations();
@@ -30,7 +32,7 @@ export function useRoleBoard() {
   const store = locations?.find((l) => l.id === (multi ? storeId : locations[0]?.id)) ?? null;
 
   return {
-    allowed: isManager,
+    allowed: isManager && has("ROLES"),
     loading: rolesLoading || usersLoading,
     roles: roles ?? [],
     people,

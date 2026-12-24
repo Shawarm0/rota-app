@@ -29,6 +29,7 @@ import { SwipeRow } from "./SwipeRow";
 import { ActionSheet } from "./ActionSheet";
 import { describeActivity, formatActivityDate, formatActivityTime } from "../lib/activity";
 import { roleText, whenText } from "../lib/adminFormat";
+import { FeatureSwitches } from "../components/admin/FeatureSwitches";
 import { term } from "../lib/terms";
 import { useUsers } from "../hooks/useUsers";
 import { useBusinesses } from "../hooks/useBusinesses";
@@ -350,6 +351,7 @@ export function PhoneAdminBusiness({
   activity,
   onOpenAs,
   signingIn,
+  onFeatures,
   onAddStore,
   onRenameStore,
   onDeleteStore,
@@ -361,6 +363,7 @@ export function PhoneAdminBusiness({
   activity: { items: AdminActivityEntry[]; loading: boolean; more: boolean; loadingMore: boolean; loadMore: () => void };
   onOpenAs: () => void;
   signingIn: boolean;
+  onFeatures: (features: string[]) => void;
   onAddStore: () => void;
   onRenameStore: (s: AdminBusiness["stores"][number]) => void;
   onDeleteStore: (s: AdminBusiness["stores"][number]) => void;
@@ -407,6 +410,10 @@ export function PhoneAdminBusiness({
         <Stat label="Holidays waiting" value={b.counts.pendingHolidays} tone={b.counts.pendingHolidays ? "warn" : undefined} />
         <Stat label="Templates" value={b.counts.templates} hint={`${b.counts.categories} roles`} />
       </StatGrid>
+
+      <Group header="Extras on their plan" footer="Turning one off hides it but keeps its data. People see changes next time they open Rota.">
+        <FeatureSwitches phone value={b.features} onChange={onFeatures} />
+      </Group>
 
       <Group header={term.Stores} footer={b.stores.length ? `Tap to rename or delete. Swipe left to delete.` : undefined}>
         {b.stores.map((s) => (

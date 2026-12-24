@@ -20,6 +20,7 @@ import { buttonClass } from "../../components/ui/styles";
 import { useDashboard, useEmployeeSummaries } from "../../hooks/useDashboard";
 import { useCrossStoreRequests } from "../../hooks/useShifts";
 import { useRotas } from "../../hooks/useRotas";
+import { useFeatures } from "../../hooks/useFeatures";
 import { usePermissions } from "../../hooks/usePermissions";
 import { useAuthStore } from "../../stores/authStore";
 import * as shiftApi from "../../api/shift.api";
@@ -59,6 +60,7 @@ export function ManagerDashboardPage() {
   const user = useAuthStore((s) => s.user);
   const { data: crossStore } = useCrossStoreRequests(true);
   const { homeStore, canEditStoreId, canEditStore } = usePermissions();
+  const { has } = useFeatures();
   const navigate = useNavigate();
   const isDesktop = useIsDesktop();
   const { data: draftRotas } = useRotas("DRAFT");
@@ -171,7 +173,7 @@ export function ManagerDashboardPage() {
                 </div>
               </StatTile>
 
-              <StatTile label="Labour this week" to="/manager/reports">
+              <StatTile label="Labour this week" to={has("REPORTS") ? "/manager/reports" : "/calendar?view=week"}>
                 <div className="mt-2 flex flex-wrap items-baseline gap-x-1.5">
                   <span className="tnum text-[28px] font-semibold leading-[34px] tracking-[-0.03em] sm:text-[30px]">{formatHours(labourTotal)}</span>
                   {extraHours > 0 && <span className="tnum text-[13px] font-medium text-ok">+{formatHours(extraHours)} additional</span>}
@@ -236,7 +238,7 @@ export function ManagerDashboardPage() {
                 <CardHeader
                   title="Labour this week"
                   subtitle={`${formatShortDate(monday)} – ${formatShortDate(addDays(monday, 6))}`}
-                  actions={<Link to="/manager/reports" className="text-[13px] font-medium text-iris hover:text-iris-hover">Hours by employee →</Link>}
+                  actions={has("REPORTS") && <Link to="/manager/reports" className="text-[13px] font-medium text-iris hover:text-iris-hover">Hours by employee →</Link>}
                 />
                 {shiftsLoading ? <div className="p-5"><Skeleton className="h-40 w-full" /></div> : <WeekHoursChart shifts={weekShifts ?? []} weekStart={monday} onOpenDay={(d) => navigate(`/calendar?view=day&date=${d}`)} />}
               </Card>

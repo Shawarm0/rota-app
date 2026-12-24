@@ -5,6 +5,7 @@
 //
 // It prints three logins (owner, store manager, staff member) sharing one password. That's random each
 // run unless DEMO_PASSWORD is set. This repo is public, so no password is ever written here.
+import { FEATURES } from "../lib/features.js";
 import crypto from "crypto";
 import prisma from "../lib/db.js";
 import { hashPassword } from "../lib/password.js";
@@ -36,7 +37,7 @@ async function main() {
   const existing = await prisma.business.findUnique({ where: { id: BUSINESS_ID } });
   if (existing) await deleteBusiness(BUSINESS_ID, existing.name);
 
-  const business = await prisma.business.create({ data: { id: BUSINESS_ID, name: BUSINESS_NAME, rotaWeeks: 2 } });
+  const business = await prisma.business.create({ data: { id: BUSINESS_ID, name: BUSINESS_NAME, rotaWeeks: 2, features: [...FEATURES] } });
   const market = await prisma.location.create({
     data: { name: "Market Street", businessId: business.id, staffTargets: [3, 3, 3, 3, 4, 5, 4], weeklyBudgetPence: 240_000 },
   });

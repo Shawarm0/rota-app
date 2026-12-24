@@ -5,6 +5,7 @@ import { openSupport, useSupportConfig } from "../../lib/support";
 import clsx from "clsx";
 import { useAuthStore } from "../../stores/authStore";
 import { useLogout } from "../../hooks/useAuth";
+import { useFeatures } from "../../hooks/useFeatures";
 import { usePermissions } from "../../hooks/usePermissions";
 import { useNavCounts } from "../../hooks/useNavCounts";
 import { applyNavLayout, sidebarGroups, sidebarFooter, roleLabel, type NavGroup, type NavItem } from "../../lib/navigation";
@@ -162,7 +163,8 @@ export function Sidebar() {
   const counts = useNavCounts();
   const { multi: multiStore } = useStoreView();
   const { layout, save } = useNavLayout();
-  const groups = applyNavLayout(sidebarGroups({ isOwner: user?.role === "OWNER", isManager, isAssistantManager, isSystemAdmin }), layout);
+  const { has } = useFeatures();
+  const groups = applyNavLayout(sidebarGroups({ isOwner: user?.role === "OWNER", isManager, isAssistantManager, isSystemAdmin, has }), layout);
   const [customising, setCustomising] = useState(false);
   const saveGroups = (next: LaidOutGroup[]) =>
     save({ order: next.flatMap((g) => g.items.map((i) => i.to)), hidden: next.flatMap((g) => g.items.filter((i) => i.hidden).map((i) => i.to)) });

@@ -7,9 +7,9 @@ type SeenRole = { id: string; name: string; color: string } | null;
 async function withVisibleCategory<T extends { user?: Parameters<typeof redactCategory>[1] | null; categoryId?: string | null; category?: SeenRole }>(req: Request, shift: T): Promise<T> {
   const access = await getAccess(req);
   const user = shift.user ? { user: redactCategory(access, shift.user) } : {};
-  if (access.role !== "EMPLOYEE") return { ...shift, ...user };
+  if (access.hasRoles && access.role !== "EMPLOYEE") return { ...shift, ...user };
   // Assistant managers see its colour
-  return { ...shift, ...user, categoryId: null, category: access.isAssistantManager && shift.category ? { id: "", name: "", color: shift.category.color } : null };
+  return { ...shift, ...user, categoryId: null, category: access.hasRoles && access.isAssistantManager && shift.category ? { id: "", name: "", color: shift.category.color } : null };
 }
 import * as shiftService from "../services/shift.service.js";
 import { param } from "../lib/params.js";

@@ -2,12 +2,13 @@ import { Router } from "express";
 import * as categoryController from "../controllers/category.controller.js";
 import { authenticate } from "../middleware/auth.js";
 import { authorize } from "../middleware/authorize.js";
+import { requireFeature } from "../middleware/requireFeature.js";
 import { validate } from "../middleware/validate.js";
 import { createCategorySchema, personRolesSchema, roleNeedsSchema, updateCategorySchema } from "../validation/category.schema.js";
 
 const router = Router();
 
-router.use(authenticate);
+router.use(authenticate, requireFeature("ROLES"));
 
 router.post(
   "/",
