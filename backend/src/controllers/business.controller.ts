@@ -27,6 +27,16 @@ export const renameBusiness: RequestHandler = async (req, res, next) => {
   }
 };
 
+export const setFeatures: RequestHandler = async (req, res, next) => {
+  try {
+    const business = await businessService.setFeatures(req.params.id as string, req.body.features);
+    writeAuditLog({ userId: req.user!.userId, action: "SET_PLAN", entity: "Business", entityId: business.id, details: { name: business.name, features: business.features } });
+    res.json(business);
+  } catch (err) {
+    next(err);
+  }
+};
+
 export const deleteBusiness: RequestHandler = async (req, res, next) => {
   try {
     const id = req.params.id as string;

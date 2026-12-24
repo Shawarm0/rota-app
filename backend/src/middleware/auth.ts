@@ -25,7 +25,7 @@ export const authenticate: RequestHandler = (req, _res, next) => {
   Promise.all([
     prisma.user.findUnique({
       where: { id: userId },
-      select: { role: true, businessId: true, active: true, signedOutAt: true, business: { select: { placeWord: true, placeWordPlural: true } } },
+      select: { role: true, businessId: true, active: true, signedOutAt: true, business: { select: { placeWord: true, placeWordPlural: true, features: true } } },
     }),
     imp ? prisma.user.findUnique({ where: { id: imp }, select: { role: true, active: true } }) : null,
   ])
@@ -36,7 +36,7 @@ export const authenticate: RequestHandler = (req, _res, next) => {
         return next(new UnauthorizedError("You've been signed out. Sign in again."));
       }
       if (imp && (!admin || !admin.active || admin.role !== "SYSTEM_ADMIN")) return next(new UnauthorizedError("Signed in as someone else by an admin who no longer can"));
-      req.user = { userId, role: user.role, businessId: user.businessId, ...(imp && { impersonatorId: imp }) };
+      req.user = { userId, role: user.role, businessId: user.businessId, features: user.business?.features ?? [], ...(imp && { impersonatorId: imp }) };
       // The rest of the request speaks the business's word for its places (store, site...)
       withPlaceWords(placeWordsOf(user.business), () => {
         if (imp) auditContext.run({ impersonatedBy: imp }, () => next());

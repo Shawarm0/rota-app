@@ -30,6 +30,8 @@ export interface Access {
   booksHolidays: boolean;
   multiStore: boolean;
   isSystemAdmin: boolean;
+  // Their plan includes reports
+  hasReports: boolean;
 }
 
 export type CommandId =
@@ -101,13 +103,13 @@ export const COMMANDS: CommandDef[] = [
   { id: "newRota", verbs: ["new rota", "rota new"], key: "nr", label: "Start a new rota", syntax: `new rota [‹${term.store}›] [‹week›] ["name"]`, examples: ["new rota", "new rota ormskirk 14 dec", "new rota \"Christmas\""], group: "Rotas", can: managers, parts: [`‹${term.store}›`, "‹week›"] },
   { id: "publish", verbs: ["publish"], key: "pr", label: "Publish a rota", syntax: `publish [‹${term.store}›] [‹week›]`, examples: ["publish", "publish euxton", "publish 14 dec"], group: "Rotas", can: managers, parts: [`‹${term.store}›`, "‹week›"] },
   { id: "copy", verbs: ["copy", "repeat"], key: "cr", label: "Copy a rota to another week", syntax: `copy [‹${term.store}›] [‹week›] to ‹week›`, examples: ["copy to 4 jan", "copy ormskirk 14 dec to 28 dec"], group: "Rotas", can: managers, parts: ["‹rota›", "to ‹week›"] },
-  { id: "hours", verbs: ["hours", "hrs"], key: "hr", label: "Hours worked", syntax: `hours [‹person›] [‹period›] [at ‹${term.store}›]`, examples: ["hours", "hours tom nov", "hours last week"], group: "Answers", ask: true, can: anyone, parts: ["‹person›", "‹period›"] },
+  { id: "hours", verbs: ["hours", "hrs"], key: "hr", label: "Hours worked", syntax: `hours [‹person›] [‹period›] [at ‹${term.store}›]`, examples: ["hours", "hours tom nov", "hours last week"], group: "Answers", ask: true, can: (a) => a.hasReports || !a.canManageStaff, parts: ["‹person›", "‹period›"] },
   { id: "on", verbs: ["on", "working", "who's on", "whos on", "who is on"], label: "Who's working", syntax: "on ‹day›", examples: ["on fri", "on tomorrow"], group: "Answers", ask: true, can: staff, parts: ["‹day›"] },
   { id: "off", verbs: ["off", "away", "who's off", "whos off", "who is off"], label: "Who's on holiday", syntax: "off ‹day›", examples: ["off today", "off 24 dec"], group: "Answers", ask: true, can: staff, parts: ["‹day›"] },
   { id: "next", verbs: ["next shift", "next", "when"], key: "ns", label: "Next shift", syntax: "next [‹person›]", examples: ["next", "next tom"], group: "Answers", ask: true, can: (a) => !a.isSystemAdmin, parts: ["‹person›"] },
   { id: "store", verbs: [...new Set(["store", term.store.toLowerCase()])], key: "ss", label: `Switch ${term.store}`, syntax: `${term.store} ‹${term.store}› | all`, examples: [`${term.store} ormskirk`, `${term.store} all`], group: "Stores", can: (a) => a.canManageStaff && a.multiStore, parts: [`‹${term.store}›`] },
   { id: "tab", verbs: ["tab"], key: "nt", label: `Open ${term.aStore} in its own tab`, syntax: `tab ‹${term.store}›`, examples: ["tab euxton"], group: "Stores", can: (a) => a.canManageStaff && a.multiStore, parts: [`‹${term.store}›`] },
-  { id: "export", verbs: ["export", "download"], key: "ex", label: "Download an hours report", syntax: `export [‹period›] [pdf | csv] [at ‹${term.store}›]`, examples: ["export nov", "export last month csv"], group: "Answers", can: (a) => a.isManager || a.isAssistantManager, parts: ["‹period›", "pdf or csv"] },
+  { id: "export", verbs: ["export", "download"], key: "ex", label: "Download an hours report", syntax: `export [‹period›] [pdf | csv] [at ‹${term.store}›]`, examples: ["export nov", "export last month csv"], group: "Answers", can: (a) => a.hasReports && (a.isManager || a.isAssistantManager), parts: ["‹period›", "pdf or csv"] },
   { id: "disable", verbs: ["disable", "deactivate"], label: "Deactivate someone", syntax: "disable ‹person›", examples: ["disable tom"], group: "People", can: managers, parts: ["‹person›"] },
   { id: "enable", verbs: ["enable", "reactivate"], label: "Reactivate someone", syntax: "enable ‹person›", examples: ["enable tom"], group: "People", can: managers, parts: ["‹person›"] },
   { id: "reset", verbs: ["reset"], label: "Reset someone's password", syntax: "reset ‹person›", examples: ["reset megan"], group: "People", can: staff, parts: ["‹person›"] },

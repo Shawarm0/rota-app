@@ -47,16 +47,25 @@ export async function renameBusiness(id: string, name: string) {
   return prisma.business.update({ where: { id }, data: { name: name.trim() }, select: { id: true, name: true } });
 }
 
+// The extras its plan includes, all of them each time. Nothing is deleted when one goes, so it's all there if
+// it's switched back on.
+export async function setFeatures(id: string, features: string[]) {
+  await assertBusinessExists(id);
+  return prisma.business.update({ where: { id }, data: { features: [...new Set(features)] }, select: { id: true, name: true, features: true } });
+}
+
 // A new business always starts with an owner, who then sets up stores and staff
 export async function createBusiness(data: {
   name: string;
   owner: { email: string; password: string; firstName: string; lastName: string };
+  features?: string[];
 }) {
   await assertEmailFree(data.owner.email);
   const passwordHash = await hashPassword(data.owner.password);
   return prisma.business.create({
     data: {
       name: data.name,
+      features: [...new Set(data.features ?? [])],
       users: {
         create: {
           email: data.owner.email,
@@ -72,7 +81,7 @@ export async function createBusiness(data: {
 }
 
 // Permanently deletes a business and everything in it: its people, stores, rotas, shifts, holidays,
-// swaps, notifications, categories, templates and activity log. The name must be typed again to confirm.
+// swaps, notifications, roles, templates and activity log. The name must be typed again to confirm.
 export async function deleteBusiness(businessId: string, confirmName: string) {
   const ofBusiness = { businessId };
   const peopleOfBusiness = { user: ofBusiness };

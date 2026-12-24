@@ -9,6 +9,7 @@ import { useSetBudget } from "../hooks/useTime";
 import { parsePounds } from "../lib/money";
 import { confirmAction } from "../lib/confirm";
 import { useTabStores } from "../hooks/useTabStores";
+import { useFeatures } from "../hooks/useFeatures";
 import { usePermissions } from "../hooks/usePermissions";
 import { useLocations, useCreateLocation, useDeleteLocation, useUpdateLocation } from "../hooks/useLocations";
 import { term } from "../lib/terms";
@@ -17,6 +18,8 @@ import { term } from "../lib/terms";
 export function PhoneStores() {
   const { allowsId, lockedHere } = useTabStores();
   const { data: locations, isLoading } = useLocations();
+  const { has } = useFeatures();
+  const canAdd = has("MULTI_STORE") || !locations?.length;
   const createLocation = useCreateLocation();
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
@@ -29,9 +32,9 @@ export function PhoneStores() {
   return (
     <PhonePage
       title={term.Stores}
-      subtitle="Where staff clock in and wage budgets"
+      subtitle={[has("TIMESHEETS") && "Where staff clock in", has("WAGES") && "wage budgets"].filter(Boolean).join(" and ").replace(/^w/, "W") || undefined}
       right={
-        !lockedHere && (
+        !lockedHere && canAdd && (
           <BarButton label={`Add ${term.aStore}`} onClick={() => setAdding(true)}>
             <Plus />
           </BarButton>
@@ -45,7 +48,7 @@ export function PhoneStores() {
           Tap + to add one.
         </PhoneEmpty>
       ) : (
-        <Group header={`${shown.length} ${shown.length === 1 ? term.store : term.stores}`}>
+        <Group header={`${shown.length} ${shown.length === 1 ? term.store : term.stores}`} footer={canAdd ? undefined : `Your plan doesn't include adding another ${term.store}.`}>
           {shown.map((l) => (
             <Row
               key={l.id}
@@ -95,6 +98,7 @@ export function PhoneStore() {
   const deleteLocation = useDeleteLocation();
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState("");
+  const { has } = useFeatures();
   const [placing, setPlacing] = useState(false);
   const [budgeting, setBudgeting] = useState(false);
   const [budget, setBudget] = useState("");
@@ -144,25 +148,33 @@ export function PhoneStore() {
         />
         <Row title="Employees" value={String(store._count?.users || 0)} />
       </Group>
-      <Group footer="Staff can only clock in when they're there. The rota builder shows each week's labour cost against the budget.">
-        <Row
-          icon={MapPin}
-          title="Clock-in location"
-          value={store.latitude != null && store.longitude != null ? `Within ${store.clockRadiusMeters ?? 100} m` : "Anywhere"}
-          onClick={() => setPlacing(true)}
-          chevron
-        />
-        <Row
-          icon={PoundSterling}
-          title="Weekly wage budget"
-          value={store.weeklyBudgetPence == null ? "None" : `£${(store.weeklyBudgetPence / 100).toLocaleString("en-GB")}`}
-          onClick={() => {
-            setBudget(store.weeklyBudgetPence == null ? "" : String(store.weeklyBudgetPence / 100));
-            setBudgeting(true);
-          }}
-          chevron
-        />
-      </Group>
+      {has("TIMESHEETS", "WAGES") && (
+        <Group
+          footer={[has("TIMESHEETS") && "Staff can only clock in when they're there.", has("WAGES") && "The rota builder shows each week's labour cost against the budget."].filter(Boolean).join(" ")}
+        >
+          {has("TIMESHEETS") && (
+            <Row
+              icon={MapPin}
+              title="Clock-in location"
+              value={store.latitude != null && store.longitude != null ? `Within ${store.clockRadiusMeters ?? 100} m` : "Anywhere"}
+              onClick={() => setPlacing(true)}
+              chevron
+            />
+          )}
+          {has("WAGES") && (
+            <Row
+              icon={PoundSterling}
+              title="Weekly wage budget"
+              value={store.weeklyBudgetPence == null ? "None" : `£${(store.weeklyBudgetPence / 100).toLocaleString("en-GB")}`}
+              onClick={() => {
+                setBudget(store.weeklyBudgetPence == null ? "" : String(store.weeklyBudgetPence / 100));
+                setBudgeting(true);
+              }}
+              chevron
+            />
+          )}
+        </Group>
+      )}
       {!lockedHere && (
         <Group>
           <Row icon={Trash2} title={`Delete ${term.store}`} tone="danger" onClick={remove} />

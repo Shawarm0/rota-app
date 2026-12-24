@@ -6,7 +6,7 @@ import { AppTabBar } from "./AppTabBar";
 import { PushPrompt } from "./PushPrompt";
 import { useAuthStore } from "../../stores/authStore";
 import { syncPushSubscription } from "../../lib/push";
-import { inIosApp, linkIosApp, onIosAppNeedsLink } from "../../lib/iosApp";
+import { askApp, inIosApp, linkIosApp, onIosAppNeedsLink } from "../../lib/iosApp";
 import { getMe } from "../../api/auth.api";
 import { adoptPlaceWords, placeWordsOf } from "../../lib/terms";
 import { useSupportWidget } from "../../lib/support";
@@ -114,6 +114,8 @@ export function AppLayout() {
         setUser({ ...useAuthStore.getState().user!, ...me });
         // The business's word for its places (store, site...); reloads once if it changed
         adoptPlaceWords(placeWordsOf(me.business));
+        // Without clocking in on their plan, the iPhone app has nothing to remind them of
+        if (inIosApp() && me.business?.features && !me.business.features.includes("TIMESHEETS")) askApp("setReminders", { on: false }).catch(() => {});
       })
       .catch(() => {});
   }, [userId, setUser]);

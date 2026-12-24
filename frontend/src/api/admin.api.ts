@@ -49,6 +49,8 @@ export interface AdminBusiness {
   id: string;
   name: string;
   createdAt: string;
+  // The extras its plan includes
+  features: string[];
   stores: { id: string; name: string; createdAt: string; _count: { users: number; rotas: number } }[];
   people: AdminPersonRow[];
   rotas: {

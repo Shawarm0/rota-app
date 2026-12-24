@@ -24,8 +24,9 @@ import {
   useRenameStore,
   useSignOutBusiness,
 } from "../../hooks/useAdmin";
-import { useBusinesses } from "../../hooks/useBusinesses";
-import { ArrowLeft, Download, LogIn, LogOut, MapPin, Pencil, Plus, Store, Trash2, Users, CalendarDays, History, UserPlus } from "lucide-react";
+import { useBusinesses, useSetFeatures } from "../../hooks/useBusinesses";
+import { FeatureSwitches } from "../../components/admin/FeatureSwitches";
+import { ArrowLeft, Download, Layers, LogIn, LogOut, MapPin, Pencil, Plus, Store, Trash2, Users, CalendarDays, History, UserPlus } from "lucide-react";
 import { term } from "../../lib/terms";
 import type { MenuItem } from "../../components/ui/Menu";
 import { useIsDesktop } from "../../hooks/useMediaQuery";
@@ -53,6 +54,7 @@ export function AdminBusinessPage() {
   const deleteStore = useDeleteStore();
   const signOutAll = useSignOutBusiness();
   const exportData = useExportBusiness();
+  const setFeatures = useSetFeatures(id ?? "");
   const [storeDialog, setStoreDialog] = useState<{ id?: string; name: string } | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -129,6 +131,17 @@ export function AdminBusinessPage() {
           <StatTile label="Holidays waiting" value={b.counts.pendingHolidays} tone={b.counts.pendingHolidays ? "warn" : undefined} />
           <StatTile label="Templates" value={b.counts.templates} hint={`${b.counts.categories} roles`} />
         </StatGrid>
+
+        <Card padding={false} className="overflow-hidden">
+          <CardHeader
+            title={<span className="flex items-center gap-2"><Layers className="h-4 w-4 text-fg-3" /> Extras on their plan</span>}
+            subtitle="Turning one off hides it but keeps its data, so it's all there if you turn it back on. People see changes next time they open Rota."
+            divided
+          />
+          <div className="px-4 py-1 sm:px-5">
+            <FeatureSwitches value={b.features} onChange={(f) => setFeatures.mutate(f)} />
+          </div>
+        </Card>
 
         <Card padding={false} className="overflow-hidden">
           <CardHeader
@@ -272,6 +285,7 @@ export function AdminBusinessPage() {
           }}
           onOpenAs={() => owner && actions.signInAs(owner)}
           signingIn={actions.signingIn}
+          onFeatures={(f) => setFeatures.mutate(f)}
           onAddStore={() => setStoreDialog({ name: "" })}
           onRenameStore={(s) => setStoreDialog({ id: s.id, name: s.name })}
           onDeleteStore={removeStore}

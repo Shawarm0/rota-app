@@ -17,6 +17,8 @@ import {
   RenameBusinessModal,
   type OwnerForm,
 } from "../../components/admin/AdminDialogs";
+import { FeatureSwitches } from "../../components/admin/FeatureSwitches";
+import { FEATURES } from "../../lib/features";
 import { footerClass, whenText } from "../../lib/adminFormat";
 import { useBusinesses, useCreateBusiness } from "../../hooks/useBusinesses";
 import { useSignInAs } from "../../hooks/useAdmin";
@@ -39,6 +41,9 @@ export function AdminBusinessesPage() {
   const [renaming, setRenaming] = useState<BusinessSummary | null>(null);
   const [deleting, setDeleting] = useState<BusinessSummary | null>(null);
   const businessForm = useForm<OwnerForm>();
+  // A new business starts on the basics; extras are switched on here
+  const [features, setFeatures] = useState<string[]>([]);
+  const allOn = features.length === FEATURES.length;
 
   const shown = (businesses ?? []).filter((b) =>
     `${b.name} ${b.users.map((o) => `${o.firstName} ${o.lastName} ${o.email}`).join(" ")} ${b.locations.map((l) => l.name).join(" ")}`
@@ -143,7 +148,7 @@ export function AdminBusinessesPage() {
       <Modal
         open={showNew}
         onClose={() => setShowNew(false)}
-        dirty={businessForm.formState.isDirty}
+        dirty={businessForm.formState.isDirty || features.length > 0}
         title="New business"
         description={`The owner can then add ${term.stores}, ${term.store} managers and staff`}
         footer={
@@ -157,12 +162,22 @@ export function AdminBusinessesPage() {
           id="admin-new-business"
           className="flex flex-col gap-4"
           onSubmit={businessForm.handleSubmit(({ name, ...owner }) =>
-            createBusiness.mutate({ name: name ?? "", owner }, { onSuccess: () => { setShowNew(false); businessForm.reset(); } }),
+            createBusiness.mutate({ name: name ?? "", owner, features }, { onSuccess: () => { setShowNew(false); businessForm.reset(); setFeatures([]); } }),
           )}
         >
           <Input id="businessName" label="Business name" {...businessForm.register("name", { required: true })} />
           <p className="-mb-2 text-[13px] font-medium text-fg-2">Owner</p>
           <OwnerFields register={businessForm.register} />
+          <section>
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="text-[13px] font-medium text-fg-2">Extras on their plan</h3>
+              <button type="button" onClick={() => setFeatures(allOn ? [] : FEATURES.map((f) => f.id))} className="-mr-1 rounded-lg px-1.5 py-1 text-[13px] font-medium text-iris hover:bg-iris-soft">
+                {allOn ? "Turn all off" : "Turn all on"}
+              </button>
+            </div>
+            <p className="mb-1 text-[13px] text-fg-3">Rotas, staff, holidays and cover always come with Rota. You can change these later.</p>
+            <FeatureSwitches value={features} onChange={setFeatures} />
+          </section>
         </form>
       </Modal>
 

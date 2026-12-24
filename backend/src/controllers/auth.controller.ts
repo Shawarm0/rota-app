@@ -47,7 +47,7 @@ export const me: RequestHandler = async (req, res, next) => {
         businessId: true,
         locationId: true,
         location: { select: { id: true, name: true } },
-        business: { select: { id: true, name: true, placeWord: true, placeWordPlural: true, sharedStaff: true, rotaWeeks: true } },
+        business: { select: { id: true, name: true, placeWord: true, placeWordPlural: true, sharedStaff: true, rotaWeeks: true, features: true } },
         active: true,
         phone: true,
         mutedAlerts: true,

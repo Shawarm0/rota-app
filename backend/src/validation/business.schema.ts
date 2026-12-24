@@ -1,5 +1,8 @@
 import { z } from "zod";
 import { emailField } from "../lib/email.js";
+import { FEATURES } from "../lib/features.js";
+
+const features = z.array(z.enum(FEATURES)).max(FEATURES.length);
 
 export const createBusinessSchema = z.object({
   name: z.string().trim().min(1).max(100),
@@ -9,7 +12,11 @@ export const createBusinessSchema = z.object({
     firstName: z.string().min(1).max(100),
     lastName: z.string().min(1).max(100),
   }),
+  // The extras its plan includes
+  features: features.default([]),
 });
+
+export const businessFeaturesSchema = z.object({ features });
 
 export const renameBusinessSchema = z.object({
   name: z.string().trim().min(1).max(100),

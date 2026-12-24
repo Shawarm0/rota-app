@@ -58,6 +58,8 @@ model Business {
   sharedStaff     Boolean @default(false)
   // How many weeks a new rota covers, unless its store has its own length
   rotaWeeks       Int     @default(2)
+  // The extras its plan includes (see lib/features.ts)
+  features        String[] @default([])
   createdAt  DateTime   @default(now())
   updatedAt  DateTime   @updatedAt
   users      User[]

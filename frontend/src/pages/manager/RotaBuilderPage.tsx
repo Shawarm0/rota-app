@@ -27,6 +27,8 @@ import { useLabourCost, useTeamAvailability } from "../../hooks/useTime";
 import { availabilityClash } from "../../lib/availabilityRules";
 import { pounds } from "../../lib/money";
 import * as rotaApi from "../../api/rota.api";
+import { PeopleEachDay } from "../../components/roles/PeopleEachDay";
+import { useFeatures } from "../../hooks/useFeatures";
 import { usePermissions } from "../../hooks/usePermissions";
 import { useIsDesktop } from "../../hooks/useMediaQuery";
 import { addDays, toDateString, formatShortDate, formatRange, fromDateString, getMonday } from "../../lib/dateUtils";
@@ -35,7 +37,7 @@ import { formatHours, partOfDay, shiftHours, toHours } from "../../lib/time";
 import { SHIFT_CHIP_COLORS, PENDING_CHIP_COLORS } from "../../lib/constants";
 import { canDo, needsAt } from "../../lib/roles";
 import { BESIDE_ROLES_COLOR, tint, tintSolid } from "../../components/calendar/calendarUtils";
-import { AlertTriangle, CalendarPlus, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, Copy, Ellipsis, Plus, RotateCcw, Send, Tags, Trash2, Undo2 } from "lucide-react";
+import { AlertTriangle, CalendarPlus, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, Copy, Ellipsis, Plus, RotateCcw, Send, Tags, Target, Trash2, Undo2 } from "lucide-react";
 import { ActionSheet } from "../../phone/ActionSheet";
 import { BarButton } from "../../phone/ui";
 import type { JobRole, Rota, Shift, ShiftStatus, User } from "../../types";
@@ -156,6 +158,7 @@ export function RotaBuilderPage() {
   const [phoneMenu, setPhoneMenu] = useState(false);
   const { weeksFor } = useRotaLength();
   const syncShifts = useSyncShifts();
+  const { has } = useFeatures();
   const { data: roles } = useRoles(isManager);
 
   const [showNewRota, setShowNewRota] = useState(false);
@@ -164,6 +167,8 @@ export function RotaBuilderPage() {
   const [editingShift, setEditingShift] = useState<{ date: string; shift?: LocalShift; userId?: string | null; role?: JobRole } | null>(null);
   const [copyTargetDays, setCopyTargetDays] = useState<string[]>([]);
   const [dragShift, setDragShift] = useState<LocalShift | null>(null);
+  // Without roles on their plan, how many people each day needs is set here instead of on the Roles page
+  const [showTargets, setShowTargets] = useState(false);
   // A role still needed, being dragged onto someone
   const [dragRole, setDragRole] = useState<JobRole | null>(null);
   const [dragOverCell, setDragOverCell] = useState<string | null>(null);
@@ -751,7 +756,7 @@ export function RotaBuilderPage() {
             <ul className="space-y-1 text-[13px]">
               {open > 0 && <li className="text-fg-2">{open} open {open === 1 ? "shift" : "shifts"} for anyone to pick up</li>}
               {stillNeeded > 0 && <li className="text-warn-ink">{stillNeeded} {stillNeeded === 1 ? "role" : "roles"} still needed</li>}
-              {checkCount > 0 && <li className="text-bad">{checkCount} {checkCount === 1 ? "thing" : "things"} to check: holidays, availability, overlaps or long weeks</li>}
+              {checkCount > 0 && <li className="text-bad">{checkCount} {checkCount === 1 ? "thing" : "things"} to check: holidays, {has("AVAILABILITY") && "availability, "}overlaps or long weeks</li>}
               {cost && cost.totalPence > 0 && (
                 // The budget is for a week, so it's compared with as many weeks as the rota covers
                 <li className={clsx(cost.budgetPence !== null && cost.totalPence > cost.budgetPence * weeks.length ? "text-bad" : "text-fg-2")}>
@@ -1028,14 +1033,23 @@ export function RotaBuilderPage() {
               }))}
             />}
             <div className="flex flex-wrap items-center gap-4 text-xs text-fg-2">
-              <Link
-                to="/manager/roles"
-                // Opens on this rota's store, ready to set its numbers
-                onClick={() => store && setLocalStore("roles", store.id)}
-                className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 font-medium text-iris hover:bg-iris-soft"
-              >
-                <Tags className="h-3.5 w-3.5" /> Roles and daily numbers
-              </Link>
+              {has("ROLES") ? (
+                <Link
+                  to="/manager/roles"
+                  // Opens on this rota's store, ready to set its numbers
+                  onClick={() => store && setLocalStore("roles", store.id)}
+                  className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 font-medium text-iris hover:bg-iris-soft"
+                >
+                  <Tags className="h-3.5 w-3.5" /> Roles and daily numbers
+                </Link>
+              ) : (
+                store &&
+                canEditStoreId(store.id) && (
+                  <button type="button" onClick={() => setShowTargets(true)} className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 font-medium text-iris hover:bg-iris-soft">
+                    <Target className="h-3.5 w-3.5" /> Staffing targets
+                  </button>
+                )
+              )}
               {roles?.map((r) => (
                 <span key={r.id} className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: r.color }} />{r.name}</span>
               ))}
@@ -1092,7 +1106,7 @@ export function RotaBuilderPage() {
                 <span className="block text-sm font-semibold">
                   {checkCount} {checkCount === 1 ? "thing" : "things"} to check before publishing
                 </span>
-                <span className="block truncate text-[13px] text-fg-3">Holidays, availability, overlapping shifts and weeks over {LONG_WEEK_HOURS}h</span>
+                <span className="block truncate text-[13px] text-fg-3">Holidays, {has("AVAILABILITY") && "availability, "}overlapping shifts and weeks over {LONG_WEEK_HOURS}h</span>
               </span>
               <ChevronDown className={clsx("h-4 w-4 flex-shrink-0 text-fg-3 transition-transform", showWarnings && "rotate-180")} />
             </button>
@@ -1504,6 +1518,21 @@ export function RotaBuilderPage() {
           )}
           <p className="-mt-1 text-[13px] text-fg-3">With {term.aStore} picked, only people who work there are shown.</p>
         </form>
+      </Modal>
+
+      <Modal
+        open={showTargets && !!store}
+        onClose={() => setShowTargets(false)}
+        title="Staffing targets"
+        description={store ? `People wanted each day at ${store.name}. Changes save themselves.` : undefined}
+        footer={
+          <Button className="ml-auto" type="button" onClick={() => setShowTargets(false)}>
+            Done
+          </Button>
+        }
+      >
+        {store && <PeopleEachDay key={store.id} store={store} bare />}
+        <p className="mt-3 text-[13px] text-fg-3">Days below their target show in red on the rota. Leave a day at 0 for no target.</p>
       </Modal>
 
       <ShiftSheet
