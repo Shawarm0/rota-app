@@ -198,7 +198,7 @@ export function DeleteBusinessModal({ business, onClose, onDeleted }: { business
           <p className="font-semibold">This permanently deletes the business and everything in it.</p>
           <p className="mt-1">
             {people} {people === 1 ? "person" : "people"} and their logins, {stores} {stores === 1 ? "store" : "stores"}, and
-            every rota, shift, holiday, swap, notification, category, template and activity entry. It cannot be undone.
+            every rota, shift, holiday, swap, notification, role, template and activity entry. It cannot be undone.
           </p>
         </div>
         <Input

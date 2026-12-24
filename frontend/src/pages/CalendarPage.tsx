@@ -13,8 +13,8 @@ import { MonthView } from "../components/calendar/MonthView";
 import { WeekView } from "../components/calendar/WeekView";
 import { DayView } from "../components/calendar/DayView";
 import {
-  DEFAULT_CAT_COLOR,
-  categoryOf,
+  BESIDE_ROLES_COLOR,
+  NO_ROLE_COLOR,
   daysBetween,
   peopleCount,
   shiftStore,
@@ -26,9 +26,9 @@ import {
   type CalendarView,
 } from "../components/calendar/calendarUtils";
 import { useApprovedHolidays } from "../hooks/useHolidays";
-import { useUpdateShift, useDeleteShift } from "../hooks/useRotas";
 import { useLocations } from "../hooks/useLocations";
-import { useCategories } from "../hooks/useCategories";
+import { useRoles } from "../hooks/useRoles";
+import { roleOfShift } from "../lib/roles";
 import { usePermissions } from "../hooks/usePermissions";
 import { useIsDesktop } from "../hooks/useMediaQuery";
 import { useOverlays } from "../lib/overlays";
@@ -38,10 +38,9 @@ import { addDays, formatRange, fromDateString, getMonday, isSameDay, toDateStrin
 import type { HolidayRequest, Shift } from "../types";
 import { useAuthStore } from "../stores/authStore";
 import { STAFF_ROLES } from "../types";
-import { ShiftSheet } from "../components/shifts/ShiftSheet";
+import { EditShiftSheet } from "../components/shifts/EditShiftSheet";
 import { StorePicker } from "../components/layout/StorePicker";
 import { useStoreView } from "../hooks/useStoreView";
-import { confirmAction } from "../lib/confirm";
 import { term } from "../lib/terms";
 import { PhoneSchedule } from "../phone/Schedule";
 
@@ -51,8 +50,8 @@ const VIEWS: { value: CalendarView; label: string }[] = [
   { value: "day", label: "Day" },
 ];
 
-// Employees never see categories, so their own shifts use the default colour
-const OWN_SHIFT_COLOR = DEFAULT_CAT_COLOR;
+// Employees never see roles, so their own shifts use the default colour
+const OWN_SHIFT_COLOR = NO_ROLE_COLOR;
 
 function CalendarPageDesktop() {
   // Always opens on the week; a link (search, Home) can open a day or month just for that visit
@@ -67,7 +66,7 @@ function CalendarPageDesktop() {
   const isDesktop = useIsDesktop();
 
   // Managers and assistant managers see the whole team and can edit shifts
-  const { canManageStaff: isManager, canEditStore, storeOptions, calendarStores, homeStore, canSeeCategoryNames, isOwner } = usePermissions();
+  const { canManageStaff: isManager, canEditStore, calendarStores, homeStore, isManager: canSeeRoles } = usePermissions();
   const userId = useAuthStore((s) => s.user?.id);
   // Assistant managers who also work at another store switch between stores, never both at once
   const oneStoreAtATime = !!calendarStores && calendarStores.length > 1;
@@ -129,10 +128,8 @@ function CalendarPageDesktop() {
     enabled: isManager,
   });
   const { data: locations } = useLocations();
-  const { data: categories } = useCategories(canSeeCategoryNames);
+  const { data: roles } = useRoles(canSeeRoles);
   const multiStore = (locations?.length ?? 0) > 1;
-  const updateShift = useUpdateShift();
-  const deleteShift = useDeleteShift();
 
   // On "all stores" with some open in other tabs, only the remaining stores' shifts and people's holidays
   const homeOf = new Map((employees ?? []).map((e) => [e.id, e.locationId]));
@@ -144,7 +141,8 @@ function CalendarPageDesktop() {
     (h) => (!viewingOtherStore || h.userId === userId) && (!isManager || h.userId === userId || inScope(homeOf.get(h.userId))),
   );
 
-  const colorOf = (s: Shift) => (isManager ? categoryOf(s)?.color || DEFAULT_CAT_COLOR : OWN_SHIFT_COLOR);
+  const noRole = roles?.length ? BESIDE_ROLES_COLOR : NO_ROLE_COLOR;
+  const colorOf = (s: Shift) => (isManager ? roleOfShift(s)?.color || noRole : OWN_SHIFT_COLOR);
   const canEdit = (s: Shift) => isManager && canEditStore(shiftStore(s));
   // Store names on shifts are only worth showing when more than one store is on screen
   const showStore = isManager && multiStore && !locationFilter;
@@ -322,30 +320,29 @@ function CalendarPageDesktop() {
             />
           )}
 
-          {/* Legend: colour is the category; the shape says the status */}
+          {/* Legend: colour is the role; the shape says the status */}
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-line px-4 py-3.5 text-[13px] text-fg-2 sm:px-5">
             {isManager &&
-              (canSeeCategoryNames && categories?.length ? (
+              (roles?.length ? (
                 <>
-                  {/* Only the stores in view's categories (one store, or those not open in other tabs) */}
-                  {categories.filter((c) => inScope(c.locationId)).map((c) => (
-                    <span key={c.id} className="inline-flex items-center gap-1.5">
-                      <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: c.color }} />
-                      {isOwner && multiStore && c.location ? `${c.name} · ${c.location.name}` : c.name}
+                  {roles.map((r) => (
+                    <span key={r.id} className="inline-flex items-center gap-1.5">
+                      <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: r.color }} />
+                      {r.name}
                     </span>
                   ))}
                   <span className="inline-flex items-center gap-1.5">
-                    <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: DEFAULT_CAT_COLOR }} />
-                    No category
+                    <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: noRole }} />
+                    No role
                   </span>
                 </>
               ) : null)}
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-3 w-5 rounded border" style={{ backgroundColor: tintSolid(DEFAULT_CAT_COLOR, 0.16), borderColor: tint(DEFAULT_CAT_COLOR, 0.32) }} />
+              <span className="h-3 w-5 rounded border" style={{ backgroundColor: tintSolid(noRole, 0.16), borderColor: tint(noRole, 0.32) }} />
               Assigned
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-3 w-5 rounded border-[1.5px] bg-white" style={{ borderColor: DEFAULT_CAT_COLOR }} />
+              <span className="h-3 w-5 rounded border-[1.5px] bg-white" style={{ borderColor: noRole }} />
               Additional
             </span>
             <span className="inline-flex items-center gap-1.5">
@@ -399,58 +396,7 @@ function CalendarPageDesktop() {
       </Modal>
 
       {/* Edit shift */}
-      {isManager && (
-        <ShiftSheet
-          open={!!editingShift}
-          onClose={() => setEditingShift(null)}
-          title="Edit shift"
-          statusChoice
-          pickDate
-          // Keep the current person choosable even if they're outside the visible staff list
-          people={[
-            ...(employees ?? []),
-            ...(editingShift?.user && !employees?.some((e) => e.id === editingShift.userId) ? [editingShift.user] : []),
-          ]}
-          stores={storeOptions(locations)}
-          selfKey={editingShift?.id}
-          initial={
-            editingShift
-              ? {
-                  date: editingShift.date.slice(0, 10),
-                  startTime: editingShift.startTime,
-                  endTime: editingShift.endTime,
-                  userId: editingShift.userId || "",
-                  location: editingShift.location || "",
-                  notes: editingShift.notes || "",
-                  status: editingShift.status,
-                }
-              : {}
-          }
-          submitting={updateShift.isPending}
-          onSubmit={(v) =>
-            updateShift.mutate(
-              {
-                id: editingShift!.id,
-                data: { date: v.date || undefined, startTime: v.startTime, endTime: v.endTime, userId: v.userId || null, location: v.location, notes: v.notes, status: v.status },
-              },
-              { onSuccess: () => setEditingShift(null) },
-            )
-          }
-          onDelete={async () => {
-            const s = editingShift!;
-            const who = s.user ? `${s.user.firstName}'s` : "This open";
-            const ok = await confirmAction({
-              title: "Delete this shift?",
-              body: `${who} ${s.startTime}–${s.endTime} shift on ${new Date(s.date).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })} will be removed from the rota.`,
-              confirmLabel: "Delete shift",
-            });
-            if (!ok) return;
-            deleteShift.mutate(s.id);
-            setEditingShift(null);
-          }}
-        />
-      )}
-
+      {isManager && <EditShiftSheet shift={editingShift} onClose={() => setEditingShift(null)} />}
     </>
   );
 }

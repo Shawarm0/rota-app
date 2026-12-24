@@ -171,7 +171,7 @@ export async function exportBusiness(id: string) {
       where: { businessId: id },
       select: { ...personSelect, categoryId: true, createdAt: true, workStores: { select: { locationId: true } } },
     }),
-    prisma.category.findMany({ where: { businessId: id } }),
+    prisma.category.findMany({ where: { businessId: id }, include: { needs: true, alsoUsers: { select: { userId: true } } } }),
     prisma.shiftTemplate.findMany({ where: { businessId: id } }),
     prisma.rota.findMany({ where: { businessId: id }, orderBy: { startDate: "asc" }, include: { shifts: true } }),
     prisma.holidayRequest.findMany({ where: { user: { businessId: id } }, orderBy: { date: "asc" } }),
@@ -258,7 +258,7 @@ export async function personDetail(id: string) {
 
 // Owner, store manager or employee, and their home store
 export async function setRole(id: string, input: { role: "OWNER" | "MANAGER" | "EMPLOYEE"; locationId?: string | null; isAssistantManager?: boolean }) {
-  const user = await prisma.user.findUnique({ where: { id }, select: { role: true, businessId: true, categoryId: true, category: { select: { locationId: true } } } });
+  const user = await prisma.user.findUnique({ where: { id }, select: { role: true, businessId: true } });
   if (!user) throw new NotFoundError("User");
   if (user.role === "SYSTEM_ADMIN" || !user.businessId) throw new ForbiddenError("Admins don't have a role in a business");
 
@@ -271,15 +271,12 @@ export async function setRole(id: string, input: { role: "OWNER" | "MANAGER" | "
     const others = await prisma.user.count({ where: { businessId: user.businessId, role: "OWNER", active: true, id: { not: id } } });
     if (!others) throw new AppError(400, "The business needs another owner first");
   }
-  // A colour group belongs to a store; drop it if they move to a store it isn't part of
-  const keepCategory = !user.category?.locationId || user.category.locationId === locationId;
   return prisma.user.update({
     where: { id },
     data: {
       role: input.role,
       locationId,
       isAssistantManager: input.role === "EMPLOYEE" && !!input.isAssistantManager,
-      ...(!keepCategory && { categoryId: null }),
     },
     select: personSelect,
   });

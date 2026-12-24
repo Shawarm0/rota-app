@@ -2,10 +2,14 @@ import { AppError } from "../lib/errors.js";
 import { RequestHandler } from "express";
 import * as crossStore from "../services/crossStore.service.js";
 
-// Only show each shift's staff category to people allowed to see it
-async function withVisibleCategory<T extends { user?: Parameters<typeof redactCategory>[1] | null }>(req: Request, shift: T): Promise<T> {
+type SeenRole = { id: string; name: string; color: string } | null;
+// Only show each shift's role to people allowed to see it
+async function withVisibleCategory<T extends { user?: Parameters<typeof redactCategory>[1] | null; categoryId?: string | null; category?: SeenRole }>(req: Request, shift: T): Promise<T> {
   const access = await getAccess(req);
-  return shift.user ? { ...shift, user: redactCategory(access, shift.user) } : shift;
+  const user = shift.user ? { user: redactCategory(access, shift.user) } : {};
+  if (access.role !== "EMPLOYEE") return { ...shift, ...user };
+  // Assistant managers see its colour
+  return { ...shift, ...user, categoryId: null, category: access.isAssistantManager && shift.category ? { id: "", name: "", color: shift.category.color } : null };
 }
 import * as shiftService from "../services/shift.service.js";
 import { param } from "../lib/params.js";

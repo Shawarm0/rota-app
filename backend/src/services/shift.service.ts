@@ -6,6 +6,7 @@ import { findLocationId, findStoreManagerIds } from "./recipients.service.js";
 import { daysAround, shiftHasEnded, shiftsClash, weekBounds } from "../lib/shiftHours.js";
 import { shiftsAtStores, STAFF_ROLES, type Store } from "../lib/storeScope.js";
 import { AppError, ConflictError, NotFoundError } from "../lib/errors.js";
+import { knownRoleIds } from "./category.service.js";
 
 interface CreateShiftInput {
   userId?: string | null;
@@ -14,7 +15,13 @@ interface CreateShiftInput {
   endTime: string;
   location?: string | null;
   notes?: string | null;
+  categoryId?: string | null;
   status?: ShiftStatus;
+}
+
+// The role, if it's one of the business's
+async function roleFor(businessId: string, id: string | null | undefined) {
+  return id && (await knownRoleIds(businessId, [id])).has(id) ? id : null;
 }
 
 async function checkApprovedHoliday(userId: string, date: string) {
@@ -74,10 +81,12 @@ export async function createShift(rotaId: string, data: CreateShiftInput) {
       endTime: data.endTime,
       location: shiftLocation,
       notes: data.notes || null,
+      categoryId: await roleFor(rota.businessId, data.categoryId),
       status: data.status || "ASSIGNED",
     },
     include: {
       user: { select: { id: true, firstName: true, lastName: true, locationId: true, categoryId: true, category: { select: { id: true, name: true, color: true } } } },
+      category: { select: { id: true, name: true, color: true } },
     },
   });
 }
@@ -121,10 +130,12 @@ export async function updateShift(id: string, data: Partial<CreateShiftInput>) {
       ...(data.endTime ? { endTime: data.endTime } : {}),
       ...(data.location !== undefined ? { location: data.location || null } : {}),
       ...(data.notes !== undefined ? { notes: data.notes || null } : {}),
+      ...(data.categoryId !== undefined ? { categoryId: await roleFor(shift.rota.businessId, data.categoryId) } : {}),
       ...(autoStatus ? { status: autoStatus } : {}),
     },
     include: {
       user: { select: { id: true, firstName: true, lastName: true, locationId: true, categoryId: true, category: { select: { id: true, name: true, color: true } } } },
+      category: { select: { id: true, name: true, color: true } },
     },
   });
 }
@@ -153,6 +164,7 @@ export async function bulkCreateShifts(rotaId: string, shifts: CreateShiftInput[
     }
   }
 
+  const roles = await knownRoleIds(rota.businessId, shifts.map((s) => s.categoryId));
   const created = await prisma.shift.createMany({
     data: shifts.map((s) => ({
       rotaId,
@@ -162,6 +174,7 @@ export async function bulkCreateShifts(rotaId: string, shifts: CreateShiftInput[
       endTime: s.endTime,
       location: s.location ?? rota.location?.name ?? null,
       notes: s.notes || null,
+      categoryId: s.categoryId && roles.has(s.categoryId) ? s.categoryId : null,
       status: s.status || "ASSIGNED",
     })),
   });
@@ -258,6 +271,7 @@ export async function getAllShifts(businessId: string, from?: string, to?: strin
     },
     include: {
       user: { select: { id: true, firstName: true, lastName: true, locationId: true, categoryId: true, category: { select: { id: true, name: true, color: true } } } },
+      category: { select: { id: true, name: true, color: true } },
       rota: { select: { id: true, startDate: true, endDate: true, status: true, location: { select: { name: true } } } },
     },
     orderBy: [{ date: "asc" }, { startTime: "asc" }],
@@ -409,7 +423,7 @@ export async function requestCover(shiftId: string) {
 
 export async function syncShifts(
   rotaId: string,
-  shifts: { userId?: string | null; date: string; startTime: string; endTime: string; location?: string | null; notes?: string | null; status?: ShiftStatus }[],
+  shifts: { userId?: string | null; date: string; startTime: string; endTime: string; location?: string | null; notes?: string | null; categoryId?: string | null; status?: ShiftStatus }[],
   // The ids of the shifts these edits started from. Saving is refused if someone else has saved the rota since.
   basedOn?: string[],
 ) {
@@ -431,6 +445,8 @@ export async function syncShifts(
   const withStore = shifts.map((s) => ({ ...s, location: s.location || rota.location?.name || null }));
   const doubleBooked = await findDoubleBooking(rotaId, withStore);
   if (doubleBooked) throw new ConflictError(`${doubleBooked}. Change one of the shifts before saving.`);
+
+  const roles = await knownRoleIds(rota.businessId, shifts.map((s) => s.categoryId));
 
   // Saving replaces every shift, so carry over cross-store approvals for shifts that haven't changed
   const existing = await prisma.shift.findMany({
@@ -470,6 +486,7 @@ export async function syncShifts(
             endTime: s.endTime,
             location: s.location,
             notes: s.notes || null,
+            categoryId: s.categoryId && roles.has(s.categoryId) ? s.categoryId : null,
             status: s.status || "ASSIGNED",
             ...(approval ? { crossStoreStatus: approval.crossStoreStatus, requestedById: approval.requestedById } : {}),
           };
@@ -481,7 +498,7 @@ export async function syncShifts(
 
 export async function createAdditionalShift(
   businessId: string,
-  data: { userId?: string | null; date: string; startTime: string; endTime: string; location?: string | null; notes?: string | null },
+  data: { userId?: string | null; date: string; startTime: string; endTime: string; location?: string | null; notes?: string | null; categoryId?: string | null },
   // False while the shift waits for another store's approval; they're told once it's approved
   notifyEmployee = true,
 ) {
@@ -538,10 +555,12 @@ export async function createAdditionalShift(
       endTime: data.endTime,
       location: data.location || null,
       notes: data.notes || null,
+      categoryId: await roleFor(businessId, data.categoryId),
       status: data.userId ? "ADDITIONAL" : "AVAILABLE",
     },
     include: {
       user: { select: { id: true, firstName: true, lastName: true, locationId: true, categoryId: true, category: { select: { id: true, name: true, color: true } } } },
+      category: { select: { id: true, name: true, color: true } },
     },
   });
 

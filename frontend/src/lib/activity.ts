@@ -136,7 +136,7 @@ export function describeActivity(log: ActivityEntry) {
     Shift: "a shift",
     HolidayRequest: "a holiday",
     Business: "a business",
-    Category: "a category",
+    Category: "a role",
     ShiftTemplate: "a template",
     Notification: "a notification",
   };

@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Modal } from "../ui/Modal";
 import { DayView } from "../calendar/DayView";
-import { DEFAULT_CAT_COLOR, shiftStore } from "../calendar/calendarUtils";
+import { NO_ROLE_COLOR, shiftStore } from "../calendar/calendarUtils";
 import { fromDateString } from "../../lib/dateUtils";
 import { useAuthStore } from "../../stores/authStore";
 import * as shiftApi from "../../api/shift.api";
@@ -33,7 +33,7 @@ export function WhoIsOn({ date, onClose }: { date: string | null; onClose: () =>
             shifts={shifts}
             holidays={[]}
             // You in the accent colour, everyone else in grey
-            colorOf={(s) => (s.userId === me ? DEFAULT_CAT_COLOR : "#9AA0AA")}
+            colorOf={(s) => (s.userId === me ? NO_ROLE_COLOR : "#9AA0AA")}
             canEdit={() => false}
             onEdit={() => undefined}
             onPick={() => undefined}

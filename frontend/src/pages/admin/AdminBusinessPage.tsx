@@ -127,7 +127,7 @@ export function AdminBusinessPage() {
           <StatTile label="Upcoming shifts" value={b.counts.upcomingShifts} hint="On published rotas" />
           <StatTile label="Open shifts" value={b.counts.openShifts} tone={b.counts.openShifts ? "warn" : undefined} />
           <StatTile label="Holidays waiting" value={b.counts.pendingHolidays} tone={b.counts.pendingHolidays ? "warn" : undefined} />
-          <StatTile label="Templates" value={b.counts.templates} hint={`${b.counts.categories} colour groups`} />
+          <StatTile label="Templates" value={b.counts.templates} hint={`${b.counts.categories} roles`} />
         </StatGrid>
 
         <Card padding={false} className="overflow-hidden">

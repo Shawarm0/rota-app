@@ -4,6 +4,7 @@ import { useUsers } from "../../hooks/useUsers";
 import { useLocations } from "../../hooks/useLocations";
 import { useStoreView } from "../../hooks/useStoreView";
 import { usePermissions } from "../../hooks/usePermissions";
+import { useRoles } from "../../hooks/useRoles";
 import { STAFF_ROLES } from "../../types";
 import { term } from "../../lib/terms";
 
@@ -25,7 +26,8 @@ export function AdditionalShiftModal({
   const { data: employees } = useUsers(STAFF_ROLES);
   const { data: locations } = useLocations();
   const createAdditionalShift = useCreateAdditionalShift();
-  const { editableStores, storeOptions } = usePermissions();
+  const { editableStores, storeOptions, isManager } = usePermissions();
+  const { data: roles } = useRoles(isManager);
   const { globalStore } = useStoreView();
   // Only stores this tab may change; it starts on the tab's store
   // With one store it's that one; with several, one has to be picked
@@ -49,6 +51,7 @@ export function AdditionalShiftModal({
       needsStore={real.length > 0}
       people={(employees ?? []).filter((e) => e.active !== false)}
       stores={stores}
+      roles={roles}
       initial={{
         userId: defaultUserId ?? "",
         date: defaultDate ?? "",
@@ -70,6 +73,7 @@ export function AdditionalShiftModal({
             userId: v.userId || undefined,
             location: v.location || undefined,
             notes: v.notes || undefined,
+            categoryId: v.categoryId || undefined,
             requestCover: !v.userId && v.requestCover,
           },
           { onSuccess: onClose },

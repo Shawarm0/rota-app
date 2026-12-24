@@ -10,12 +10,14 @@ import { Segmented } from "../components/ui/Segmented";
 import { Switch } from "../components/ui/Switch";
 import { DateField } from "../components/ui/DatePicker";
 import { TimeField } from "../components/ui/TimeField";
+import { ShiftRoleField } from "../components/roles/ShiftRoleField";
 import { AvailabilityChip, OpenAvatar } from "../components/shifts/PeoplePicker";
 import { ShiftTemplatePicker } from "../components/shifts/ShiftTemplatePicker";
 import { applyShiftTemplate } from "../lib/shiftTemplates";
 import { useDayAvailability } from "../hooks/useAvailability";
 import { formatDuration, shiftHours } from "../lib/time";
 import { fromDateString } from "../lib/dateUtils";
+import { canDo } from "../lib/roles";
 import { term } from "../lib/terms";
 import type { ShiftStatus } from "../types";
 import type { ShiftSheetProps, ShiftValues } from "../components/shifts/ShiftSheet";
@@ -49,8 +51,9 @@ export function PhoneShiftSheet({
   extra,
   noneLabel = "Open shift",
   needsStore,
+  roles,
 }: ShiftSheetProps) {
-  const blank: ShiftValues = { userId: "", date: "", startTime: "", endTime: "", location: "", notes: "", status: "ASSIGNED", requestCover: true };
+  const blank: ShiftValues = { userId: "", date: "", startTime: "", endTime: "", location: "", notes: "", categoryId: "", status: "ASSIGNED", requestCover: true };
   const [v, setV] = useState<ShiftValues>({ ...blank, ...initial });
   const [opened, setOpened] = useState<ShiftValues>({ ...blank, ...initial });
   const [errors, setErrors] = useState<{ date?: string; time?: string; store?: string }>({});
@@ -101,14 +104,17 @@ export function PhoneShiftSheet({
 
   const rank = { ok: 0, warn: 1, bad: 2 };
   const ready = !!v.date && availability.ready;
+  const role = roles?.find((r) => r.id === v.categoryId);
   const choices = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = people
       .filter((p) => !q || `${p.firstName} ${p.lastName}`.toLowerCase().includes(q) || p.location?.name.toLowerCase().includes(q))
       .map((p) => ({ p, a: ready ? forPerson(p.id) : undefined }));
-    return list.sort((x, y) => (x.a && y.a ? rank[x.a.tone] - rank[y.a.tone] : 0) || x.p.firstName.localeCompare(y.p.firstName));
+    // Free people first, those who do the shift's role ahead of the rest
+    const does = (p: (typeof people)[number]) => Number(!!role && canDo(p, role.id));
+    return list.sort((x, y) => (x.a && y.a ? rank[x.a.tone] - rank[y.a.tone] : 0) || does(y.p) - does(x.p) || x.p.firstName.localeCompare(y.p.firstName));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [people, query, ready, v.date, v.startTime, v.endTime, availability]);
+  }, [people, role, query, ready, v.date, v.startTime, v.endTime, availability]);
 
   const person = people.find((p) => p.id === v.userId);
   const hours = validTime(v.startTime) && validTime(v.endTime) && v.startTime !== v.endTime ? shiftHours(v.startTime, v.endTime) : null;
@@ -153,7 +159,7 @@ export function PhoneShiftSheet({
                 <span className="block truncate text-[16px]">
                   {p.firstName} {p.lastName}
                 </span>
-                {p.location?.name && <span className="block truncate text-[13px] text-fg-3">{p.location.name}</span>}
+                {(p.location?.name || role) && <span className="block truncate text-[13px] text-fg-3">{role && canDo(p, role.id) ? `Does ${role.name}` : p.location?.name}</span>}
               </span>
               {a && <AvailabilityChip a={a} />}
               <ChevronRight className="h-[18px] w-[18px] flex-shrink-0 text-fg-3/70" strokeWidth={2.2} />
@@ -236,7 +242,7 @@ export function PhoneShiftSheet({
         )}
 
         {/* Less often needed: folded away */}
-        <details className="group rounded-card bg-white px-4 [&_summary::-webkit-details-marker]:hidden" open={!!((!needsStore && errors.store) || v.notes || (statusChoice && v.status === "ADDITIONAL"))}>
+        <details className="group rounded-card bg-white px-4 [&_summary::-webkit-details-marker]:hidden" open={!!((!needsStore && errors.store) || v.notes || v.categoryId || (statusChoice && v.status === "ADDITIONAL"))}>
           <summary className="flex min-h-[50px] cursor-pointer list-none items-center justify-between text-[16px]">
             More options
             <ChevronRight className="h-[18px] w-[18px] text-fg-3/70 transition-transform group-open:rotate-90" strokeWidth={2.2} />
@@ -258,6 +264,7 @@ export function PhoneShiftSheet({
                 options={stores.some((o) => o.value === v.location) ? stores : [{ value: v.location, label: v.location || `Rota's ${term.store}` }, ...stores]}
               />
             )}
+            <ShiftRoleField id="phone-shift-role" roles={roles} value={v.categoryId} person={person} onChange={(id) => set("categoryId", id)} />
             <Input id="phone-shift-note" label="Note (optional)" placeholder="Anything they should know" value={v.notes} onChange={(e) => set("notes", e.target.value)} />
           </div>
         </details>

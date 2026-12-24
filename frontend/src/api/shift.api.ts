@@ -54,6 +54,7 @@ export async function createAdditionalShift(input: {
   endTime: string;
   location?: string;
   notes?: string;
+  categoryId?: string;
   requestCover?: boolean;
 }): Promise<Shift> {
   const { data } = await client.post<Shift>("/shifts/additional", input);

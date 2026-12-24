@@ -22,7 +22,7 @@ export const createUser: RequestHandler = async (req, res, next) => {
       }
     }
     if (req.body.categoryId && categoryVisibility(access, req.body.locationId ?? null) !== "full") {
-      throw new ForbiddenError(`Only the ${term.store}'s manager can set categories`);
+      throw new ForbiddenError(`Only managers can set roles`);
     }
     const user = await userService.createUser(req.body, req.user!.role, req.user!.businessId);
     res.status(201).json(redactCategory(access, user));
@@ -100,7 +100,7 @@ export const updateUser: RequestHandler = async (req, res, next) => {
       const target = await userService.getUser(param(req, "id"));
       const store = req.body.locationId !== undefined ? req.body.locationId : target.locationId;
       if (categoryVisibility(access, store) !== "full") {
-        throw new ForbiddenError(`Only the ${term.store}'s manager can set categories`);
+        throw new ForbiddenError(`Only managers can set roles`);
       }
     }
     const user = await userService.updateUser(param(req, "id"), req.body);

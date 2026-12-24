@@ -15,6 +15,7 @@ import { useRequestCover } from "../hooks/useShifts";
 import { useUsers } from "../hooks/useUsers";
 import { useLocations } from "../hooks/useLocations";
 import { useDayAvailability } from "../hooks/useAvailability";
+import { useRoles } from "../hooks/useRoles";
 import { usePermissions } from "../hooks/usePermissions";
 import { confirmAction } from "../lib/confirm";
 import { formatDuration, shiftHours } from "../lib/time";
@@ -89,7 +90,8 @@ export function PhoneCoverShift() {
   const updateShift = useUpdateShift();
   const deleteShift = useDeleteShift();
   const requestCover = useRequestCover();
-  const { canEditStore, storeOptions } = usePermissions();
+  const { canEditStore, storeOptions, isManager } = usePermissions();
+  const { data: roles } = useRoles(isManager);
   const [editing, setEditing] = useState(false);
   const date = shift?.date.slice(0, 10);
   const editable = !!shift && canEditStore(storeOf(shift));
@@ -158,7 +160,7 @@ export function PhoneCoverShift() {
         <p className="tnum text-[40px] font-bold leading-[46px] tracking-[-0.03em]">
           {shift.startTime} – {shift.endTime}
         </p>
-        <p className="text-[15px] text-fg-3">{[formatDuration(shiftHours(shift.startTime, shift.endTime)), store, shift.rota.name].filter(Boolean).join(" · ")}</p>
+        <p className="text-[15px] text-fg-3">{[formatDuration(shiftHours(shift.startTime, shift.endTime)), roles?.find((r) => r.id === shift.categoryId)?.name, store, shift.rota.name].filter(Boolean).join(" · ")}</p>
         {shift.notes && <p className="mt-3 rounded-card bg-white px-4 py-3 text-[15px] text-fg-2">{shift.notes}</p>}
       </div>
 
@@ -196,6 +198,7 @@ export function PhoneCoverShift() {
         statusChoice
         people={people}
         stores={storeOptions(locations)}
+        roles={roles}
         selfKey={shift.id}
         initial={{
           date: shift.date.slice(0, 10),
@@ -204,6 +207,7 @@ export function PhoneCoverShift() {
           userId: "",
           location: shift.location || "",
           notes: shift.notes || "",
+          categoryId: shift.categoryId || "",
           status: "AVAILABLE",
         }}
         submitting={updateShift.isPending}
@@ -212,7 +216,7 @@ export function PhoneCoverShift() {
           updateShift.mutate(
             {
               id: shift.id,
-              data: { date: v.date || undefined, startTime: v.startTime, endTime: v.endTime, userId: v.userId || null, location: v.location, notes: v.notes, status: v.status },
+              data: { date: v.date || undefined, startTime: v.startTime, endTime: v.endTime, userId: v.userId || null, location: v.location, notes: v.notes, ...(roles?.length ? { categoryId: v.categoryId || null } : {}), status: v.status },
             },
             {
               onSuccess: () => {

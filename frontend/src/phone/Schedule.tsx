@@ -1,3 +1,5 @@
+import { roleOfShift } from "../lib/roles";
+import { useRoles } from "../hooks/useRoles";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -11,7 +13,7 @@ import { Modal } from "../components/ui/Modal";
 import { DayView } from "../components/calendar/DayView";
 import { EditShiftSheet } from "../components/shifts/EditShiftSheet";
 import { StorePicker } from "../components/layout/StorePicker";
-import { DEFAULT_CAT_COLOR, categoryOf, shiftStore, shiftsOn, statusNote } from "../components/calendar/calendarUtils";
+import { BESIDE_ROLES_COLOR, NO_ROLE_COLOR, shiftStore, shiftsOn, statusNote } from "../components/calendar/calendarUtils";
 import { useMyShifts } from "../hooks/useShifts";
 import { useMyDaysOff, useApprovedHolidays } from "../hooks/useHolidays";
 import { useClockedShifts } from "../hooks/useTime";
@@ -239,7 +241,8 @@ function WhoIsOnDay({ day }: { day: Date }) {
 
 // Managers: the day's rota at the stores in view, each shift opening to change it
 function TeamDay({ day, monday, editId, onEdited }: { day: Date; monday: Date; editId: string | null; onEdited: () => void }) {
-  const { canEditStore, calendarStores, homeStore } = usePermissions();
+  const { canEditStore, calendarStores, homeStore, isManager } = usePermissions();
+  const { data: roles } = useRoles(isManager);
   const userId = useAuthStore((s) => s.user?.id);
   const { store: sharedStore, multi: sharedPicker, inScope, inScopeName } = useStoreView("calendar");
   // As on the calendar: assistant managers who also work at another store see one store at a time
@@ -291,7 +294,7 @@ function TeamDay({ day, monday, editId, onEdited }: { day: Date; monday: Date; e
           day={day}
           shifts={shiftsOn(shifts, day)}
           holidays={holidays.filter((h) => isSameDay(h.date, day))}
-          colorOf={(s) => categoryOf(s)?.color || DEFAULT_CAT_COLOR}
+          colorOf={(s) => roleOfShift(s)?.color || (roles?.length ? BESIDE_ROLES_COLOR : NO_ROLE_COLOR)}
           canEdit={canEdit}
           onEdit={(s) => canEdit(s) && setEditing(s)}
           onPick={setPick}

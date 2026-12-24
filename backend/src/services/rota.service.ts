@@ -181,6 +181,7 @@ export async function copyRota(sourceId: string, newStartDate: string, businessI
       endTime: shift.endTime,
       location: shift.location,
       notes: shift.notes,
+      categoryId: shift.categoryId,
     }));
 
     // Anyone on approved holiday in the new week has their shift left open instead

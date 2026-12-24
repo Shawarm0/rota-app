@@ -8,7 +8,8 @@ A full-stack Progressive Web App for managing employee work rotas (schedules). B
 - **Rota Builder**: Create and publish weekly rotas with a drag-and-drop grid, undo, copy the last rota, staffing targets per day, and warnings for holidays, overlapping shifts and long weeks before publishing. Drafts save themselves a moment after each change (Ctrl/⌘+S saves now); switching rota or leaving the page saves first, and a save the server refuses says why and keeps the changes until it's fixed
 - **Forms and decisions**: Closing a form you've filled in (Esc, clicking outside, ×) asks before throwing it away; Esc only closes the top dialog. A declined holiday can be put back to pending from the toast's Undo
 - **Can't make it**: Staff can ask for a shift's day off from Home or My shifts; once a manager approves it the shift opens for others to pick up
-- **Employee Management**: Add, edit, activate/deactivate employees, generate passwords, and rename or recolour stores and categories
+- **Employee Management**: Add, edit, activate/deactivate employees, generate passwords, and rename stores
+- **Roles**: Optional roles (Kitchen, Till) shared by every store that colour the rota, with an optional number needed each day; the rota builder shows what is still missing
 - **Dashboard**: View labour hours, staffing overview, and pending requests at a glance
 - **Shifts to Cover**: See who's free for each open shift and assign them in one tap
 - **Requests**: Approve holidays and cross-store requests one at a time or together, seeing which shifts each one opens up
