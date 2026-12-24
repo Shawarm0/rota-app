@@ -23,7 +23,8 @@ publicPhotoRoutes.get(
     // Only ever an image, never a page
     res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
     res.setHeader("Cross-Origin-Resource-Policy", "same-site");
-    res.send(photo.data);
+    // Prisma hands bytes back as a plain Uint8Array, which Express would send as JSON
+    res.send(Buffer.from(photo.data));
   }),
 );
 
