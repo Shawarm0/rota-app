@@ -20,6 +20,12 @@ export async function deleteShift(id: string) {
   await client.delete(`/shifts/${id}`);
 }
 
+// The same as getWhoIsOn, over up to six weeks
+export async function getTeamShifts(from: string, to: string): Promise<Shift[]> {
+  const { data } = await client.get("/shifts/team", { params: { from, to } });
+  return data;
+}
+
 // Who's working on a day at the stores the signed-in person works at (names and times only)
 export async function getWhoIsOn(date: string): Promise<Shift[]> {
   const { data } = await client.get<Shift[]>("/shifts/on-day", { params: { date } });

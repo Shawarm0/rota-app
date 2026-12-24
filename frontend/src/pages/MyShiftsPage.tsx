@@ -70,7 +70,7 @@ function MyShiftsPageDesktop() {
   const clocked = useClockedShifts();
   // Stores with a location set can be opened in a map app
   const { data: locations } = useLocations();
-  // The only place staff see who else is working: everyone on that day, read-only
+  // Everyone on that day, read-only (the calendar shows it too)
   const [whoDay, setWhoDay] = useState<string | null>(null);
   const shiftAction = (s: Shift) => {
     const day = s.date.slice(0, 10);

@@ -206,35 +206,41 @@ export async function getShiftsForUser(userId: string, from?: string, to?: strin
   });
 }
 
-// Who's working on a day, for staff ("See who's on that day"): published shifts with someone on them at
-// the stores they work at that day, plus their home store. Names and times only, no notes.
-export async function getWhoIsOn(userId: string, date: string) {
-  const day = new Date(date);
+// Who's working over some days, for staff (the calendar, "See who's on that day"): published shifts with
+// someone on them, at their home store and, on a day they work somewhere else, that store too. Names and
+// times only, no notes.
+export async function getTeamShifts(userId: string, from: string, to: string) {
+  const days = { gte: new Date(from), lte: new Date(to) };
   const me = await prisma.user.findUnique({
     where: { id: userId },
     select: { businessId: true, location: { select: { id: true, name: true } } },
   });
   if (!me?.businessId) return [];
   const mine = await prisma.shift.findMany({
-    where: { userId, date: day, crossStoreStatus: { not: "PENDING" }, rota: { businessId: me.businessId, status: "PUBLISHED" } },
-    select: { location: true, rota: { select: { location: { select: { id: true, name: true } } } } },
+    where: { userId, date: days, crossStoreStatus: { not: "PENDING" }, rota: { businessId: me.businessId, status: "PUBLISHED" } },
+    select: { date: true, location: true, rota: { select: { location: { select: { id: true, name: true } } } } },
   });
-  const stores = new Map<string, Store>();
-  if (me.location) stores.set(me.location.name, me.location);
+  // The days they're at each store that isn't their own
+  const away = new Map<string, Date[]>();
   for (const s of mine) {
     const name = s.location ?? s.rota?.location?.name;
-    if (!name || stores.has(name)) continue;
-    const store = s.rota?.location?.name === name ? s.rota.location : await prisma.location.findFirst({ where: { businessId: me.businessId, name }, select: { id: true, name: true } });
-    if (store) stores.set(name, store);
+    if (name && name !== me.location?.name) away.set(name, [...(away.get(name) ?? []), s.date]);
   }
-  if (!stores.size) return [];
+  const awayStores = away.size
+    ? await prisma.location.findMany({ where: { businessId: me.businessId, name: { in: [...away.keys()] } }, select: { id: true, name: true } })
+    : [];
+  const where = [
+    ...(me.location ? [shiftsAtStores([me.location])] : []),
+    ...awayStores.map((store) => ({ AND: [{ date: { in: away.get(store.name)! } }, shiftsAtStores([store])] })),
+  ];
+  if (!where.length) return [];
   return prisma.shift.findMany({
     where: {
-      date: day,
+      date: days,
       userId: { not: null },
       crossStoreStatus: { not: "PENDING" },
       rota: { businessId: me.businessId, status: "PUBLISHED" },
-      AND: [shiftsAtStores([...stores.values()])],
+      AND: [{ OR: where }],
     },
     select: {
       id: true,
@@ -247,7 +253,7 @@ export async function getWhoIsOn(userId: string, date: string) {
       user: { select: { id: true, firstName: true, lastName: true } },
       rota: { select: { id: true, location: { select: { name: true } } } },
     },
-    orderBy: [{ startTime: "asc" }],
+    orderBy: [{ date: "asc" }, { startTime: "asc" }],
   });
 }
 
