@@ -53,11 +53,22 @@ export const updateProfileSchema = z.object({
     .nullable()
     .optional(),
   mutedAlerts: z.array(z.enum(["ROTA", "COVER", "SWAP", "HOLIDAY", "STAFF", "ACCOUNT"])).max(6).optional(),
-  // Their sidebar: pages (by path) in order, and pages hidden. null puts it back to normal.
+  // Their sidebar: pages (by path) in order, pages hidden, and their own categories (a blank label is a category
+  // with no heading). null puts it back to normal.
   navLayout: z
     .object({
       order: z.array(z.string().regex(/^\/[a-z0-9/-]*$/).max(80)).max(60),
       hidden: z.array(z.string().regex(/^\/[a-z0-9/-]*$/).max(80)).max(60),
+      groups: z
+        .array(
+          z.object({
+            id: z.string().regex(/^[a-z0-9-]{1,40}$/),
+            label: z.string().trim().max(30),
+            items: z.array(z.string().regex(/^\/[a-z0-9/-]*$/).max(80)).max(60),
+          }),
+        )
+        .max(20)
+        .optional(),
     })
     .strict()
     .nullable()

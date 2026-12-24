@@ -165,4 +165,6 @@ export interface ApiError {
 export interface NavLayout {
   order: string[];
   hidden: string[];
+  // Their own categories, each with its pages in order; missing while they have the usual ones
+  groups?: { id: string; label: string; items: string[] }[];
 }

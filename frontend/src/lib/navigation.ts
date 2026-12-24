@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { term } from "./terms";
 import type { Feature } from "./features";
+import type { NavLayout } from "../types";
 
 export interface NavItem {
   to: string;
@@ -41,6 +42,8 @@ export interface NavItem {
 }
 
 export interface NavGroup {
+  // Stays the same when it's renamed, so new pages still find it
+  id: string;
   label?: string;
   items: NavItem[];
 }
@@ -95,27 +98,27 @@ export function sidebarGroups(access: NavAccess): NavGroup[] {
 function everyGroup({ isOwner, isManager, isAssistantManager, isSystemAdmin }: NavAccess): NavGroup[] {
   if (isSystemAdmin) {
     return [
-      { items: [item.admin] },
-      { label: "Manage", items: [item.adminBusinesses, item.adminPeople] },
-      { label: "Watch", items: [item.adminActivity, item.adminAnnounce, item.adminSystem] },
+      { id: "top", items: [item.admin] },
+      { id: "manage", label: "Manage", items: [item.adminBusinesses, item.adminPeople] },
+      { id: "watch", label: "Watch", items: [item.adminActivity, item.adminAnnounce, item.adminSystem] },
     ];
   }
   if (isManager) {
     return [
-      { items: [item.managerHome, item.requests] },
-      { label: "Schedule", items: [item.rotaBuilder, item.calendar, item.cover, item.shiftPot, item.templates] },
-      { label: "Team", items: [item.employees, item.roles, ...storesItem(isOwner), item.timesheets, item.holidays, item.reports] },
-      { label: "Me", items: [{ ...item.home, label: "My week" }, item.myShifts, item.availability] },
+      { id: "top", items: [item.managerHome, item.requests] },
+      { id: "schedule", label: "Schedule", items: [item.rotaBuilder, item.calendar, item.cover, item.shiftPot, item.templates] },
+      { id: "team", label: "Team", items: [item.employees, item.roles, ...storesItem(isOwner), item.timesheets, item.holidays, item.reports] },
+      { id: "me", label: "Me", items: [{ ...item.home, label: "My week" }, item.myShifts, item.availability] },
     ];
   }
   if (isAssistantManager) {
     return [
-      { items: [item.home, item.myShifts, item.availability] },
-      { label: "Schedule", items: [item.calendar, item.cover, item.shiftPot] },
-      { label: "Team", items: [item.employees, item.holidays, item.reports] },
+      { id: "top", items: [item.home, item.myShifts, item.availability] },
+      { id: "schedule", label: "Schedule", items: [item.calendar, item.cover, item.shiftPot] },
+      { id: "team", label: "Team", items: [item.employees, item.holidays, item.reports] },
     ];
   }
-  return [{ items: [item.home, item.myShifts, item.calendar, item.shiftPot, item.holidays, item.availability] }];
+  return [{ id: "top", items: [item.home, item.myShifts, item.calendar, item.shiftPot, item.holidays, item.availability] }];
 }
 
 export const sidebarFooter: NavItem[] = [item.notifications, item.settings];
@@ -167,16 +170,66 @@ export function allNavItems(access: NavAccess): NavItem[] {
   });
 }
 
-// Someone's own sidebar: each group's pages in their order (pages they haven't placed, e.g. new ones,
-// keep their usual place after those they have), with hidden pages marked
-export function applyNavLayout(groups: NavGroup[], layout: { order: string[]; hidden: string[] } | null | undefined) {
+export interface LaidOutGroup {
+  id: string;
+  // Blank for a category with no heading
+  label: string;
+  items: (NavItem & { hidden: boolean })[];
+}
+
+// Someone's own sidebar: their categories and the pages in each, with hidden pages marked. Pages they
+// haven't placed (a new one, say) go at the end of their usual category.
+export function applyNavLayout(groups: NavGroup[], layout: NavLayout | null | undefined): LaidOutGroup[] {
   const hidden = new Set(layout?.hidden ?? []);
-  const rank = new Map((layout?.order ?? []).map((to, i) => [to, i]));
-  return groups.map((g) => ({
-    ...g,
-    items: g.items
-      .map((it, i) => ({ it, key: rank.get(it.to) ?? 1000 + i }))
-      .sort((a, b) => a.key - b.key)
-      .map(({ it }) => ({ ...it, hidden: hidden.has(it.to) })),
+  const mark = (it: NavItem) => ({ ...it, hidden: hidden.has(it.to) });
+  if (!layout?.groups) {
+    // The usual categories, each in their order
+    const rank = new Map((layout?.order ?? []).map((to, i) => [to, i]));
+    return groups.map((g) => ({
+      id: g.id,
+      label: g.label ?? "",
+      items: g.items
+        .map((it, i) => ({ it, key: rank.get(it.to) ?? 1000 + i }))
+        .sort((a, b) => a.key - b.key)
+        .map(({ it }) => mark(it)),
+    }));
+  }
+  const waiting = new Map(groups.flatMap((g) => g.items.map((it) => [it.to, it] as const)));
+  const out: LaidOutGroup[] = layout.groups.map((g) => ({
+    id: g.id,
+    label: g.label,
+    items: g.items.flatMap((to) => {
+      const it = waiting.get(to);
+      waiting.delete(to);
+      return it ? [mark(it)] : [];
+    }),
   }));
+  for (const g of groups) {
+    const left = g.items.filter((it) => waiting.has(it.to)).map(mark);
+    if (!left.length) continue;
+    const home = out.find((o) => o.id === g.id);
+    if (home) home.items.push(...left);
+    else out.push({ id: g.id, label: g.label ?? "", items: left });
+  }
+  return out;
+}
+
+// What to save for a sidebar they've just changed. Pages they can't open for now (not on the plan, say) keep
+// their place next to the page they followed, for when they're back.
+export function toNavLayout(groups: LaidOutGroup[], before: NavLayout | null | undefined): NavLayout {
+  const shown = new Set(groups.flatMap((g) => g.items.map((i) => i.to)));
+  const next = groups.map((g) => ({ id: g.id, label: g.label.trim(), items: g.items.map((i) => i.to) }));
+  for (const old of before?.groups ?? []) {
+    old.items.forEach((to, i) => {
+      if (shown.has(to)) return;
+      const after = i > 0 ? next.find((g) => g.items.includes(old.items[i - 1])) : undefined;
+      if (after) after.items.splice(after.items.indexOf(old.items[i - 1]) + 1, 0, to);
+      else next.find((g) => g.id === old.id)?.items.unshift(to);
+    });
+  }
+  return {
+    order: next.flatMap((g) => g.items),
+    hidden: [...groups.flatMap((g) => g.items.filter((i) => i.hidden).map((i) => i.to)), ...(before?.hidden ?? []).filter((to) => !shown.has(to))],
+    groups: next,
+  };
 }

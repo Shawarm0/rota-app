@@ -9,6 +9,8 @@ export function useNavLayout() {
   const layout = useAuthStore((s) => s.user?.navLayout ?? null);
   const setUser = useAuthStore((s) => s.setUser);
   const save = useMutation({
+    // One at a time, so a quick run of changes ends on the last one
+    scope: { id: "nav-layout" },
     mutationFn: (navLayout: NavLayout | null) => userApi.updateProfile({ navLayout }),
     onMutate: (navLayout) => {
       const before = useAuthStore.getState().user?.navLayout ?? null;

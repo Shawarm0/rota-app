@@ -404,17 +404,34 @@ export async function changePassword(userId: string, currentPassword: string, ne
   });
 }
 
+interface NavLayout {
+  order: string[];
+  hidden: string[];
+  groups?: { id: string; label: string; items: string[] }[];
+}
+
+// Each page once, in one category
+function tidyNavLayout({ order, hidden, groups }: NavLayout) {
+  const placed = new Set<string>();
+  const once = (to: string) => !placed.has(to) && !!placed.add(to);
+  return {
+    order: [...new Set(order)],
+    hidden: [...new Set(hidden)],
+    ...(groups ? { groups: groups.filter((g, i) => groups.findIndex((x) => x.id === g.id) === i).map((g) => ({ ...g, items: g.items.filter(once) })) } : {}),
+  };
+}
+
 // Someone changing their own name, phone number or which phone alerts they get
 export async function updateProfile(
   userId: string,
-  data: { firstName?: string; lastName?: string; phone?: string | null; mutedAlerts?: string[]; navLayout?: { order: string[]; hidden: string[] } | null },
+  data: { firstName?: string; lastName?: string; phone?: string | null; mutedAlerts?: string[]; navLayout?: NavLayout | null },
 ) {
   const { navLayout, ...rest } = data;
   return prisma.user.update({
     where: { id: userId },
     data: {
       ...rest,
-      ...(navLayout !== undefined ? { navLayout: navLayout === null ? Prisma.DbNull : { order: [...new Set(navLayout.order)], hidden: [...new Set(navLayout.hidden)] } } : {}),
+      ...(navLayout !== undefined ? { navLayout: navLayout === null ? Prisma.DbNull : tidyNavLayout(navLayout) } : {}),
       ...(data.phone !== undefined ? { phone: data.phone?.trim() || null } : {}),
       ...(data.mutedAlerts ? { mutedAlerts: [...new Set(data.mutedAlerts)] } : {}),
     },
