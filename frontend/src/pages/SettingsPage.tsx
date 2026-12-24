@@ -2,10 +2,11 @@ import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { useMutation } from "@tanstack/react-query";
-import { Bell, Building2, CalendarDays, CalendarRange, Check, Copy, KeyRound, LogOut, Moon, RefreshCw, Smartphone, User as UserIcon } from "lucide-react";
+import { Bell, Building2, CalendarDays, CalendarRange, Check, Copy, KeyRound, LogOut, Moon, RefreshCw, ShieldCheck, Smartphone, User as UserIcon } from "lucide-react";
 import { PlaceWordCard } from "../components/settings/PlaceWordCard";
 import { RotaLengthCard } from "../components/settings/RotaLengthCard";
 import { IphoneAppCard } from "../components/settings/IphoneAppCard";
+import { PrivacyCard } from "../components/settings/DeleteAccount";
 import { inIosApp } from "../lib/iosApp";
 import clsx from "clsx";
 import { TopBar } from "../components/layout/TopBar";
@@ -41,6 +42,7 @@ const SECTIONS = [
   { id: "calendar", label: "Calendar feed", icon: CalendarDays },
   { id: "appearance", label: "Appearance", icon: Moon },
   { id: "password", label: "Password", icon: KeyRound },
+  { id: "privacy", label: "Privacy", icon: ShieldCheck },
 ];
 
 function SettingsPageDesktop() {
@@ -124,6 +126,7 @@ function SettingsPageDesktop() {
           {!isSystemAdmin && <CalendarFeedCard />}
           <AppearanceCard />
           <PasswordCard />
+          <PrivacyCard />
           <Card padding={false} className="lg:hidden">
             <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-5">
               <div>

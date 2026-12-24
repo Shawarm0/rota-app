@@ -5,7 +5,7 @@ import { MailCheck } from "lucide-react";
 import { PasswordField } from "../components/ui/PasswordField";
 import { Modal } from "../components/ui/Modal";
 import { forgotPassword } from "../api/auth.api";
-import { Navigate } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
 import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
 import { BrandMark } from "../components/layout/BrandMark";
@@ -102,6 +102,11 @@ export function LoginPage() {
               Sign in
             </Button>
           </form>
+          <p className="mt-10 text-center text-[13px] text-fg-3">
+            <Link to="/support" className="hover:text-fg">Help</Link>
+            <span className="mx-2" aria-hidden="true">·</span>
+            <Link to="/privacy" className="hover:text-fg">Privacy</Link>
+          </p>
         </div>
       </main>
       <ForgotPasswordModal open={forgotOpen} onClose={() => setForgotOpen(false)} initialEmail={forgotOpen ? getValues("email") : ""} />

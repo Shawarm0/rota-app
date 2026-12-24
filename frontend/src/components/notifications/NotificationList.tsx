@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import { AlertCircle, ArrowLeftRight, Bell, CalendarCheck, CalendarPlus, Check, ChevronRight, ImageOff, KeyRound, LogOut, Store, Sun, UserCheck, X, Megaphone } from "lucide-react";
+import { AlertCircle, ArrowLeftRight, Bell, CalendarCheck, CalendarPlus, Check, ChevronRight, ImageOff, KeyRound, LogOut, Store, Sun, UserCheck, UserMinus, X, Megaphone } from "lucide-react";
 import clsx from "clsx";
 import { useMarkRead } from "../../hooks/useNotifications";
 import { useHolidayBookingAction, useHolidayRequests } from "../../hooks/useHolidays";
@@ -31,6 +31,7 @@ export const looks: Record<string, Look> = {
   CROSS_STORE_REQUEST: { icon: Store, tile: "bg-line-soft text-fg-2" },
   CROSS_STORE_DECISION: { icon: Store, tile: "bg-line-soft text-fg-2" },
   PASSWORD_RESET_REQUEST: { icon: KeyRound, tile: "bg-warn-soft text-warn" },
+  STAFF_LEFT: { icon: UserMinus, tile: "bg-warn-soft text-warn" },
   // From the people who run Rota
   ANNOUNCEMENT: { icon: Megaphone, tile: "bg-iris-soft text-iris-ink" },
 };
@@ -60,6 +61,8 @@ export function linkFor(n: Notification, isManager: boolean): string | null {
     case "CROSS_STORE_DECISION":
     case "SHIFT_CLAIMED":
       return "/calendar";
+    case "STAFF_LEFT":
+      return isManager ? "/shift-pot" : null;
     case "PASSWORD_RESET_REQUEST":
       return d.requestUserId ? `/manager/employees?reset=${d.requestUserId}` : "/manager/employees";
     default:

@@ -55,6 +55,24 @@ export async function deleteUser(id: string) {
   await client.delete(`/users/${id}`);
 }
 
+// What deleting your own account would do: a business's only owner deletes the business too
+export interface AccountDeletionInfo {
+  allowed: boolean;
+  closesBusiness: boolean;
+  businessName: string | null;
+  otherPeople: number;
+}
+
+export async function accountDeletionInfo(): Promise<AccountDeletionInfo> {
+  const { data } = await client.get("/users/me/deletion");
+  return data;
+}
+
+export async function deleteOwnAccount(input: { password: string; businessName?: string }): Promise<{ closedBusiness: boolean }> {
+  const { data } = await client.delete("/users/me", { data: input });
+  return data;
+}
+
 export async function changePassword(currentPassword: string, newPassword: string) {
   const { data } = await client.post("/users/change-password", { currentPassword, newPassword });
   return data;

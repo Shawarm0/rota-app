@@ -6,7 +6,10 @@ import { assertEmailFree } from "../lib/email.js";
 import { notFinished, ukNow } from "../lib/ukTime.js";
 import { teamAtStores } from "../lib/storeScope.js";
 import { hashPassword, verifyPassword } from "../lib/password.js";
-import { AppError, ForbiddenError, NotFoundError, UnauthorizedError } from "../lib/errors.js";
+import { AppError, ConflictError, ForbiddenError, NotFoundError, UnauthorizedError } from "../lib/errors.js";
+import { deleteBusiness } from "./business.service.js";
+import { findStoreManagerIds } from "./recipients.service.js";
+import { sendPush } from "./push.service.js";
 import { term } from "../lib/terms.js";
 
 interface CreateUserInput {
@@ -283,22 +286,89 @@ export async function deleteUser(id: string, callerRole: Role) {
     throw new ForbiddenError("Cannot delete a system admin");
   }
 
-  await prisma.$transaction(async (tx) => {
-    await tx.notification.deleteMany({ where: { userId: id } });
-    await tx.pushToken.deleteMany({ where: { userId: id } });
-    await tx.appDevice.deleteMany({ where: { userId: id } });
-    await tx.auditLog.deleteMany({ where: { userId: id } });
-    await tx.session.deleteMany({ where: { userId: id } });
-    await tx.swapRequest.deleteMany({ where: { OR: [{ requesterId: id }, { acceptorId: id }] } });
-    await tx.holidayRequest.deleteMany({ where: { userId: id } });
-    await tx.shift.updateMany({
-      where: { userId: id },
-      data: { userId: null, status: "AVAILABLE", crossStoreStatus: "NONE", requestedById: null },
-    });
-    // Requests they made for other staff stay pending, but nobody is left to tell about the decision
-    await tx.shift.updateMany({ where: { requestedById: id }, data: { requestedById: null } });
-    await tx.user.delete({ where: { id } });
+  await prisma.$transaction((tx) => removeUser(tx, id));
+}
+
+// Everything that's theirs goes (photo, availability, pay rates and clocked hours with them); their
+// shifts stay on the rota as open shifts
+async function removeUser(tx: Prisma.TransactionClient, id: string) {
+  await tx.notification.deleteMany({ where: { userId: id } });
+  await tx.pushToken.deleteMany({ where: { userId: id } });
+  await tx.appDevice.deleteMany({ where: { userId: id } });
+  await tx.auditLog.deleteMany({ where: { userId: id } });
+  await tx.session.deleteMany({ where: { userId: id } });
+  await tx.swapRequest.deleteMany({ where: { OR: [{ requesterId: id }, { acceptorId: id }] } });
+  await tx.holidayRequest.deleteMany({ where: { userId: id } });
+  await tx.shift.updateMany({
+    where: { userId: id },
+    data: { userId: null, status: "AVAILABLE", crossStoreStatus: "NONE", requestedById: null },
   });
+  // Requests they made for other staff stay pending, but nobody is left to tell about the decision
+  await tx.shift.updateMany({ where: { requestedById: id }, data: { requestedById: null } });
+  await tx.user.delete({ where: { id } });
+}
+
+// What deleting their own account would do. A business's only owner takes the business with them,
+// as nobody would be left to run it. System admins can't delete theirs.
+export async function accountDeletionInfo(userId: string) {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { role: true, businessId: true, business: { select: { name: true } } },
+  });
+  if (!user) throw new NotFoundError("User");
+  if (user.role === "SYSTEM_ADMIN") return { allowed: false, closesBusiness: false, businessName: null, otherPeople: 0 };
+  const businessId = user.businessId;
+  const closesBusiness =
+    user.role === "OWNER" && !!businessId && (await prisma.user.count({ where: { businessId, role: "OWNER", id: { not: userId } } })) === 0;
+  const otherPeople = closesBusiness ? await prisma.user.count({ where: { businessId: businessId!, id: { not: userId } } }) : 0;
+  return { allowed: true, closesBusiness, businessName: user.business?.name ?? null, otherPeople };
+}
+
+// Someone deleting their own account, after typing their password. Their store's managers are told
+// their upcoming shifts are open again. A business's only owner must also type the business's name,
+// and the whole business goes.
+export async function deleteOwnAccount(userId: string, impersonatorId: string | undefined, password: string, businessName?: string) {
+  if (impersonatorId) throw new ForbiddenError("You can't delete someone's account while signed in as them");
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { role: true, businessId: true, locationId: true, firstName: true, lastName: true, passwordHash: true },
+  });
+  if (!user) throw new NotFoundError("User");
+  if (user.role === "SYSTEM_ADMIN") throw new ForbiddenError("System admin accounts can't be deleted from the app");
+  // Not a 401: that would look like their sign-in had run out
+  if (!(await verifyPassword(password, user.passwordHash))) throw new AppError(400, "That password isn't right");
+
+  if ((await accountDeletionInfo(userId)).closesBusiness) {
+    if (!businessName?.trim()) throw new AppError(400, "Type the business's name to confirm");
+    await deleteBusiness(user.businessId!, businessName);
+    return { closedBusiness: true };
+  }
+
+  const upcoming = await prisma.shift.count({ where: { userId, date: { gte: ukNow().start } } });
+  const managerIds = user.businessId ? await findStoreManagerIds(user.businessId, user.locationId, userId) : [];
+  await prisma.$transaction(async (tx) => {
+    // Two owners deleting at once mustn't leave the business with none
+    if (user.role === "OWNER") {
+      const owners = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "User" WHERE "businessId" = ${user.businessId} AND role = 'OWNER' FOR UPDATE`;
+      if (!owners.some((o) => o.id !== userId)) throw new ConflictError("You're now the only owner. Reload the page and try again.");
+    }
+    await removeUser(tx, userId);
+  });
+
+  if (managerIds.length) {
+    const name = `${user.firstName} ${user.lastName}`;
+    const notifications = managerIds.map((id) => ({
+      userId: id,
+      title: "Account deleted",
+      body: upcoming
+        ? `${name} deleted their account. Their ${upcoming === 1 ? "upcoming shift is" : `${upcoming} upcoming shifts are`} open again, for someone else to pick up.`
+        : `${name} deleted their account. They had no upcoming shifts.`,
+      data: { type: "STAFF_LEFT" },
+    }));
+    await prisma.notification.createMany({ data: notifications });
+    sendPush(notifications);
+  }
+  return { closedBusiness: false };
 }
 
 // Ends every sign-in straight away: their saved sign-ins go, and any device still holding a token

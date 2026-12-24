@@ -31,6 +31,12 @@ export const changePasswordSchema = z.object({
   newPassword: z.string().min(8),
 });
 
+export const deleteOwnAccountSchema = z.object({
+  password: z.string().min(1).max(200),
+  // Only for a business's only owner, whose business goes too
+  businessName: z.string().trim().max(100).optional(),
+});
+
 export const resetPasswordSchema = z.object({
   newPassword: z.string().min(8),
 });

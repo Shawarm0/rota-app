@@ -33,6 +33,7 @@ import { AdminAnnouncePage } from "./pages/admin/AdminAnnouncePage";
 import { AdminSystemPage } from "./pages/admin/AdminSystemPage";
 import { RequestsPage } from "./pages/manager/RequestsPage";
 import { HomeRedirect } from "./components/auth/HomeRedirect";
+import { PrivacyPage, SupportPage } from "./pages/LegalPages";
 import { PhoneOnly } from "./phone/PhoneOnly";
 import { PhoneShiftPage } from "./phone/ShiftPage";
 import { PhonePotShift } from "./phone/ShiftPot";
@@ -63,6 +64,8 @@ function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/privacy" element={<PrivacyPage />} />
+      <Route path="/support" element={<SupportPage />} />
       <Route element={<ProtectedRoute />}>
         <Route path="/" element={<HomeRedirect />} />
         <Route element={<AppLayout />}>

@@ -1,5 +1,5 @@
 import { useParams } from "react-router-dom";
-import { Bell, Building2, CalendarDays, CalendarRange, Check, KeyRound, LifeBuoy, Moon, Smartphone } from "lucide-react";
+import { Bell, Building2, CalendarDays, CalendarRange, Check, CircleHelp, KeyRound, LifeBuoy, Moon, ShieldCheck, Smartphone } from "lucide-react";
 import clsx from "clsx";
 import { PhonePage, Group, Row } from "./ui";
 import { Avatar } from "../components/ui/Avatar";
@@ -7,6 +7,7 @@ import { Switch } from "../components/ui/Switch";
 import { IphoneAppCard } from "../components/settings/IphoneAppCard";
 import { ALERTS } from "../pages/SettingsPage";
 import { PhoneBusiness, PhoneCalendarFeed, PhonePassword, PhoneProfile, PhoneRotaLength } from "./SettingsSections";
+import { PhoneDeleteAccount } from "../components/settings/DeleteAccount";
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "../components/ui/Toast";
 import { confirmAction } from "../lib/confirm";
@@ -74,14 +75,19 @@ export function PhoneSettings() {
         <Row icon={Moon} to="/settings/appearance" title="Appearance" value={THEMES.find((t) => t.value === theme)?.label} />
         <Row icon={KeyRound} to="/settings/password" title="Password" />
       </Group>
-      {support?.enabled && (
-        <Group>
-          <Row icon={LifeBuoy} title="Report a problem" onClick={openSupport} chevron />
-        </Group>
-      )}
+      <Group>
+        {support?.enabled && <Row icon={LifeBuoy} title="Report a problem" onClick={openSupport} chevron />}
+        <Row icon={CircleHelp} to="/support" title="Help and support" />
+        <Row icon={ShieldCheck} to="/privacy" title="Privacy policy" />
+      </Group>
       <Group>
         <Row title="Log out" tone="danger" center onClick={logOut} />
       </Group>
+      {!isSystemAdmin && (
+        <Group>
+          <Row title="Delete account" tone="danger" center to="/settings/delete-account" />
+        </Group>
+      )}
     </PhonePage>
   );
 }
@@ -95,6 +101,7 @@ const TITLES: Record<string, string> = {
   rotas: "Rota length",
   appearance: "Appearance",
   password: "Password",
+  "delete-account": "Delete account",
 };
 
 // One setting's own page
@@ -103,7 +110,7 @@ export function PhoneSettingsSection() {
   const { isSystemAdmin, isOwner, setsRotas } = useAccess();
   const allowed =
     section in TITLES &&
-    !(isSystemAdmin && (section === "notifications" || section === "calendar" || section === "iphone")) &&
+    !(isSystemAdmin && (section === "notifications" || section === "calendar" || section === "iphone" || section === "delete-account")) &&
     (section !== "business" || isOwner) &&
     (section !== "rotas" || setsRotas) &&
     (section !== "iphone" || inIosApp());
@@ -114,6 +121,7 @@ export function PhoneSettingsSection() {
   if (allowed && section === "calendar") return <PhoneCalendarFeed back={back} />;
   if (allowed && section === "business") return <PhoneBusiness back={back} />;
   if (allowed && section === "rotas") return <PhoneRotaLength back={back} isOwner={isOwner} />;
+  if (allowed && section === "delete-account") return <PhoneDeleteAccount back={back} />;
   return (
     <PhonePage title={TITLES[section] ?? "Settings"} large={false} back={back}>
       {!allowed ? (

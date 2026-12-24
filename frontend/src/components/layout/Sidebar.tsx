@@ -175,7 +175,7 @@ export function Sidebar() {
   const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
   return (
-    <aside className="sticky top-0 flex h-screen w-60 flex-shrink-0 flex-col bg-ink px-3 py-3.5 text-sidebar-fg">
+    <aside className="sticky top-0 flex h-screen w-60 flex-shrink-0 flex-col bg-ink px-3 py-3.5 text-sidebar-fg ios:top-[env(safe-area-inset-top)] ios:h-[calc(100vh-env(safe-area-inset-top))]">
       {/* Managers with several stores switch the store every screen shows here */}
       {multiStore && !isSystemAdmin ? (
         <div className="pb-3">

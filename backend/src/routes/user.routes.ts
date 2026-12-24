@@ -4,7 +4,7 @@ import { authenticate } from "../middleware/auth.js";
 import { authorize } from "../middleware/authorize.js";
 import { validate } from "../middleware/validate.js";
 import { auditLog } from "../middleware/auditLog.js";
-import { createUserSchema, updateUserSchema, changePasswordSchema, resetPasswordSchema, updateProfileSchema } from "../validation/user.schema.js";
+import { createUserSchema, updateUserSchema, changePasswordSchema, resetPasswordSchema, updateProfileSchema, deleteOwnAccountSchema } from "../validation/user.schema.js";
 
 const router = Router();
 
@@ -24,6 +24,9 @@ router.get("/", authorize("SYSTEM_ADMIN", "MANAGER", "ASSISTANT_MANAGER"), userC
 router.patch("/me", validate(updateProfileSchema), userController.updateProfile);
 router.post("/me/calendar-feed", userController.enableCalendarFeed);
 router.delete("/me/calendar-feed", userController.disableCalendarFeed);
+// Deleting their own account: what it would do, then doing it (with their password)
+router.get("/me/deletion", userController.accountDeletionInfo);
+router.delete("/me", validate(deleteOwnAccountSchema), userController.deleteOwnAccount);
 
 router.get("/:id", userController.getUser);
 

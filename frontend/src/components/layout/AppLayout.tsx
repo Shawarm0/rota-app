@@ -156,7 +156,8 @@ export function AppLayout() {
   if (!isSystemAdmin && onAdminScreen) return <Navigate to="/" replace />;
 
   return (
-    <div className="min-h-screen bg-canvas md:flex">
+    // The iPad app (the desktop layout) starts below the status bar, which shows over the page
+    <div className="min-h-screen bg-canvas md:flex md:ios:pt-[env(safe-area-inset-top)]">
       {isDesktop && <Sidebar />}
       {/* On phones the page scrolls behind the tab bar, so leave room for it at the bottom (the iPhone app's own bar is --app-tabbar tall) */}
       <main className="min-w-0 flex-1 pb-[calc(env(safe-area-inset-bottom)+92px)] app-tabs:pb-[calc(var(--app-tabbar,83px)+40px)] md:pb-0">

@@ -159,6 +159,22 @@ export const deleteUser: RequestHandler = async (req, res, next) => {
   }
 };
 
+export const accountDeletionInfo: RequestHandler = async (req, res, next) => {
+  try {
+    res.json(await userService.accountDeletionInfo(req.user!.userId));
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const deleteOwnAccount: RequestHandler = async (req, res, next) => {
+  try {
+    res.json(await userService.deleteOwnAccount(req.user!.userId, req.user!.impersonatorId, req.body.password, req.body.businessName));
+  } catch (err) {
+    next(err);
+  }
+};
+
 export const changePassword: RequestHandler = async (req, res, next) => {
   try {
     await userService.changePassword(req.user!.userId, req.body.currentPassword, req.body.newPassword);

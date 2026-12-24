@@ -9,6 +9,7 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:seed": "tsx prisma/seed.ts",
+    "demo:seed": "tsx src/scripts/demoBusiness.ts",
     "db:studio": "prisma studio",
     "lint": "eslint src/",
     "format": "prettier --write src/"

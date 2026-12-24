@@ -51,6 +51,7 @@ const PUSH_URLS: Record<string, string> = {
   CROSS_STORE_REQUEST: "/manager",
   CROSS_STORE_DECISION: "/calendar",
   PASSWORD_RESET_REQUEST: "/manager/employees",
+  STAFF_LEFT: "/shift-pot",
 };
 
 const webPushEnabled = Boolean(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY);
