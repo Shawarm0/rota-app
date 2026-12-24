@@ -9,6 +9,15 @@ export function useMyShifts(from?: string, to?: string) {
   });
 }
 
+// For staff: everyone working at their store (and wherever they're working) over some days
+export function useTeamShifts(from: string, to: string, enabled = true) {
+  return useQuery({
+    queryKey: ["whoIsOn", from, to],
+    queryFn: () => shiftApi.getTeamShifts(from, to),
+    enabled,
+  });
+}
+
 export function useAllShifts(from?: string, to?: string) {
   return useQuery({
     queryKey: ["allShifts", from, to],

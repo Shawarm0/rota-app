@@ -11,6 +11,9 @@ export const NO_ROLE_COLOR = "#5B5BD6";
 // Where there are roles, shifts without one are grey, so they can't be taken for a purple role
 export const BESIDE_ROLES_COLOR = "#7A8291";
 
+// Everyone but you, on a staff member's calendar
+export const TEAMMATE_COLOR = "#9AA0AA";
+
 export const shiftStore = (s: Shift) => s.location ?? s.rota?.location?.name ?? "";
 export const personName = (s: Shift) => (s.user ? `${s.user.firstName} ${s.user.lastName}` : "Open shift");
 export const isPending = (s: Shift) => s.crossStoreStatus === "PENDING";
@@ -46,6 +49,14 @@ export const workedHours = (shifts: Shift[]) =>
 export const peopleCount = (shifts: Shift[]) => new Set(shifts.filter((s) => !isOpen(s)).map((s) => s.userId)).size;
 
 export const shiftsOn = (shifts: Shift[] | undefined, day: Date) => (shifts ?? []).filter((s) => isSameDay(s.date, day)).sort(byStart);
+
+// The people someone's working with on a day: anyone at the store they're at, first in first. No one on a day off.
+export function workingWith(team: Shift[] | undefined, me: string | undefined, day: Date): Shift[] {
+  const on = shiftsOn(team, day);
+  const myStores = new Set(on.filter((s) => s.userId === me).map(shiftStore));
+  return on.filter((s) => s.userId !== me && !isOpen(s) && myStores.has(shiftStore(s)));
+}
+
 export const holidaysOn = (holidays: HolidayRequest[] | undefined, day: Date) => (holidays ?? []).filter((h) => isSameDay(h.date, day));
 
 function rgb(hex: string): [number, number, number] {

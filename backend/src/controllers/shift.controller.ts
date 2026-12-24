@@ -89,7 +89,20 @@ export const getWhoIsOn: RequestHandler = async (req, res, next) => {
   try {
     const date = typeof req.query.date === "string" ? req.query.date : "";
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new AppError(400, "Choose a day");
-    res.json(await shiftService.getWhoIsOn(req.user!.userId, date));
+    res.json(await shiftService.getTeamShifts(req.user!.userId, date, date));
+  } catch (err) {
+    next(err);
+  }
+};
+
+// GET /shifts/team?from=YYYY-MM-DD&to=YYYY-MM-DD: the same over a week or a month, for the calendar
+export const getTeamShifts: RequestHandler = async (req, res, next) => {
+  try {
+    const [from, to] = [req.query.from, req.query.to].map((d) => (typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : ""));
+    const days = (Date.parse(to) - Date.parse(from)) / 86_400_000;
+    // Six weeks is the longest a month on the calendar gets
+    if (!(days >= 0 && days <= 42)) throw new AppError(400, "Choose up to six weeks");
+    res.json(await shiftService.getTeamShifts(req.user!.userId, from, to));
   } catch (err) {
     next(err);
   }

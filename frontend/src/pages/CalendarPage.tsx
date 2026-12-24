@@ -15,6 +15,7 @@ import { DayView } from "../components/calendar/DayView";
 import {
   BESIDE_ROLES_COLOR,
   NO_ROLE_COLOR,
+  TEAMMATE_COLOR,
   daysBetween,
   peopleCount,
   shiftStore,
@@ -23,10 +24,12 @@ import {
   tint,
   tintSolid,
   visibleRange,
+  workingWith,
   type CalendarView,
 } from "../components/calendar/calendarUtils";
 import { useApprovedHolidays } from "../hooks/useHolidays";
 import { useLocations } from "../hooks/useLocations";
+import { useTeamShifts } from "../hooks/useShifts";
 import { useRoles } from "../hooks/useRoles";
 import { roleOfShift } from "../lib/roles";
 import { usePermissions } from "../hooks/usePermissions";
@@ -50,7 +53,7 @@ const VIEWS: { value: CalendarView; label: string }[] = [
   { value: "day", label: "Day" },
 ];
 
-// Employees never see roles, so their own shifts use the default colour
+// Staff never see roles: their own shifts use the default colour, everyone else's are grey
 const OWN_SHIFT_COLOR = NO_ROLE_COLOR;
 
 function CalendarPageDesktop() {
@@ -121,6 +124,8 @@ function CalendarPageDesktop() {
     queryFn: () => shiftApi.getAllShifts(from, to, locationFilter || undefined),
     enabled: isManager,
   });
+  // Staff see who they're working with, names and times only
+  const { data: team } = useTeamShifts(from, to, !isManager);
   const { data: holidayData } = useApprovedHolidays(from, to);
   const { data: employees } = useQuery({
     queryKey: ["users", "EMPLOYEE"],
@@ -142,7 +147,7 @@ function CalendarPageDesktop() {
   );
 
   const noRole = roles?.length ? BESIDE_ROLES_COLOR : NO_ROLE_COLOR;
-  const colorOf = (s: Shift) => (isManager ? roleOfShift(s)?.color || noRole : OWN_SHIFT_COLOR);
+  const colorOf = (s: Shift) => (isManager ? roleOfShift(s)?.color || noRole : s.userId === userId ? OWN_SHIFT_COLOR : TEAMMATE_COLOR);
   const canEdit = (s: Shift) => isManager && canEditStore(shiftStore(s));
   // Store names on shifts are only worth showing when more than one store is on screen
   const showStore = isManager && multiStore && !locationFilter;
@@ -200,13 +205,16 @@ function CalendarPageDesktop() {
 
   const navButton = "flex h-9 w-9 items-center justify-center rounded-lg border border-line-strong bg-white text-fg-2 transition-colors hover:bg-canvas";
   const viewProps = { shifts, holidays, colorOf, canEdit, onEdit: handleEditShift, showStore };
+  const withYou = isManager ? undefined : (day: Date) => workingWith(team, userId, day);
+  // A staff member's day is the whole team's, with their own shifts (and their notes) from their own list
+  const dayShifts = [...shiftsOn(shifts, cursor), ...(isManager ? [] : shiftsOn(team, cursor).filter((s) => s.userId !== userId))];
   const weekDays = daysBetween(getMonday(cursor), addDays(getMonday(cursor), 6));
 
   return (
     <>
       <TopBar
         title="Calendar"
-        subtitle="Rotas and holidays at a glance"
+        subtitle={isManager ? "Rotas and holidays at a glance" : "Your shifts and who you're working with"}
         actions={
           isManager && (
             // In day view it starts on the day being looked at
@@ -285,7 +293,7 @@ function CalendarPageDesktop() {
                     </span>
                     <span className="text-base font-semibold leading-5">{d.getDate()}</span>
                     <span className={clsx("text-[11px]", selected ? "text-white/75" : "text-fg-3")}>
-                      {count ? (isManager ? `${count} on` : `${count}`) : "–"}
+                      {count ? (isManager ? `${count} on` : "Working") : "–"}
                     </span>
                   </button>
                 );
@@ -299,6 +307,7 @@ function CalendarPageDesktop() {
             <MonthView
               {...viewProps}
               days={days}
+              withYou={withYou}
               month={cursor.getMonth()}
               selected={cursor}
               isManager={isManager}
@@ -308,12 +317,12 @@ function CalendarPageDesktop() {
               today={today}
             />
           ) : view === "week" ? (
-            <WeekView {...viewProps} days={days} isManager={isManager} onOpenDay={openDay} today={today} />
+            <WeekView {...viewProps} days={days} withYou={withYou} isManager={isManager} onOpenDay={openDay} today={today} />
           ) : (
             <DayView
               {...viewProps}
               day={cursor}
-              shifts={shiftsOn(shifts, cursor)}
+              shifts={dayShifts}
               holidays={holidays.filter((h) => isSameDay(h.date, cursor))}
               onPick={setPickShifts}
               now={today}
@@ -339,8 +348,14 @@ function CalendarPageDesktop() {
               ) : null)}
             <span className="inline-flex items-center gap-1.5">
               <span className="h-3 w-5 rounded border" style={{ backgroundColor: tintSolid(noRole, 0.16), borderColor: tint(noRole, 0.32) }} />
-              Assigned
+              {isManager ? "Assigned" : "You"}
             </span>
+            {!isManager && (
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-3 w-5 rounded border" style={{ backgroundColor: tintSolid(TEAMMATE_COLOR, 0.16), borderColor: tint(TEAMMATE_COLOR, 0.32) }} />
+                Others on that day
+              </span>
+            )}
             <span className="inline-flex items-center gap-1.5">
               <span className="h-3 w-5 rounded border-[1.5px] bg-white" style={{ borderColor: noRole }} />
               Additional

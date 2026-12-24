@@ -11,6 +11,7 @@ router.use(authenticate);
 
 router.get("/mine", shiftController.getMyShifts);
 router.get("/on-day", shiftController.getWhoIsOn);
+router.get("/team", shiftController.getTeamShifts);
 router.get("/all", authorize("MANAGER", "SYSTEM_ADMIN", "ASSISTANT_MANAGER"), shiftController.getAllShifts);
 router.get("/available", shiftController.getAvailableShifts);
 router.post("/additional", authorize("MANAGER", "SYSTEM_ADMIN", "ASSISTANT_MANAGER"), validate(createAdditionalShiftSchema), shiftController.createAdditionalShift);
