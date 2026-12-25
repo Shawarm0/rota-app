@@ -5,8 +5,6 @@ import * as planService from "../services/plan.service.js";
 import * as binService from "../services/bin.service.js";
 import * as statusService from "../services/status.service.js";
 import * as twoStep from "../services/twoStep.service.js";
-import * as holidayService from "../services/holiday.service.js";
-import * as shiftService from "../services/shift.service.js";
 import { writeAuditLog } from "../middleware/auditLog.js";
 import { param } from "../lib/params.js";
 
@@ -133,27 +131,8 @@ export const turnOffTwoStep = handle(async (req, res) => {
   res.status(204).end();
 });
 
-export const waiting = handle(async (_req, res) => {
-  res.json(await usageService.waiting());
-});
-
 export const lastUsed = handle(async (_req, res) => {
   res.json(await usageService.lastUsed());
-});
-
-// Deciding a holiday or asking for cover on a business's behalf
-export const decideHoliday = handle(async (req, res) => {
-  const { ids, status, reason } = req.body;
-  const result = await holidayService.decideBooking(ids, status, reason, false);
-  log(req, status === "APPROVED" ? "APPROVE" : "REJECT", "HolidayRequest", ids[0], { days: result.count });
-  res.json(result);
-});
-
-export const requestCover = handle(async (req, res) => {
-  const id = param(req, "id");
-  const result = await shiftService.requestCover(id);
-  log(req, "REQUEST_COVER", "Shift", id, { ...(await shiftService.getShiftSnapshot(id)), notified: result.notified });
-  res.json(result);
 });
 
 export const setPaused = handle(async (req, res) => {

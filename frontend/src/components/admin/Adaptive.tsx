@@ -199,8 +199,8 @@ export function Tag({ tone = "gray", children }: { tone?: Tone; children: ReactN
   return useIsDesktop() ? <Badge variant={BADGE[tone]}>{children}</Badge> : <Pill tone={tone}>{children}</Pill>;
 }
 
-export function Tiles({ children }: { children: ReactNode }) {
-  return <div className="mb-6 grid grid-cols-2 gap-2.5 md:mb-0 md:grid-cols-4 md:gap-3">{children}</div>;
+export function Tiles({ children, columns = 4 }: { children: ReactNode; columns?: 3 | 4 }) {
+  return <div className={clsx("mb-6 grid grid-cols-2 gap-2.5 md:mb-0 md:gap-3", columns === 3 ? "md:grid-cols-3" : "md:grid-cols-4")}>{children}</div>;
 }
 
 export function Tile({ label, value, hint, to, tone }: { label: string; value: ReactNode; hint?: ReactNode; to?: string; tone?: "warn" }) {

@@ -76,9 +76,6 @@ export interface AdminOverview {
   employees: number;
   usedToday: number;
   usedThisWeek: number;
-  openShifts: number;
-  pendingHolidays: number;
-  draftRotas: number;
   recent: AdminActivityEntry[];
   // Businesses that might want a phone call, and why
   attention: { id: string; name: string; issues: string[] }[];
@@ -134,25 +131,6 @@ export interface AdminStatus {
   closure: (ClosureInput & { startsAt: string }) | null;
 }
 
-interface InBusiness {
-  id: string;
-  name: string;
-}
-
-export interface AdminWaiting {
-  holidays: {
-    id: string;
-    userId: string;
-    status: "PENDING";
-    date: string;
-    reason: string | null;
-    createdAt: string;
-    user: { id: string; firstName: string; lastName: string; location: { name: string } | null; business: InBusiness | null };
-  }[];
-  shifts: { id: string; date: string; startTime: string; endTime: string; location: string | null; rota: { location: { name: string } | null; business: InBusiness } }[];
-  rotas: { id: string; name: string | null; startDate: string; endDate: string; updatedAt: string; location: { name: string } | null; business: InBusiness; _count: { shifts: number } }[];
-}
-
 export type BulkAction = "deactivate" | "reactivate" | "sign-out";
 
 export interface AdminPersonRow {
@@ -193,7 +171,7 @@ export interface AdminBusiness {
     location: { name: string } | null;
     _count: { shifts: number };
   }[];
-  counts: { pendingHolidays: number; openShifts: number; upcomingShifts: number; templates: number; categories: number };
+  counts: { upcomingShifts: number; templates: number; categories: number };
 }
 
 export interface AdminPerson extends AdminPersonRow {
@@ -306,21 +284,6 @@ export const deleteBanner = async (id: string) => void (await client.delete(`/ad
 export const setClosure = async (closure: ClosureInput | null) => void (await client.put("/admin/closure", { closure }));
 
 export const turnOffTwoStepFor = async (id: string) => void (await client.post(`/admin/users/${id}/two-step/off`));
-
-export async function getWaiting() {
-  const { data } = await client.get<AdminWaiting>("/admin/waiting");
-  return data;
-}
-
-export async function decideHoliday(input: { ids: string[]; status: "APPROVED" | "REJECTED"; reason?: string }) {
-  const { data } = await client.post<{ count: number; workedShifts: number }>("/admin/holidays/decide", input);
-  return data;
-}
-
-export async function requestCover(shiftId: string) {
-  const { data } = await client.post<{ notified: number }>(`/admin/shifts/${shiftId}/request-cover`);
-  return data;
-}
 
 export async function setPaused(id: string, paused: boolean) {
   const { data } = await client.put<{ id: string; name: string; pausedAt: string | null }>(`/admin/businesses/${id}/paused`, { paused });

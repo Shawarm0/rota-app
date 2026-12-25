@@ -77,7 +77,6 @@ export function AdminPage() {
   };
 
   const o = overview;
-  const waiting = o ? o.pendingHolidays + o.openShifts + o.draftRotas : 0;
   const m = o?.money;
   const twoStepOff = signedIn?.twoStep && !signedIn.twoStep.on;
   return (
@@ -104,15 +103,13 @@ export function AdminPage() {
         {!o || !m ? (
           <ListSkeleton rows={2} />
         ) : (
-          <Tiles>
+          <Tiles columns={3}>
             <Tile label="Coming in" value={money(m.monthlyPence)} hint={`a month, from ${m.paying} ${m.paying === 1 ? "business" : "businesses"}`} to="/admin/plans" />
             <Tile label="Received this month" value={money(m.receivedPence)} hint={`${m.payments} ${m.payments === 1 ? "payment" : "payments"}`} to="/admin/plans" />
             <Tile label="On trial" value={m.trials} hint={m.trials ? `${money(m.trialPence)} a month if they stay` : "No trials"} to="/admin/plans" />
-            <Tile label="Waiting" value={waiting} hint={`${o.openShifts} open shifts · ${o.pendingHolidays} holidays · ${o.draftRotas} drafts`} to="/admin/waiting" />
             <Tile label="Businesses" value={o.businesses} hint={`${o.stores} ${o.stores === 1 ? "store" : "stores"}`} to="/admin/businesses" />
             <Tile label="People" value={o.people} hint={`${o.owners} owners · ${o.managers} managers · ${o.employees} staff`} to="/admin/people" />
-            <Tile label="Used Rota today" value={o.usedToday} hint="people" />
-            <Tile label="Used it this week" value={o.usedThisWeek} hint={o.people ? `${Math.round((o.usedThisWeek / o.people) * 100)}% of everyone` : undefined} />
+            <Tile label="Used it this week" value={o.usedThisWeek} hint={`${o.people ? `${Math.round((o.usedThisWeek / o.people) * 100)}% of everyone · ` : ""}${o.usedToday} today`} />
           </Tiles>
         )}
 
@@ -172,7 +169,7 @@ export function AdminPage() {
         )}
 
         {!!o?.attention.length && (
-          <Section title="Might need a hand" icon={TriangleAlert} subtitle="Gone quiet, or things are piling up">
+          <Section title="Might need a hand" icon={TriangleAlert} subtitle="No owner, gone quiet, or no rota for next week">
             {o.attention.map((b) => (
               <Item key={b.id} to={`/admin/businesses/${b.id}`} state={{ backLabel: "Overview" }} title={b.name} subtitle={b.issues.join(" · ")} />
             ))}

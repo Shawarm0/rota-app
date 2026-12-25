@@ -146,8 +146,6 @@ export function AdminBusinessPage() {
           <StatTile label={term.Stores} value={b.stores.length} />
           <StatTile label="People" value={b.people.length} hint={`${b.people.filter((p) => !p.active).length} deactivated`} />
           <StatTile label="Upcoming shifts" value={b.counts.upcomingShifts} hint="On published rotas" />
-          <StatTile label="Open shifts" value={b.counts.openShifts} tone={b.counts.openShifts ? "warn" : undefined} to={`/admin/waiting?show=shifts&business=${b.id}`} />
-          <StatTile label="Holidays waiting" value={b.counts.pendingHolidays} tone={b.counts.pendingHolidays ? "warn" : undefined} to={`/admin/waiting?show=holidays&business=${b.id}`} />
           <StatTile label="Templates" value={b.counts.templates} hint={`${b.counts.categories} roles`} />
         </StatGrid>
 

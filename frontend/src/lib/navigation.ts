@@ -1,6 +1,5 @@
 import {
   Home,
-  Hourglass,
   Calendar,
   CalendarPlus,
   Clock,
@@ -89,7 +88,6 @@ const item = {
   adminPlans: { to: "/admin/plans", label: "Plans and payments", icon: PoundSterling, symbol: "sterlingsign.circle" },
   adminBanners: { to: "/admin/banners", label: "Banners and closing", icon: PanelTop, symbol: "flag" },
   adminBin: { to: "/admin/bin", label: "Bin", icon: Trash2, symbol: "trash" },
-  adminWaiting: { to: "/admin/waiting", label: "Waiting", icon: Hourglass, symbol: "hourglass" },
   adminActivity: { to: "/admin/activity", label: "Activity", icon: History, symbol: "clock.arrow.circlepath" },
   adminAnnounce: { to: "/admin/announce", label: "Announcements", icon: Megaphone, symbol: "megaphone" },
   adminSystem: { to: "/admin/system", label: "System", icon: Server, symbol: "server.rack" },
@@ -107,7 +105,7 @@ function everyGroup({ isOwner, isManager, isAssistantManager, isSystemAdmin }: N
   if (isSystemAdmin) {
     return [
       { id: "top", items: [item.admin] },
-      { id: "manage", label: "Manage", items: [item.adminBusinesses, item.adminPeople, item.adminPlans, item.adminWaiting] },
+      { id: "manage", label: "Manage", items: [item.adminBusinesses, item.adminPeople, item.adminPlans] },
       { id: "tell", label: "Tell people", items: [item.adminAnnounce, item.adminBanners] },
       { id: "watch", label: "Watch", items: [item.adminActivity, item.adminSystem, item.adminBin] },
     ];
@@ -141,7 +139,7 @@ export function mobileTabs(access: NavAccess): { tabs: NavItem[]; more: NavItem[
 
 function everyTab({ isOwner, isManager, isAssistantManager, isSystemAdmin }: NavAccess): { tabs: NavItem[]; more: NavItem[] } {
   if (isSystemAdmin) {
-    return { tabs: [item.admin, item.adminBusinesses, item.adminPeople, item.adminActivity], more: [item.adminPlans, item.adminWaiting, item.adminAnnounce, item.adminBanners, item.adminSystem, item.adminBin, item.settings] };
+    return { tabs: [item.admin, item.adminBusinesses, item.adminPeople, item.adminActivity], more: [item.adminPlans, item.adminAnnounce, item.adminBanners, item.adminSystem, item.adminBin, item.settings] };
   }
   if (isManager) {
     return {

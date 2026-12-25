@@ -52,15 +52,12 @@ const personSelect = {
 export async function overview() {
   const { start } = thisWeek();
   const live = { business: { deletedAt: null } };
-  const [businesses, stores, roles, usedToday, usedThisWeek, openShifts, pendingHolidays, draftRotas, recent, attention, setup, trouble, coming] = await Promise.all([
+  const [businesses, stores, roles, usedToday, usedThisWeek, recent, attention, setup, trouble, coming] = await Promise.all([
     prisma.business.count(),
     prisma.location.count({ where: live }),
     prisma.user.groupBy({ by: ["role"], _count: { _all: true } }),
     prisma.dailyUse.count({ where: { date: today() } }),
     prisma.dailyUse.findMany({ where: { date: { gte: start } }, distinct: ["userId"], select: { userId: true } }),
-    prisma.shift.count({ where: { date: { gte: today() }, status: "AVAILABLE", rota: { status: "PUBLISHED", ...live } } }),
-    prisma.holidayRequest.count({ where: { status: "PENDING" } }),
-    prisma.rota.count({ where: { status: "DRAFT", endDate: { gte: today() }, ...live } }),
     activity({ limit: 8 }),
     needsAttention(),
     setups(),
@@ -78,9 +75,6 @@ export async function overview() {
     employees: byRole.EMPLOYEE ?? 0,
     usedToday,
     usedThisWeek: usedThisWeek.length,
-    openShifts,
-    pendingHolidays,
-    draftRotas,
     recent: recent.items,
     attention,
     setup: setup.filter((s) => s.done < SETUP_STEPS.length && !s.pausedAt),
@@ -166,7 +160,7 @@ async function assertBusiness(id: string) {
 export async function businessDetail(id: string) {
   const business = await assertBusiness(id);
   const now = new Date();
-  const [stores, people, rotas, sessions, pendingHolidays, openShifts, upcomingShifts, templates, categories, billing, setup] = await Promise.all([
+  const [stores, people, rotas, sessions, upcomingShifts, templates, categories, billing, setup] = await Promise.all([
     prisma.location.findMany({
       where: { businessId: id },
       orderBy: { name: "asc" },
@@ -180,8 +174,6 @@ export async function businessDetail(id: string) {
       select: { id: true, name: true, startDate: true, endDate: true, status: true, location: { select: { name: true } }, _count: { select: { shifts: true } } },
     }),
     prisma.session.groupBy({ by: ["userId"], where: { user: { businessId: id }, expiresAt: { gt: now } }, _max: { expiresAt: true } }),
-    prisma.holidayRequest.count({ where: { status: "PENDING", user: { businessId: id } } }),
-    prisma.shift.count({ where: { date: { gte: today() }, status: "AVAILABLE", rota: { businessId: id, status: "PUBLISHED" } } }),
     prisma.shift.count({ where: { date: { gte: today() }, userId: { not: null }, rota: { businessId: id, status: "PUBLISHED" } } }),
     prisma.shiftTemplate.count({ where: { businessId: id } }),
     prisma.category.count({ where: { businessId: id } }),
@@ -195,7 +187,7 @@ export async function businessDetail(id: string) {
     stores,
     people: people.map((p) => ({ ...p, lastActiveAt: lastUsed(sessions.find((s) => s.userId === p.id)?._max.expiresAt) })),
     rotas,
-    counts: { pendingHolidays, openShifts, upcomingShifts, templates, categories },
+    counts: { upcomingShifts, templates, categories },
   };
 }
 

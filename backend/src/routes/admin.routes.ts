@@ -1,6 +1,5 @@
 import { Router } from "express";
 import * as admin from "../controllers/admin.controller.js";
-import { decideBookingSchema } from "../validation/holiday.schema.js";
 import { authenticate } from "../middleware/auth.js";
 import { authorize } from "../middleware/authorize.js";
 import { validate } from "../middleware/validate.js";
@@ -28,9 +27,6 @@ router.put("/banners/:id", validate(bannerSchema), admin.updateBanner);
 router.delete("/banners/:id", admin.deleteBanner);
 router.put("/closure", validate(closureSchema), admin.setClosure);
 router.post("/users/:id/two-step/off", admin.turnOffTwoStep);
-router.get("/waiting", admin.waiting);
-router.post("/holidays/decide", validate(decideBookingSchema), admin.decideHoliday);
-router.post("/shifts/:id/request-cover", admin.requestCover);
 router.get("/activity", admin.activity);
 router.get("/activity/actions", admin.activityActions);
 router.get("/system", admin.system);
