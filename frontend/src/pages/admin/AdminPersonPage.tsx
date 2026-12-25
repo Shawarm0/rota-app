@@ -9,6 +9,7 @@ import { Menu } from "../../components/ui/Menu";
 import { ListSkeleton } from "../../components/ui/Skeleton";
 import { confirmAction } from "../../lib/confirm";
 import { usePersonActions } from "../../components/admin/usePersonActions";
+import { SignInSection } from "../../components/admin/SignInSection";
 import { ActivityList } from "../../components/admin/AdminParts";
 import { roleBadge, roleText, whenText } from "../../lib/adminFormat";
 import { useAdminPerson, useEndSession } from "../../hooks/useAdmin";
@@ -136,6 +137,8 @@ export function AdminPersonPage() {
             <Row label="Calendar feed">{p.hasCalendarFeed ? "On" : "Off"}</Row>
           </dl>
         </Card>
+
+        <SignInSection p={p} menu={items} onReset={() => actions.resetPassword(p)} />
 
         <Card padding={false} className="overflow-hidden">
           <CardHeader

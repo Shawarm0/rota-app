@@ -75,6 +75,8 @@ export interface User {
   mutedAlerts?: string[];
   // Their own sidebar: page paths in order, and pages hidden; null is the normal layout (from /auth/me)
   navLayout?: NavLayout | null;
+  // Two-step sign-in, for system admins
+  twoStep?: { on: boolean; recoveryCodesLeft?: number };
   // Secret for their calendar feed link; null when the feed is off (from /auth/me)
   calendarToken?: string | null;
   // Other stores the owner lets a store manager see, and whether they can edit them

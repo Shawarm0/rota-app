@@ -14,6 +14,10 @@ export const createBusinessSchema = z.object({
   }),
   // The extras its plan includes
   features: features.default([]),
+  // Or a plan, which sets them, and maybe a trial
+  planId: z.string().nullable().optional(),
+  trialEndsOn: z.string().date().nullable().optional(),
+  closeAfterTrial: z.boolean().optional(),
 });
 
 export const businessFeaturesSchema = z.object({ features });

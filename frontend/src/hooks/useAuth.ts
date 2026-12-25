@@ -13,8 +13,11 @@ export function useLogin() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({ email, password }: { email: string; password: string }) => authApi.login(email, password),
+    // With a ticket, the second step: the code from their authenticator app
+    mutationFn: (input: { email: string; password: string } | { ticket: string; code: string }) => ("ticket" in input ? authApi.loginWithCode(input.ticket, input.code) : authApi.login(input.email, input.password)),
     onSuccess: (data) => {
+      // The sign-in page asks for their code next
+      if ("needsCode" in data) return;
       queryClient.clear();
       setAuth(data.user, data.accessToken, data.refreshToken);
       // Home sends each person to their own start page

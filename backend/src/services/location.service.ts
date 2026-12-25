@@ -24,7 +24,7 @@ export async function listLocations(businessId: string | null) {
     where: { businessId },
     orderBy: { name: "asc" },
     // With the business's rota length, so a change the owner makes reaches managers already signed in
-    include: { _count: { select: { users: true } }, business: { select: { rotaWeeks: true } } },
+    include: { _count: { select: { users: { where: { deletedAt: null } } } }, business: { select: { rotaWeeks: true } } },
   });
 }
 

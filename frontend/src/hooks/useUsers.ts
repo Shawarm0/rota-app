@@ -66,7 +66,6 @@ export function useDeleteUser() {
     mutationFn: userApi.deleteUser,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["users"] });
-      toast("User deleted", "success");
     },
     onError: (err: any) => {
       const msg = err.response?.data?.error?.message || "Failed to delete user";

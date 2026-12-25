@@ -1,9 +1,12 @@
 import { RequestHandler } from "express";
 import * as adminService from "../services/admin.service.js";
-import * as statsService from "../services/adminStats.service.js";
+import * as usageService from "../services/usage.service.js";
+import * as planService from "../services/plan.service.js";
+import * as binService from "../services/bin.service.js";
+import * as statusService from "../services/status.service.js";
+import * as twoStep from "../services/twoStep.service.js";
 import * as holidayService from "../services/holiday.service.js";
 import * as shiftService from "../services/shift.service.js";
-import { AppError } from "../lib/errors.js";
 import { writeAuditLog } from "../middleware/auditLog.js";
 import { param } from "../lib/params.js";
 
@@ -24,18 +27,118 @@ export const overview = handle(async (_req, res) => {
   res.json(await adminService.overview());
 });
 
-export const stats = handle(async (req, res) => {
-  const weeks = Number(req.query.weeks ?? 12);
-  if (![12, 26, 52].includes(weeks)) throw new AppError(400, "Choose 12, 26 or 52 weeks");
-  res.json(await statsService.stats(weeks, str(req.query.businessId)));
+export const search = handle(async (req, res) => {
+  res.json(await adminService.search(String(req.query.q ?? "").slice(0, 100)));
+});
+
+// ---------- Plans and payments
+
+export const plans = handle(async (_req, res) => {
+  const [list, money] = await Promise.all([planService.listPlans(), planService.money()]);
+  res.json({ plans: list, money });
+});
+
+export const createPlan = handle(async (req, res) => {
+  const plan = await planService.createPlan(req.body);
+  log(req, "CREATE", "Plan", plan.id, { name: plan.name });
+  res.status(201).json(plan);
+});
+
+export const updatePlan = handle(async (req, res) => {
+  const plan = await planService.updatePlan(param(req, "id"), req.body);
+  log(req, "UPDATE", "Plan", plan.id, { name: plan.name });
+  res.json(plan);
+});
+
+export const deletePlan = handle(async (req, res) => {
+  const plan = await planService.deletePlan(param(req, "id"));
+  log(req, "DELETE", "Plan", plan.id, { name: plan.name });
+  res.status(204).end();
+});
+
+export const setBusinessPlan = handle(async (req, res) => {
+  const result = await planService.setBusinessPlan(param(req, "id"), req.body);
+  log(req, "SET_PLAN", "Business", param(req, "id"), { ...result, trialEndsOn: req.body.trialEndsOn });
+  res.json(result);
+});
+
+export const addPayment = handle(async (req, res) => {
+  const p = await planService.addPayment(param(req, "id"), req.body);
+  log(req, "PAYMENT", "Business", param(req, "id"), { business: p.businessName, amountPence: p.amountPence });
+  res.status(201).json(p);
+});
+
+export const deletePayment = handle(async (req, res) => {
+  const p = await planService.deletePayment(param(req, "id"));
+  log(req, "PAYMENT_REMOVED", "Business", p.businessId ?? undefined, { business: p.businessName, amountPence: p.amountPence });
+  res.status(204).end();
+});
+
+// ---------- The bin
+
+export const bin = handle(async (_req, res) => {
+  res.json(await binService.listBin());
+});
+
+export const restore = handle(async (req, res) => {
+  const id = param(req, "id");
+  const person = param(req, "kind") === "people";
+  const result = person ? await binService.restorePerson(id) : await binService.restoreBusiness(id);
+  log(req, "RESTORE", person ? "User" : "Business", id, result);
+  res.json(result);
+});
+
+export const deleteForGood = handle(async (req, res) => {
+  const id = param(req, "id");
+  const person = param(req, "kind") === "people";
+  const result = person ? await binService.deletePersonForGood(id) : await binService.deleteBusinessForGood(id, String(req.body?.name ?? ""));
+  log(req, "DELETE", person ? "User" : "Business", id, { name: result.name });
+  res.status(204).end();
+});
+
+// ---------- Banners, and closing Rota
+
+export const status = handle(async (_req, res) => {
+  res.json(await statusService.adminStatus());
+});
+
+export const createBanner = handle(async (req, res) => {
+  const banner = await statusService.createBanner(req.body);
+  log(req, "CREATE", "Banner", banner.id, { message: banner.message });
+  res.status(201).json(banner);
+});
+
+export const updateBanner = handle(async (req, res) => {
+  const banner = await statusService.updateBanner(param(req, "id"), req.body);
+  log(req, "UPDATE", "Banner", banner.id, { message: banner.message });
+  res.json(banner);
+});
+
+export const deleteBanner = handle(async (req, res) => {
+  await statusService.deleteBanner(param(req, "id"));
+  log(req, "DELETE", "Banner", param(req, "id"), {});
+  res.status(204).end();
+});
+
+export const setClosure = handle(async (req, res) => {
+  await statusService.setClosure(req.body.closure);
+  const c = req.body.closure;
+  log(req, c ? "CLOSE_ROTA" : "OPEN_ROTA", "System", undefined, c ? { startsAt: c.startsAt, endsAt: c.endsAt } : {});
+  res.json(await statusService.adminStatus());
+});
+
+export const turnOffTwoStep = handle(async (req, res) => {
+  const name = await twoStep.turnOffFor(param(req, "id"));
+  log(req, "TWO_STEP_RESET", "User", param(req, "id"), { name });
+  res.status(204).end();
 });
 
 export const waiting = handle(async (_req, res) => {
-  res.json(await statsService.waiting());
+  res.json(await usageService.waiting());
 });
 
 export const lastUsed = handle(async (_req, res) => {
-  res.json(await statsService.lastUsed());
+  res.json(await usageService.lastUsed());
 });
 
 // Deciding a holiday or asking for cover on a business's behalf

@@ -7,7 +7,7 @@ import { AppError, ConflictError, NotFoundError } from "../lib/errors.js";
 
 const include = {
   needs: { select: { locationId: true, days: true } },
-  _count: { select: { users: true } },
+  _count: { select: { users: { where: { deletedAt: null } } } },
 } as const;
 
 async function assertNameFree(businessId: string, name: string, exceptId?: string) {

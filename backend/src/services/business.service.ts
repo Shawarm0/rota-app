@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import prisma from "../lib/db.js";
 import { assertEmailFree } from "../lib/email.js";
 import { hashPassword } from "../lib/password.js";
+import { BILLING, billingOf } from "../lib/billing.js";
 import { AppError, ConflictError, NotFoundError } from "../lib/errors.js";
 
 // Sign-ins last 7 days and each use pushes the end back, so the latest end minus 7 days is when it was last used
@@ -14,13 +15,13 @@ export async function listBusinesses() {
       id: true,
       name: true,
       createdAt: true,
-      pausedAt: true,
       locations: { select: { id: true, name: true }, orderBy: { name: "asc" } },
+      ...BILLING,
       users: {
-        where: { role: "OWNER" },
+        where: { role: "OWNER", deletedAt: null },
         select: { id: true, firstName: true, lastName: true, email: true, active: true },
       },
-      _count: { select: { users: true } },
+      _count: { select: { users: { where: { deletedAt: null } } } },
     },
   });
   const ids = businesses.map((b) => b.id);
@@ -32,10 +33,15 @@ export async function listBusinesses() {
       ),
     ),
   ]);
-  return businesses.map((b, i) => {
+  return businesses.map(({ plan, trialEndsOn, closeAfterTrial, paidUntil, customPricePence, ...b }, i) => {
     const last = sessions[i]?.expiresAt;
+    const billing = billingOf({ plan, trialEndsOn, closeAfterTrial, paidUntil, customPricePence, pausedAt: b.pausedAt });
     return {
       ...b,
+      plan: plan?.name ?? null,
+      billing: billing.status,
+      trialEndsOn: billing.trialEndsOn,
+      paidUntil: billing.paidUntil,
       disabledCount: disabled.find((d) => d.businessId === b.id)?._count._all ?? 0,
       // When anyone in the business last used the app, or null if no one is signed in
       lastActiveAt: last ? new Date(Math.min(Date.now(), last.getTime() - SESSION_DAYS * 86400000)).toISOString() : null,
@@ -48,25 +54,24 @@ export async function renameBusiness(id: string, name: string) {
   return prisma.business.update({ where: { id }, data: { name: name.trim() }, select: { id: true, name: true } });
 }
 
-// The extras its plan includes, all of them each time. Nothing is deleted when one goes, so it's all there if
-// it's switched back on.
-export async function setFeatures(id: string, features: string[]) {
-  await assertBusinessExists(id);
-  return prisma.business.update({ where: { id }, data: { features: [...new Set(features)] }, select: { id: true, name: true, features: true } });
-}
-
 // A new business always starts with an owner, who then sets up stores and staff
 export async function createBusiness(data: {
   name: string;
   owner: { email: string; password: string; firstName: string; lastName: string };
   features?: string[];
+  planId?: string | null;
+  trialEndsOn?: string | null;
+  closeAfterTrial?: boolean;
 }) {
   await assertEmailFree(data.owner.email);
+  const plan = data.planId ? await prisma.plan.findUnique({ where: { id: data.planId } }) : null;
+  if (data.planId && !plan) throw new NotFoundError("Plan");
   const passwordHash = await hashPassword(data.owner.password);
   return prisma.business.create({
     data: {
       name: data.name,
-      features: [...new Set(data.features ?? [])],
+      features: plan ? plan.features : [...new Set(data.features ?? [])],
+      ...(plan && { planId: plan.id, trialEndsOn: data.trialEndsOn ? new Date(data.trialEndsOn) : null, closeAfterTrial: !!data.trialEndsOn && !!data.closeAfterTrial }),
       users: {
         create: {
           email: data.owner.email,
@@ -98,7 +103,8 @@ export async function deleteBusiness(businessId: string, confirmName: string) {
         await tx.$queryRaw`SELECT id FROM "Rota" WHERE "businessId" = ${businessId} FOR UPDATE`;
 
         const business = await tx.business.findUniqueOrThrow({
-          where: { id: businessId },
+          // Usually already in the bin
+          where: { id: businessId, deletedAt: undefined },
           select: { name: true, _count: { select: { users: true, locations: true, rotas: true } } },
         });
         if (normaliseName(confirmName) !== normaliseName(business.name)) {
@@ -158,7 +164,7 @@ export async function deleteBusiness(businessId: string, confirmName: string) {
 }
 
 // The name typed to confirm a deletion, compared the way it reads on screen (where runs of spaces show as one)
-function normaliseName(name: string) {
+export function normaliseName(name: string) {
   return name.trim().replace(/\s+/g, " ");
 }
 

@@ -89,6 +89,21 @@ export function describeActivity(log: ActivityEntry) {
   if (log.action === "UPDATE_ROLE" && name) {
     return { summary: `made ${name} ${roleWords[String(d?.role)] ?? "a new role"}`, detail: typeof d?.store === "string" ? d.store : null };
   }
+  const item = typeof d?.name === "string" ? d.name : null;
+  if (log.action === "BIN") return { summary: `deleted ${item ?? (log.entity === "Business" ? "a business" : "a person")}`, detail: "In the bin for 30 days" };
+  if (log.action === "RESTORE") return { summary: `put ${item ?? "something"} back from the bin`, detail: null };
+  if (log.entity === "Plan") return { summary: `${{ CREATE: "added", UPDATE: "changed", DELETE: "deleted" }[log.action] ?? "changed"} the ${item ?? ""} plan`, detail: null };
+  if (log.action === "SET_PLAN" && item && "plan" in (d ?? {})) return { summary: d?.plan ? `put ${item} on the ${d.plan} plan` : `took ${item} off its plan`, detail: null };
+  if (log.action === "PAYMENT" || log.action === "PAYMENT_REMOVED") {
+    const amount = `£${(Number(d?.amountPence ?? 0) / 100).toFixed(2)}`;
+    return { summary: log.action === "PAYMENT" ? `marked ${amount} from ${d?.business} as paid` : `removed a ${amount} payment from ${d?.business}`, detail: null };
+  }
+  if (log.entity === "Banner") return { summary: { CREATE: "put up a banner", UPDATE: "changed a banner", DELETE: "removed a banner" }[log.action] ?? "changed a banner", detail: typeof d?.message === "string" ? d.message : null };
+  if (log.action === "CLOSE_ROTA") return { summary: "closed Rota, or set when it closes", detail: null };
+  if (log.action === "OPEN_ROTA") return { summary: "opened Rota", detail: null };
+  if (log.action === "TWO_STEP_ON") return { summary: "turned on two-step sign-in", detail: null };
+  if (log.action === "TWO_STEP_OFF") return { summary: "turned off two-step sign-in", detail: null };
+  if (log.action === "TWO_STEP_RESET") return { summary: `turned off two-step sign-in for ${item ?? "an admin"}`, detail: null };
   if (log.action === "PAUSE") return { summary: `paused ${d?.business ?? "a business"}`, detail: "No one in it can sign in" };
   if (log.action === "RESUME") return { summary: `resumed ${d?.business ?? "a business"}`, detail: null };
   if (log.action === "SET_NOTES") return { summary: `changed the notes on ${d?.business ?? "a business"}`, detail: null };

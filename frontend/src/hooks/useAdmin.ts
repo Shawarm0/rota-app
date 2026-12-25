@@ -1,14 +1,14 @@
-import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as adminApi from "../api/admin.api";
 import { toast } from "../components/ui/Toast";
 import { openSignInAs } from "../lib/openSignInAs";
 import { term } from "../lib/terms";
 
-const errorText = (err: unknown, fallback: string) =>
+export const errorText = (err: unknown, fallback: string) =>
   (err as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message || fallback;
 
 // After any admin change, everything admin-wide and the people/business lists are refreshed
-function useRefresh() {
+export function useRefresh() {
   const qc = useQueryClient();
   return () => {
     qc.invalidateQueries({ queryKey: ["admin"] });
@@ -19,15 +19,6 @@ function useRefresh() {
 
 export function useAdminOverview() {
   return useQuery({ queryKey: ["admin", "overview"], queryFn: adminApi.getOverview, refetchInterval: 60_000 });
-}
-
-export function useAdminStats(weeks: number, businessId?: string) {
-  return useQuery({
-    queryKey: ["admin", "stats", weeks, businessId ?? ""],
-    queryFn: () => adminApi.getStats(weeks, businessId),
-    // The old charts stay up while others load
-    placeholderData: keepPreviousData,
-  });
 }
 
 export function useAdminWaiting() {

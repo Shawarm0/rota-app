@@ -76,7 +76,9 @@ export function PrivacyPage() {
           <strong>Notifications:</strong> the notifications Rota sends you, and a code for each phone or browser you let receive them.
         </li>
         <li>
-          <strong>Sign-ins:</strong> a record of each device you're signed in on, so you stay signed in. Each one ends after a week without use.
+          <strong>Sign-ins:</strong> a record of each device you're signed in on, so you stay signed in. Each one ends after a week without use. Rota also
+          notes which days you use it, and each try at signing in: the email typed, when, whether it worked and the kind of device. Tries are kept for 90
+          days, so Rota's admins can help if you can't get in.
         </li>
         <li>
           <strong>Activity:</strong> a log of changes made in your business, such as who changed a shift, which its owners and Rota's admins can see.
@@ -120,9 +122,9 @@ export function PrivacyPage() {
 
       <h2>How long it's kept</h2>
       <p>
-        For as long as you have an account. When your account is deleted, whether by you, your employer or Rota's admins, your account and what's kept
-        about you are deleted straight away. Shifts you were given stay on the rota without your name, so your employer can fill them. When a business
-        is deleted, everything in it is deleted.
+        For as long as you have an account. When you delete your own account, it and what's kept about you are deleted straight away. When Rota's
+        admins delete an account or a business, it's hidden and can't be used, then deleted for good after 30 days, in case it was a mistake. You can ask
+        for that to happen sooner. Shifts you were given stay on the rota without your name, so your employer can fill them.
       </p>
 
       <h2>Your choices and rights</h2>

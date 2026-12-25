@@ -1,81 +1,16 @@
 import { useState } from "react";
-import { CalendarDays, Download, Hourglass, LogIn, Megaphone } from "lucide-react";
+import { CalendarDays, Hourglass, LogIn, Megaphone } from "lucide-react";
 import { Avatar } from "../components/ui/Avatar";
 import { Segmented } from "../components/ui/Segmented";
 import type { MenuItem } from "../components/ui/Menu";
-import { WeekChart } from "../components/admin/WeekChart";
 import { utcDay, type Waiting, type WaitingTab } from "../components/admin/useWaiting";
-import { whenText, dayWords } from "../lib/adminFormat";
-import { METRICS, RANGES, amount, downloadBusinesses, downloadWeeks, extraRows, reachRows, type Range } from "../lib/adminStats";
+import { whenText } from "../lib/adminFormat";
 import { term } from "../lib/terms";
-import { Share, extraText, type StatsPage } from "../pages/admin/AdminStatsPage";
 import { ActionSheet } from "./ActionSheet";
 import { SelectRow } from "./Admin";
-import { Group, PhoneEmpty, PhoneLoading, PhonePage, Pill, Row } from "./ui";
+import { Group, PhoneEmpty, PhoneLoading, PhonePage, Row } from "./ui";
 
-// The admin's Statistics and Waiting pages on a phone
-
-export function PhoneAdminStats({ s }: { s: StatsPage }) {
-  const { data } = s;
-  return (
-    <PhonePage
-      title="Statistics"
-      subtitle={s.businessName ?? "Every business, week by week"}
-      header={<Segmented<Range> label="How far back" className="flex w-full" value={s.range} onChange={s.setRange} options={[...RANGES]} />}
-    >
-      {(s.businesses?.length ?? 0) > 1 && (
-        <Group>
-          <SelectRow label="Business" value={s.business} onChange={s.setBusiness} options={[{ value: "", label: "All businesses" }, ...(s.businesses ?? []).map((b) => ({ value: b.id, label: b.name }))]} />
-        </Group>
-      )}
-      {s.isLoading ? (
-        <PhoneLoading rows={6} />
-      ) : s.isError || !data ? (
-        <Group>
-          <Row title="Couldn't load the statistics" subtitle="Try again in a minute." />
-        </Group>
-      ) : (
-        <>
-          <div className="mb-6 flex flex-col gap-2.5">
-            {METRICS.map((m) => (
-              <WeekChart key={m.id} metric={m.id} weeks={data.weeks} />
-            ))}
-          </div>
-          {!s.business && (
-            <Group header="Business by business" footer="People who used it this week, and shifts this week.">
-              {data.businesses.map((b) => (
-                <Row
-                  key={b.id}
-                  to={`/admin/businesses/${b.id}`}
-                  state={{ backLabel: "Statistics" }}
-                  title={b.name}
-                  subtitle={`${b.usedThisWeek} of ${b.people} people · ${b.shiftsThisWeek} shifts · ${amount(b.hoursThisWeek, "h")}`}
-                  value={b.pausedAt ? <Pill tone="warn">Paused</Pill> : b.lastUsed ? dayWords(b.lastUsed) : "never used"}
-                />
-              ))}
-            </Group>
-          )}
-          <Group header="Extras">
-            {extraRows(data.extras).map((x) => (
-              <Row key={x.id} title={x.label} subtitle={extraText(x, !!s.business)} />
-            ))}
-          </Group>
-          <Group header={`How people use it · ${amount(data.reach.people)} active`}>
-            {reachRows(data.reach).map((r) => (
-              <div key={r.label} className="px-4 py-3">
-                <Share label={r.label} n={r.n} of={data.reach.people} />
-              </div>
-            ))}
-          </Group>
-          <Group footer="Spreadsheet files (CSV).">
-            <Row icon={Download} title="Download the weeks" tone="accent" onClick={() => downloadWeeks(data.weeks, s.businessName)} chevron={false} />
-            {!s.business && <Row icon={Download} title="Download the businesses" tone="accent" onClick={() => downloadBusinesses(data.businesses)} chevron={false} />}
-          </Group>
-        </>
-      )}
-    </PhonePage>
-  );
-}
+// The admin's Waiting page on a phone
 
 export function PhoneAdminWaiting({ w }: { w: Waiting }) {
   const [sheet, setSheet] = useState<{ title: string; items: MenuItem[] } | null>(null);

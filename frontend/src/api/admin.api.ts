@@ -12,6 +12,61 @@ export interface AdminActivityEntry extends ActivityEntry {
   impersonatedBy: { id: string; firstName: string; lastName: string } | null;
 }
 
+export type BillingStatus = "NONE" | "FREE" | "TRIAL" | "TRIAL_ENDED" | "UNPAID" | "PAID" | "OVERDUE";
+
+// Where a business stands with its plan. Dates are whole days; "until" ones are the last day covered.
+export interface Billing {
+  status: BillingStatus;
+  pricePence: number;
+  yearly: boolean;
+  monthlyPence: number;
+  trialEndsOn: string | null;
+  paidUntil: string | null;
+  // The day the next payment would cover up to
+  nextPaidUntil: string | null;
+}
+
+export interface BusinessBill extends Billing {
+  id: string;
+  name: string;
+  pausedAt: string | null;
+  plan: string | null;
+}
+
+export interface MoneyTotals {
+  monthlyPence: number;
+  paying: number;
+  receivedPence: number;
+  payments: number;
+  trialPence: number;
+  trials: number;
+  noPlan: number;
+}
+
+export interface PlanInput {
+  name: string;
+  pricePence: number;
+  yearly: boolean;
+  features: string[];
+  // Null for as many as they like
+  maxPeople: number | null;
+}
+export interface Plan extends PlanInput {
+  id: string;
+  businesses: number;
+}
+
+export interface Payment {
+  id: string;
+  amountPence: number;
+  paidOn: string;
+  paidUntil: string;
+  note: string | null;
+}
+
+export type SetupStep = "ownerIn" | "store" | "staff" | "staffIn" | "rota" | "published";
+export type Setup = Record<SetupStep, boolean>;
+
 export interface AdminOverview {
   businesses: number;
   stores: number;
@@ -19,56 +74,64 @@ export interface AdminOverview {
   owners: number;
   managers: number;
   employees: number;
-  admins: number;
-  deactivated: number;
   usedToday: number;
   usedThisWeek: number;
-  shiftsThisWeek: number;
   openShifts: number;
   pendingHolidays: number;
   draftRotas: number;
-  phones: number;
   recent: AdminActivityEntry[];
   // Businesses that might want a phone call, and why
   attention: { id: string; name: string; issues: string[] }[];
-  weeks: AdminWeek[];
+  // Ones that haven't got everything going yet
+  setup: { id: string; name: string; createdAt: string; steps: Setup; done: number }[];
+  // People who keep trying to sign in and can't
+  trouble: { id: string; firstName: string; lastName: string; business: string | null; tries: number; lastTry: string }[];
+  money: MoneyTotals;
+  // Late payers, and trials that are over or nearly
+  chase: BusinessBill[];
 }
 
-// One week, from its Monday
-export interface AdminWeek {
-  start: string;
-  people: number;
-  newPeople: number;
-  shifts: number;
-  hours: number;
-  unfilled: number;
-  published: number;
-  holidays: number;
-  clockIns: number;
+export type SignInResult = "OK" | "WRONG_PASSWORD" | "WRONG_CODE" | "DEACTIVATED" | "CLOSED" | "MAINTENANCE" | "TOO_MANY" | "NO_ACCOUNT";
+export interface SignIns {
+  tries: { id: string; result: SignInResult; device: string | null; createdAt: string }[];
+  lastIn: string | null;
+  problems: { code: "DEACTIVATED" | "PAUSED" | "TRIAL" | "MAINTENANCE" | "WRONG_EMAIL" | "WRONG_PASSWORD" | "WRONG_CODE" | "TOO_MANY"; count?: number; email?: string }[];
 }
 
-export interface AdminBusinessStats {
+export interface AdminSearch {
+  people: (AdminPersonRow & { business: { name: string } | null })[];
+  businesses: { id: string; name: string; pausedAt: string | null; _count: { users: number } }[];
+  stores: { id: string; name: string; business: { id: string; name: string } }[];
+  bin: { id: string; firstName: string; lastName: string; business: { name: string } | null }[];
+}
+
+export interface Bin {
+  businesses: { id: string; name: string; deletedAt: string; by: string | null; people: number; daysLeft: number }[];
+  people: { id: string; firstName: string; lastName: string; email: string; role: string; isAssistantManager: boolean; business: string | null; deletedAt: string; by: string; daysLeft: number }[];
+}
+
+export interface BannerInput {
+  message: string;
+  tone: "info" | "warn";
+  businessId: string | null;
+  // Null for straight away
+  startsAt: string | null;
+  // Null until it's taken down
+  endsAt: string | null;
+}
+export interface AdminBanner extends BannerInput {
   id: string;
-  name: string;
-  pausedAt: string | null;
-  stores: number;
-  people: number;
-  usedThisWeek: number;
-  lastUsed: string | null;
-  shiftsThisWeek: number;
-  hoursThisWeek: number;
-  openShifts: number;
-  holidaysWaiting: number;
-  scheduledUntil: string | null;
-  issues: string[];
+  startsAt: string;
+  business: { id: string; name: string } | null;
 }
-
-export interface AdminStats {
-  weeks: AdminWeek[];
-  businesses: AdminBusinessStats[];
-  // How many businesses have each extra, and how many of those use it (null when that isn't recorded)
-  extras: { id: string; on: number; using: number | null }[];
-  reach: { people: number; last28Days: number; app: number; alerts: number; calendar: number; photo: number };
+export interface ClosureInput {
+  message: string | null;
+  startsAt: string | null;
+  endsAt: string | null;
+}
+export interface AdminStatus {
+  banners: AdminBanner[];
+  closure: (ClosureInput & { startsAt: string }) | null;
 }
 
 interface InBusiness {
@@ -117,6 +180,8 @@ export interface AdminBusiness {
   sharedStaff: boolean;
   // Only admins see these
   adminNotes: string | null;
+  billing: Billing & { plan: { id: string; name: string; pricePence: number; yearly: boolean; maxPeople: number | null; features: string[] } | null; customPricePence: number | null; closeAfterTrial: boolean; payments: Payment[] };
+  setup: Setup | null;
   stores: { id: string; name: string; createdAt: string; _count: { users: number; rotas: number } }[];
   people: AdminPersonRow[];
   rotas: {
@@ -135,6 +200,8 @@ export interface AdminPerson extends AdminPersonRow {
   createdAt: string;
   mutedAlerts: string[];
   hasCalendarFeed: boolean;
+  twoStep: boolean;
+  signIns: SignIns;
   business: { id: string; name: string } | null;
   category: { id: string; name: string; color: string } | null;
   workStores: { location: { id: string; name: string } }[];
@@ -197,10 +264,48 @@ export async function getOverview() {
   return data;
 }
 
-export async function getStats(weeks: number, businessId?: string) {
-  const { data } = await client.get<AdminStats>("/admin/stats", { params: { weeks, businessId } });
+export async function searchAll(q: string) {
+  const { data } = await client.get<AdminSearch>("/admin/search", { params: { q } });
   return data;
 }
+
+// Plans and payments
+export async function getPlans() {
+  const { data } = await client.get<{ plans: Plan[]; money: MoneyTotals & { businesses: BusinessBill[] } }>("/admin/plans");
+  return data;
+}
+export const savePlan = async ({ id, ...input }: PlanInput & { id?: string }) => (id ? await client.put(`/admin/plans/${id}`, input) : await client.post("/admin/plans", input)).data as Plan;
+export const deletePlan = async (id: string) => void (await client.delete(`/admin/plans/${id}`));
+export interface BusinessPlanInput {
+  planId: string | null;
+  customPricePence: number | null;
+  trialEndsOn: string | null;
+  closeAfterTrial: boolean;
+}
+export const setBusinessPlan = async ({ businessId, ...input }: BusinessPlanInput & { businessId: string }) => void (await client.put(`/admin/businesses/${businessId}/plan`, input));
+export const addPayment = async ({ businessId, ...input }: { businessId: string; amountPence: number; paidOn: string; paidUntil: string; note?: string }) =>
+  void (await client.post(`/admin/businesses/${businessId}/payments`, input));
+export const deletePayment = async (id: string) => void (await client.delete(`/admin/payments/${id}`));
+
+// The bin
+export async function getBin() {
+  const { data } = await client.get<Bin>("/admin/bin");
+  return data;
+}
+export type BinKind = "people" | "businesses";
+export const restore = async ({ kind, id }: { kind: BinKind; id: string }) => (await client.post<{ name: string; shifts?: number; people?: number }>(`/admin/bin/${kind}/${id}/restore`)).data;
+export const deleteForGood = async ({ kind, id, name }: { kind: BinKind; id: string; name?: string }) => void (await client.delete(`/admin/bin/${kind}/${id}`, { data: { name } }));
+
+// Banners, and closing Rota
+export async function getStatus() {
+  const { data } = await client.get<AdminStatus>("/admin/status");
+  return data;
+}
+export const saveBanner = async ({ id, ...input }: BannerInput & { id?: string }) => void (id ? await client.put(`/admin/banners/${id}`, input) : await client.post("/admin/banners", input));
+export const deleteBanner = async (id: string) => void (await client.delete(`/admin/banners/${id}`));
+export const setClosure = async (closure: ClosureInput | null) => void (await client.put("/admin/closure", { closure }));
+
+export const turnOffTwoStepFor = async (id: string) => void (await client.post(`/admin/users/${id}/two-step/off`));
 
 export async function getWaiting() {
   const { data } = await client.get<AdminWaiting>("/admin/waiting");

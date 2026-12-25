@@ -1,3 +1,6 @@
+import { binPerson } from "../services/bin.service.js";
+import { adminName } from "../lib/adminName.js";
+import { writeAuditLog } from "../middleware/auditLog.js";
 import { RequestHandler } from "express";
 import { Role } from "@prisma/client";
 import * as userService from "../services/user.service.js";
@@ -152,7 +155,10 @@ export const resetPassword: RequestHandler = async (req, res, next) => {
 
 export const deleteUser: RequestHandler = async (req, res, next) => {
   try {
-    await userService.deleteUser(param(req, "id"), req.user!.role);
+    // Into the bin, for 30 days
+    const id = param(req, "id");
+    const { name } = await binPerson(id, await adminName(req));
+    writeAuditLog({ userId: req.user!.userId, action: "BIN", entity: "User", entityId: id, details: { name } });
     res.json({ message: "User deleted" });
   } catch (err) {
     next(err);

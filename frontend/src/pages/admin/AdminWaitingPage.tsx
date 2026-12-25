@@ -11,7 +11,7 @@ import { utcDay, useWaiting, type Waiting, type WaitingTab } from "../../compone
 import { whenText } from "../../lib/adminFormat";
 import { term } from "../../lib/terms";
 import { useIsDesktop } from "../../hooks/useMediaQuery";
-import { PhoneAdminWaiting } from "../../phone/AdminMore";
+import { PhoneAdminWaiting } from "../../phone/AdminWaiting";
 
 // Holidays to decide, shifts no one's on and rotas not published yet, in every business
 export function AdminWaitingPage() {

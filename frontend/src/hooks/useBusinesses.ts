@@ -17,6 +17,7 @@ export function useCreateBusiness() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["businesses"] });
       qc.invalidateQueries({ queryKey: ["users"] });
+      qc.invalidateQueries({ queryKey: ["admin"] });
       toast("Business created", "success");
     },
     onError: (err: any) => {
@@ -67,7 +68,8 @@ export function useDeleteBusiness() {
     onSuccess: ({ name }) => {
       qc.invalidateQueries({ queryKey: ["businesses"] });
       qc.invalidateQueries({ queryKey: ["users"] });
-      toast(`${name} deleted`, "success");
+      qc.invalidateQueries({ queryKey: ["admin"] });
+      toast(`${name} is in the bin for 30 days`, "success");
     },
     onError: (err: any) => {
       // Already deleted elsewhere, so the list is out of date
