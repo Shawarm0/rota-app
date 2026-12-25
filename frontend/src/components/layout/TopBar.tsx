@@ -46,11 +46,9 @@ export function TopBar({ title, subtitle, eyebrow, actions, home, phoneRight }: 
           right={
             home ? (
               <>
-                {!isSystemAdmin && (
-                  <button type="button" onClick={() => setSearchOpen(true)} aria-label="Search" className={round}>
-                    <Search className="h-[18px] w-[18px]" strokeWidth={1.9} />
-                  </button>
-                )}
+                <button type="button" onClick={() => setSearchOpen(true)} aria-label="Search" className={round}>
+                  <Search className="h-[18px] w-[18px]" strokeWidth={1.9} />
+                </button>
                 {!isSystemAdmin && (
                   <Link to="/notifications" aria-label={unreadCount ? `Notifications, ${unreadCount} unread` : "Notifications"} className={`relative ${round}`}>
                     <Bell className="h-[18px] w-[18px]" strokeWidth={1.9} />
@@ -89,16 +87,14 @@ export function TopBar({ title, subtitle, eyebrow, actions, home, phoneRight }: 
           </div>
           {actions && <div className="hidden flex-shrink-0 items-center gap-2 md:flex">{actions}</div>}
           <div className="flex flex-shrink-0 items-center gap-2 md:hidden">
-            {!isSystemAdmin && (
-              <button
-                type="button"
-                onClick={() => setSearchOpen(true)}
-                aria-label="Search"
-                className="flex h-10 w-10 items-center justify-center rounded-full border border-line bg-white text-fg"
-              >
-                <Search className="h-[18px] w-[18px]" strokeWidth={1.9} />
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              aria-label="Search"
+              className="flex h-10 w-10 items-center justify-center rounded-full border border-line bg-white text-fg"
+            >
+              <Search className="h-[18px] w-[18px]" strokeWidth={1.9} />
+            </button>
             {!isSystemAdmin && (
               <Link
                 to="/notifications"

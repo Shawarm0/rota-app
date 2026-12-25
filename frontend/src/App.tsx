@@ -28,14 +28,21 @@ import { AdminBusinessesPage } from "./pages/admin/AdminBusinessesPage";
 import { AdminBusinessPage } from "./pages/admin/AdminBusinessPage";
 import { AdminPeoplePage } from "./pages/admin/AdminPeoplePage";
 import { AdminPersonPage } from "./pages/admin/AdminPersonPage";
+import { AdminPlansPage } from "./pages/admin/AdminPlansPage";
+import { AdminBannersPage } from "./pages/admin/AdminBannersPage";
+import { AdminBinPage } from "./pages/admin/AdminBinPage";
+import { ClosedPage } from "./components/layout/ClosedPage";
 import { AdminActivityPage } from "./pages/admin/AdminActivityPage";
 import { AdminAnnouncePage } from "./pages/admin/AdminAnnouncePage";
 import { AdminSystemPage } from "./pages/admin/AdminSystemPage";
 import { RequestsPage } from "./pages/manager/RequestsPage";
+import { OnPlan } from "./components/auth/OnPlan";
 import { HomeRedirect } from "./components/auth/HomeRedirect";
 import { PrivacyPage, SupportPage } from "./pages/LegalPages";
 import { watchConnection } from "./lib/connection";
 import { keepOffline } from "./lib/offlineCache";
+import { RolesPage } from "./pages/manager/RolesPage";
+import { PhoneRole } from "./phone/Roles";
 import { PhoneOnly } from "./phone/PhoneOnly";
 import { PhoneRouter } from "./phone/PhoneRouter";
 import { PhoneShiftPage } from "./phone/ShiftPage";
@@ -78,7 +85,7 @@ function AppRoutes() {
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/calendar" element={<CalendarPage />} />
           <Route path="/my-shifts" element={<MyShiftsPage />} />
-          <Route path="/availability" element={<AvailabilityPage />} />
+          <Route path="/availability" element={<OnPlan feature="AVAILABILITY"><AvailabilityPage /></OnPlan>} />
           <Route path="/shift-pot" element={<ShiftPotPage />} />
           <Route path="/holidays" element={<HolidaysPage />} />
           <Route path="/notifications" element={<NotificationsPage />} />
@@ -86,16 +93,19 @@ function AppRoutes() {
           <Route path="/manager" element={<ManagerDashboardPage />} />
           <Route path="/manager/employees" element={<EmployeesPage />} />
           <Route path="/manager/stores" element={<StoresPage />} />
+          <Route path="/manager/roles" element={<OnPlan feature="ROLES"><RolesPage /></OnPlan>} />
+          <Route path="/manager/roles/:id" element={<OnPlan feature="ROLES"><PhoneOnly desktop="/manager/roles"><PhoneRole /></PhoneOnly></OnPlan>} />
+          <Route path="/manager/stores/categories" element={<Navigate to="/manager/roles" replace />} />
           <Route path="/manager/rota-builder" element={<RotaBuilderPage />} />
-          <Route path="/manager/reports" element={<ReportsPage />} />
-          <Route path="/manager/timesheets" element={<TimesheetsPage />} />
+          <Route path="/manager/reports" element={<OnPlan feature="REPORTS"><ReportsPage /></OnPlan>} />
+          <Route path="/manager/timesheets" element={<OnPlan feature="TIMESHEETS"><TimesheetsPage /></OnPlan>} />
           <Route path="/manager/shifts-to-cover" element={<ShiftsToCoverPage />} />
           <Route path="/manager/shift-templates" element={<ShiftTemplatesPage />} />
           <Route path="/requests" element={<RequestsPage />} />
           {/* Pages only phones have; on a wider screen each opens the desktop page it belongs to */}
           <Route path="/my-shifts/:id" element={<PhoneOnly desktop="/my-shifts"><PhoneShiftPage /></PhoneOnly>} />
           <Route path="/shift-pot/:id" element={<PhoneOnly desktop="/shift-pot"><PhonePotShift /></PhoneOnly>} />
-          <Route path="/availability/:day" element={<PhoneOnly desktop="/availability"><PhoneAvailabilityDay /></PhoneOnly>} />
+          <Route path="/availability/:day" element={<OnPlan feature="AVAILABILITY"><PhoneOnly desktop="/availability"><PhoneAvailabilityDay /></PhoneOnly></OnPlan>} />
           <Route path="/holidays/whos-off" element={<PhoneOnly desktop="/holidays"><PhoneWhosOff /></PhoneOnly>} />
           <Route path="/holidays/:key" element={<PhoneOnly desktop="/holidays"><PhoneHoliday /></PhoneOnly>} />
           <Route path="/settings/:section" element={<PhoneOnly desktop={(p) => `/settings#${p.section}`}><PhoneSettingsSection /></PhoneOnly>} />
@@ -108,6 +118,9 @@ function AppRoutes() {
           <Route path="/admin/businesses/:id" element={<AdminBusinessPage />} />
           <Route path="/admin/people" element={<AdminPeoplePage />} />
           <Route path="/admin/people/:id" element={<AdminPersonPage />} />
+          <Route path="/admin/plans" element={<AdminPlansPage />} />
+          <Route path="/admin/banners" element={<AdminBannersPage />} />
+          <Route path="/admin/bin" element={<AdminBinPage />} />
           <Route path="/admin/activity" element={<AdminActivityPage />} />
           <Route path="/admin/announce" element={<AdminAnnouncePage />} />
           <Route path="/admin/system" element={<AdminSystemPage />} />
@@ -123,6 +136,7 @@ export default function App() {
     <QueryClientProvider client={queryClient}>
       <PhoneRouter>
         <AppRoutes />
+        <ClosedPage />
         <ToastContainer />
         <ConfirmHost />
       </PhoneRouter>

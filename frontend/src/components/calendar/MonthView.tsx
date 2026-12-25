@@ -2,7 +2,8 @@ import clsx from "clsx";
 import type { HolidayRequest, Shift } from "../../types";
 import { formatDuration } from "../../lib/time";
 import { isSameDay, toDateString } from "../../lib/dateUtils";
-import { blockLook, groupByPerson, holidaysOn, initials, isOpen, isPending, peopleCount, readableOn, shiftsOn, workedHours } from "./calendarUtils";
+import { blockLook, groupByPerson, holidaysOn, initials, isOpen, isPending, peopleCount, personName, readableOn, shiftsOn, workedHours } from "./calendarUtils";
+import { Avatar } from "../ui/Avatar";
 import { DayList, HolidayStrip } from "./DayView";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -22,6 +23,8 @@ export interface MonthViewProps {
   onOpenDay: (day: Date) => void;
   onSelectDay: (day: Date) => void;
   showStore: boolean;
+  // Staff: who they're working with on a day
+  withYou?: (day: Date) => Shift[];
   today?: Date;
 }
 
@@ -60,10 +63,24 @@ function Avatars({ shifts, colorOf }: { shifts: Shift[]; colorOf: (s: Shift) => 
   );
 }
 
+const MAX_WITH_YOU = 4;
+
+function WithYou({ team }: { team: Shift[] }) {
+  const people = groupByPerson(team).map((g) => g[0]);
+  return (
+    <span className="flex items-center gap-0.5" title={`With ${people.map(personName).join(", ")}`}>
+      {people.slice(0, MAX_WITH_YOU).map((s) => (
+        <Avatar key={s.id} userId={s.userId} firstName={s.user?.firstName} lastName={s.user?.lastName} size="xs" />
+      ))}
+      {people.length > MAX_WITH_YOU && <span className="tnum ml-0.5 text-[11px] font-medium text-fg-3">+{people.length - MAX_WITH_YOU}</span>}
+    </span>
+  );
+}
+
 // The month as a grid of day summaries: who's on (as avatars), total hours, who's off and any open shifts.
 // The full day opens on click. Phones get dots, with the selected day listed underneath.
 export function MonthView(props: MonthViewProps) {
-  const { days, month, selected, shifts, holidays, isManager, colorOf, onOpenDay, onSelectDay, today = new Date() } = props;
+  const { days, month, selected, shifts, holidays, isManager, colorOf, withYou, onOpenDay, onSelectDay, today = new Date() } = props;
   const weeks: Date[][] = [];
   for (let i = 0; i < days.length; i += 7) weeks.push(days.slice(i, i + 7));
   const selectedShifts = shiftsOn(shifts, selected);
@@ -88,12 +105,13 @@ export function MonthView(props: MonthViewProps) {
               const open = dayShifts.filter(isOpen).length;
               const inMonth = day.getMonth() === month;
               const isToday = isSameDay(day, today);
+              const team = withYou?.(day) ?? [];
               return (
                 <button
                   key={toDateString(day)}
                   type="button"
                   onClick={() => onOpenDay(day)}
-                  aria-label={`${day.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}: ${dayShifts.length} shifts`}
+                  aria-label={`${day.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}: ${dayShifts.length} ${dayShifts.length === 1 ? "shift" : "shifts"}${team.length ? `, with ${groupByPerson(team).map((g) => personName(g[0])).join(", ")}` : ""}`}
                   className={clsx(
                     "flex min-h-[124px] min-w-0 flex-col items-stretch gap-1.5 border-l border-line-soft p-2.5 text-left transition-colors first:border-l-0 hover:bg-gray-50",
                     isToday && "bg-iris-soft/40 hover:bg-iris-soft/60",
@@ -130,6 +148,7 @@ export function MonthView(props: MonthViewProps) {
                         );
                       })
                     )}
+                    {team.length > 0 && <WithYou team={team} />}
                     {(approved.length > 0 || requested.length > 0 || open > 0) && (
                       <span className="flex flex-wrap gap-1">
                         {approved.slice(0, 1).map((h) => (

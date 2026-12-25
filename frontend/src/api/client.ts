@@ -1,6 +1,7 @@
 import axios, { isAxiosError } from "axios";
 import { savedTokens, useAuthStore } from "../stores/authStore";
 import { API_URL } from "../lib/constants";
+import { useClosed } from "../lib/closed";
 import { endSignInAs, signedInAs } from "../lib/signInAs";
 
 const client = axios.create({
@@ -59,8 +60,13 @@ client.interceptors.response.use(
   (response) => response,
   async (error) => {
     const request = error.config;
+    // Closed while it's being worked on: everyone but admins sees that instead of the app
+    if (error.response?.status === 503 && error.response.data?.error?.code === "MAINTENANCE" && !request.url?.startsWith("/auth/login")) {
+      useClosed.getState().close(error.response.data.error.message);
+      return Promise.reject(error);
+    }
     // A 401 from signing in means the wrong password, not an expired token
-    if (error.response?.status !== 401 || request._retry || request.url === "/auth/login") {
+    if (error.response?.status !== 401 || request._retry || request.url?.startsWith("/auth/login")) {
       return Promise.reject(error);
     }
     // "Sign in as" has no refresh token: when it runs out, go back to the admin. The saved tokens are the admin's own.

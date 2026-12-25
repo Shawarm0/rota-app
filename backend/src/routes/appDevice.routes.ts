@@ -2,7 +2,8 @@ import { Router, type RequestHandler } from "express";
 import { z } from "zod";
 import { authenticate } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
-import { ForbiddenError, UnauthorizedError } from "../lib/errors.js";
+import { AppError, ForbiddenError, UnauthorizedError } from "../lib/errors.js";
+import { NAMES } from "../lib/features.js";
 import * as devices from "../services/appDevice.service.js";
 import { endBreak, startBreak } from "../services/time.service.js";
 
@@ -51,11 +52,15 @@ router.get(
   }),
 );
 
+const onPlan: RequestHandler = (_req, res, next) =>
+  next(devices.canClock(deviceOf(res)) ? undefined : new AppError(403, `Your plan doesn't include ${NAMES.TIMESHEETS}`, "NOT_IN_PLAN"));
+
 // "Start break" and "End break" on the Lock Screen, while clocked in. The rest of clocking needs the web
 // app: where the phone is, or a way to undo it.
 router.post(
   "/me/break/start",
   deviceAuth,
+  onPlan,
   handle(async (_req, res) => {
     await startBreak(deviceOf(res).user.id);
     res.status(204).end();
@@ -64,6 +69,7 @@ router.post(
 router.post(
   "/me/break/end",
   deviceAuth,
+  onPlan,
   handle(async (_req, res) => {
     await endBreak(deviceOf(res).user.id);
     res.status(204).end();

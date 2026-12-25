@@ -1,3 +1,6 @@
+import { binPerson } from "../services/bin.service.js";
+import { adminName } from "../lib/adminName.js";
+import { writeAuditLog } from "../middleware/auditLog.js";
 import { RequestHandler } from "express";
 import { Role } from "@prisma/client";
 import * as userService from "../services/user.service.js";
@@ -22,7 +25,7 @@ export const createUser: RequestHandler = async (req, res, next) => {
       }
     }
     if (req.body.categoryId && categoryVisibility(access, req.body.locationId ?? null) !== "full") {
-      throw new ForbiddenError(`Only the ${term.store}'s manager can set categories`);
+      throw new ForbiddenError(`Only managers can set roles`);
     }
     const user = await userService.createUser(req.body, req.user!.role, req.user!.businessId);
     res.status(201).json(redactCategory(access, user));
@@ -100,7 +103,7 @@ export const updateUser: RequestHandler = async (req, res, next) => {
       const target = await userService.getUser(param(req, "id"));
       const store = req.body.locationId !== undefined ? req.body.locationId : target.locationId;
       if (categoryVisibility(access, store) !== "full") {
-        throw new ForbiddenError(`Only the ${term.store}'s manager can set categories`);
+        throw new ForbiddenError(`Only managers can set roles`);
       }
     }
     const user = await userService.updateUser(param(req, "id"), req.body);
@@ -152,7 +155,10 @@ export const resetPassword: RequestHandler = async (req, res, next) => {
 
 export const deleteUser: RequestHandler = async (req, res, next) => {
   try {
-    await userService.deleteUser(param(req, "id"), req.user!.role);
+    // Into the bin, for 30 days
+    const id = param(req, "id");
+    const { name } = await binPerson(id, await adminName(req));
+    writeAuditLog({ userId: req.user!.userId, action: "BIN", entity: "User", entityId: id, details: { name } });
     res.json({ message: "User deleted" });
   } catch (err) {
     next(err);

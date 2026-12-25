@@ -23,10 +23,11 @@ import { usePhotoMap, useRemovePhotoFor } from "../../hooks/usePhotos";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { useUsers, useCreateUser, useDisableUser, useEnableUser, useResetPassword, useUpdateUser, useDeleteUser } from "../../hooks/useUsers";
 import { useLocations } from "../../hooks/useLocations";
-import { useCategories } from "../../hooks/useCategories";
+import { useRoles } from "../../hooks/useRoles";
 import { useAuthStore } from "../../stores/authStore";
 import * as shiftApi from "../../api/shift.api";
 import { addDays, toDateString } from "../../lib/dateUtils";
+import { useFeatures } from "../../hooks/useFeatures";
 import { usePermissions } from "../../hooks/usePermissions";
 import { Users, Plus, UserX, UserCheck, KeyRound, MapPin, Trash2, Search, ChevronsUpDown, Pencil, IdCard, ImageOff } from "lucide-react";
 import { Card } from "../../components/ui/Card";
@@ -77,11 +78,12 @@ function FilterSelect({ value, onChange, options, label }: { value: string; onCh
 
 export function EmployeesPage() {
   const currentUser = useAuthStore((s) => s.user);
-  const { isOwner, isStoreManager, isAssistantManager, storeOptions, canEditStoreId, canSeeCategoryNames, seesCategoryNamesFor, homeStore, sharedStaff } =
+  const { isOwner, isStoreManager, isAssistantManager, storeOptions, canEditStoreId, isManager, homeStore, sharedStaff } =
     usePermissions();
   const { data: users, isLoading } = useUsers(STAFF_ROLES);
   const { data: locations } = useLocations();
-  const { data: categories } = useCategories(canSeeCategoryNames);
+  const { data: roles } = useRoles(isManager);
+  const { has } = useFeatures();
   const createUser = useCreateUser();
   const updateUser = useUpdateUser();
   const disableUser = useDisableUser();
@@ -95,11 +97,10 @@ export function EmployeesPage() {
   const [showCreate, setShowCreate] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [resetUserId, setResetUserId] = useState<string | null>(null);
-  // The owner picks which store a new category is for; store managers always use their own
   const [filter, setFilter] = useState("");
   // The store chosen in the sidebar; "" shows everyone
   const { storeId: sharedStore, inScope } = useStoreView("employees");
-  const [categoryFilter, setCategoryFilter] = useState("");
+  const [roleFilter, setRoleFilter] = useState("");
   // Stores a store manager may also edit (owner only)
   const [storeAccess, setStoreAccess] = useState<Record<string, "view" | "edit">>({});
   // Other stores this person also works at (set by the owner or a store manager)
@@ -159,7 +160,7 @@ export function EmployeesPage() {
         role: "EMPLOYEE",
         // Shared staff belong to no site
         locationId: sharedStaff ? undefined : data.locationId || undefined,
-        categoryId: seesCategoryNamesFor(data.locationId) ? data.categoryId || undefined : undefined,
+        categoryId: isManager ? data.categoryId || undefined : undefined,
       },
       {
         onSuccess: () => {
@@ -181,15 +182,9 @@ export function EmployeesPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showCreate, createDefault]);
 
-  const multiStore = (locations?.length ?? 0) > 1;
-  const categoryLabel = (c: { name: string; location?: { name: string } | null }) =>
-    (isOwner || sharedStaff) && multiStore && c.location ? `${c.name} · ${c.location.name}` : c.name;
-  // Categories belong to one store, so only that store's are offered (plus business-wide ones, which
-  // is all of them when staff are shared across sites)
-  const categoryOptionsFor = (storeId: string) => [
-    { value: "", label: "No category" },
-    ...(categories?.filter((c) => sharedStaff || !c.locationId || c.locationId === storeId).map((c) => ({ value: c.id, label: categoryLabel(c) })) || []),
-  ];
+  // Nobody has to have a role
+  const roleOptions = [{ value: "", label: "No role" }, ...(roles ?? []).map((r) => ({ value: r.id, label: r.name }))];
+  const showRoles = isManager && has("ROLES") && !!roles?.length;
   // Shared staff: plain employees belong to no site (managers and assistant managers still look after one)
   const sitelessRole = (role: string | undefined, assistant: boolean | undefined) => sharedStaff && (role ?? "EMPLOYEE") === "EMPLOYEE" && !assistant;
 
@@ -254,22 +249,20 @@ export function EmployeesPage() {
         (matchesFilter(u.locationId, storeFilter) &&
           // On "all stores" with some open in other tabs, people based at those stay in those tabs
           (storeFilter || inScope(u.locationId)))) &&
-      matchesFilter(u.categoryId, categoryFilter),
+      matchesFilter(u.categoryId, roleFilter),
   );
-  const isFiltering = Boolean(filter || storeFilter || categoryFilter);
+  const isFiltering = Boolean(filter || storeFilter || roleFilter);
 
-  // Grouped under category headings like the Holidays page. Categories only show for staff the viewer
-  // can see them for, so staff at other stores are grouped by store instead. Order: categories,
-  // uncategorised, then other stores.
+  // Grouped under role headings, then people with none, then (for managers) other stores' people with none
   const groups: { key: string; rank: number; name: string; color?: string; users: User[] }[] = [];
   for (const user of filteredUsers ?? []) {
     // Shared staff aren't at "another store": they're everyone's
     const otherStore = homeStore && user.locationId !== homeStore.id && !sitelessRole(user.role, user.isAssistantManager);
     const group = user.category?.name
-      ? { key: user.category.id, rank: 0, name: categoryLabel(user.category), color: user.category.color }
+      ? { key: user.category.id, rank: 0, name: user.category.name, color: user.category.color }
       : otherStore
         ? { key: `store:${user.locationId ?? ""}`, rank: 2, name: user.location?.name ?? `No ${term.store}` }
-        : { key: "", rank: 1, name: "No category" };
+        : { key: "", rank: 1, name: "No role" };
     let existing = groups.find((g) => g.key === group.key);
     if (!existing) {
       existing = { ...group, users: [] };
@@ -278,7 +271,7 @@ export function EmployeesPage() {
     existing.users.push(user);
   }
   groups.sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
-  // A lone "No category" heading would just be noise
+  // A lone "No role" heading would just be noise
   const showHeadings = groups.length > 1 || Boolean(groups[0]?.key);
 
   const photos = usePhotoMap();
@@ -385,15 +378,15 @@ export function EmployeesPage() {
             />
           </div>
           <StorePicker screen="employees" />
-          {canSeeCategoryNames && categories && categories.length > 0 && (
+          {showRoles && (
             <FilterSelect
-              label="Category"
-              value={categoryFilter}
-              onChange={setCategoryFilter}
+              label="Role"
+              value={roleFilter}
+              onChange={setRoleFilter}
               options={[
-                { value: "", label: "All categories" },
-                ...categories.map((c) => ({ value: c.id, label: categoryLabel(c) })),
-                { value: "none", label: "No category" },
+                { value: "", label: "All roles" },
+                ...roles!.map((r) => ({ value: r.id, label: r.name })),
+                { value: "none", label: "No role" },
               ]}
             />
           )}
@@ -433,7 +426,7 @@ export function EmployeesPage() {
                       <Avatar userId={user.id} firstName={user.firstName} lastName={user.lastName} size="lg" className={!user.active ? "opacity-50" : undefined} />
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                          {/* Assistant managers see a category's colour but not its name */}
+                          {/* Assistant managers see a role's colour but not its name */}
                           {user.category?.color && !user.category.name && (
                             <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: user.category.color }} />
                           )}
@@ -498,7 +491,7 @@ export function EmployeesPage() {
             onGenerate={(pw) => setValue("password", pw, { shouldValidate: true })}
             {...register("password", { required: "Required", minLength: { value: 8, message: "At least 8 characters" } })}
           />
-          <div className={clsx("grid gap-3", seesCategoryNamesFor(createStore) && !sharedStaff && "grid-cols-2")}>
+          <div className={clsx("grid gap-3", showRoles && !sharedStaff && "grid-cols-2")}>
             {sharedStaff ? (
               <p className="text-[13px] text-fg-3">They can be put on any {term.store}'s rota.</p>
             ) : (
@@ -510,7 +503,7 @@ export function EmployeesPage() {
                 {...register("locationId", { validate: (id) => !newLocations.length || !!id || `Pick ${term.aStore}` })}
               />
             )}
-            {seesCategoryNamesFor(createStore) && <Select id="categoryId" label="Category" options={categoryOptionsFor(createStore)} {...register("categoryId")} />}
+            {showRoles && <Select id="categoryId" label="Role (optional)" options={roleOptions} {...register("categoryId")} />}
           </div>
         </form>
       </Modal>
@@ -543,8 +536,8 @@ export function EmployeesPage() {
                     email: data.email,
                     // Shared staff: plain employees belong to no site
                     locationId: editSiteless ? null : data.locationId || null,
-                    // Only the store's manager or the owner sets categories
-                    ...(seesCategoryNamesFor(data.locationId) ? { categoryId: data.categoryId || null } : {}),
+                    // Only managers and the owner set roles
+                    ...(showRoles ? { categoryId: data.categoryId || null } : {}),
                     // The owner sets the role; store managers can only make someone an assistant manager
                     ...(isOwner
                       ? {
@@ -578,7 +571,7 @@ export function EmployeesPage() {
           </Section>
 
           <Section title="Where they work">
-            <div className={clsx("grid gap-3", seesCategoryNamesFor(editStore) && !editSiteless && "grid-cols-2")}>
+            <div className={clsx("grid gap-3", showRoles && !editSiteless && "grid-cols-2")}>
               {editSiteless ? (
                 <p className="text-[13px] text-fg-3">They work across every {term.store}, so any {term.store}'s rota can include them.</p>
               ) : (
@@ -589,7 +582,7 @@ export function EmployeesPage() {
                   {...editForm.register("locationId")}
                 />
               )}
-              {seesCategoryNamesFor(editStore) && <Select id="editCategoryId" label="Category" options={categoryOptionsFor(editStore)} {...editForm.register("categoryId")} />}
+              {showRoles && <Select id="editCategoryId" label="Main role (optional)" options={roleOptions} {...editForm.register("categoryId")} />}
             </div>
             {(isOwner || isStoreManager) && !sharedStaff && (locations?.filter((l) => l.id !== editStore).length ?? 0) > 0 && (
               <div>
@@ -606,9 +599,9 @@ export function EmployeesPage() {
           </Section>
 
           {(isOwner || isStoreManager) && (
-            <Section title="Role">
+            <Section title="What they can do in Rota">
               <Segmented
-                label="Role"
+                label="What they can do in Rota"
                 className="flex w-full"
                 value={editAccess ?? "EMPLOYEE"}
                 onChange={(v) => editForm.setValue("access", v)}
@@ -652,7 +645,7 @@ export function EmployeesPage() {
             </Section>
           )}
         </form>
-        {isOwner && editingUser && <PayRateSection userId={editingUser.id} firstName={editingUser.firstName} />}
+        {isOwner && editingUser && has("TIMESHEETS", "WAGES") && <PayRateSection userId={editingUser.id} firstName={editingUser.firstName} />}
       </Modal>
 
       {/* Reset Password modal */}

@@ -1,4 +1,5 @@
 import prisma from "../lib/db.js";
+import { CLOSED, closedBecause } from "../lib/billing.js";
 
 const TZ = "Europe/London";
 
@@ -38,9 +39,9 @@ export async function buildFeed(token: string): Promise<string | null> {
   if (!token || token.length < 20) return null;
   const user = await prisma.user.findUnique({
     where: { calendarToken: token },
-    select: { id: true, active: true, business: { select: { name: true } } },
+    select: { id: true, active: true, business: { select: { name: true, ...CLOSED } } },
   });
-  if (!user || !user.active) return null;
+  if (!user || !user.active || closedBecause(user.business)) return null;
 
   const now = new Date();
   const from = addDays(now, -60);

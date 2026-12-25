@@ -1,24 +1,25 @@
 import { useState } from "react";
 import { useParams } from "react-router-dom";
-import { MapPin, PoundSterling, Plus, Store, Tag, Trash2, Users } from "lucide-react";
+import { MapPin, PoundSterling, Plus, Store, Trash2, Users } from "lucide-react";
 import { PhonePage, BarButton, FieldRow, Group, Row, PhoneEmpty, PhoneLoading } from "./ui";
 import { PhoneSheet } from "./PhoneSheet";
 import { useGoBack } from "./nav";
 import { ClockAreaModal } from "../components/pay/StoreClockAreas";
 import { useSetBudget } from "../hooks/useTime";
 import { parsePounds } from "../lib/money";
-import { CategoriesCard } from "../pages/manager/StoresPage";
 import { confirmAction } from "../lib/confirm";
 import { useTabStores } from "../hooks/useTabStores";
+import { useFeatures } from "../hooks/useFeatures";
 import { usePermissions } from "../hooks/usePermissions";
 import { useLocations, useCreateLocation, useDeleteLocation, useUpdateLocation } from "../hooks/useLocations";
 import { term } from "../lib/terms";
 
-// Stores as a list (owners), each opening its own page; categories on a page of their own
+// Stores as a list (owners), each opening its own page
 export function PhoneStores() {
-  const { isOwner, canSeeCategoryNames } = usePermissions();
   const { allowsId, lockedHere } = useTabStores();
   const { data: locations, isLoading } = useLocations();
+  const { has } = useFeatures();
+  const canAdd = has("MULTI_STORE") || !locations?.length;
   const createLocation = useCreateLocation();
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
@@ -27,27 +28,13 @@ export function PhoneStores() {
     setName("");
   };
 
-  if (!isOwner) {
-    return (
-      <PhonePage title="Categories" subtitle="Group your staff, e.g. by role, so rotas are easy to read">
-        {canSeeCategoryNames ? (
-          <div className="[&>div]:border-0 [&>div]:shadow-none">
-            <CategoriesCard locations={locations ?? []} />
-          </div>
-        ) : (
-          <p className="px-1 text-[15px] text-fg-3">Only owners and managers can change these.</p>
-        )}
-      </PhonePage>
-    );
-  }
-
   const shown = (locations ?? []).filter((l) => !lockedHere || l.id === lockedHere);
   return (
     <PhonePage
       title={term.Stores}
-      subtitle={`Where staff clock in, wage budgets and staff categories`}
+      subtitle={[has("TIMESHEETS") && "Where staff clock in", has("WAGES") && "wage budgets"].filter(Boolean).join(" and ").replace(/^w/, "W") || undefined}
       right={
-        !lockedHere && (
+        !lockedHere && canAdd && (
           <BarButton label={`Add ${term.aStore}`} onClick={() => setAdding(true)}>
             <Plus />
           </BarButton>
@@ -61,7 +48,7 @@ export function PhoneStores() {
           Tap + to add one.
         </PhoneEmpty>
       ) : (
-        <Group header={`${shown.length} ${shown.length === 1 ? term.store : term.stores}`}>
+        <Group header={`${shown.length} ${shown.length === 1 ? term.store : term.stores}`} footer={canAdd ? undefined : `Your plan doesn't include adding another ${term.store}.`}>
           {shown.map((l) => (
             <Row
               key={l.id}
@@ -72,11 +59,6 @@ export function PhoneStores() {
               disabled={!allowsId(l.id)}
             />
           ))}
-        </Group>
-      )}
-      {canSeeCategoryNames && (
-        <Group>
-          <Row icon={Tag} to="/manager/stores/categories" title="Staff categories" />
         </Group>
       )}
       <Group footer={`What you call your ${term.stores}, and whether staff work across them, is in Settings.`}>
@@ -116,21 +98,12 @@ export function PhoneStore() {
   const deleteLocation = useDeleteLocation();
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState("");
+  const { has } = useFeatures();
   const [placing, setPlacing] = useState(false);
   const [budgeting, setBudgeting] = useState(false);
   const [budget, setBudget] = useState("");
   const saveBudget = useSetBudget();
   const back = { to: "/manager/stores", label: term.Stores };
-
-  if (id === "categories") {
-    return (
-      <PhonePage title="Staff categories" large={false} back={back}>
-        <div className="[&>div]:border-0 [&>div]:shadow-none">
-          <CategoriesCard locations={locations ?? []} />
-        </div>
-      </PhonePage>
-    );
-  }
 
   const store = locations?.find((l) => l.id === id);
   if (!store || !isOwner || !allowsId(store.id)) {
@@ -175,25 +148,33 @@ export function PhoneStore() {
         />
         <Row title="Employees" value={String(store._count?.users || 0)} />
       </Group>
-      <Group footer="Staff can only clock in when they're there. The rota builder shows each week's labour cost against the budget.">
-        <Row
-          icon={MapPin}
-          title="Clock-in location"
-          value={store.latitude != null && store.longitude != null ? `Within ${store.clockRadiusMeters ?? 100} m` : "Anywhere"}
-          onClick={() => setPlacing(true)}
-          chevron
-        />
-        <Row
-          icon={PoundSterling}
-          title="Weekly wage budget"
-          value={store.weeklyBudgetPence == null ? "None" : `£${(store.weeklyBudgetPence / 100).toLocaleString("en-GB")}`}
-          onClick={() => {
-            setBudget(store.weeklyBudgetPence == null ? "" : String(store.weeklyBudgetPence / 100));
-            setBudgeting(true);
-          }}
-          chevron
-        />
-      </Group>
+      {has("TIMESHEETS", "WAGES") && (
+        <Group
+          footer={[has("TIMESHEETS") && "Staff can only clock in when they're there.", has("WAGES") && "The rota builder shows each week's labour cost against the budget."].filter(Boolean).join(" ")}
+        >
+          {has("TIMESHEETS") && (
+            <Row
+              icon={MapPin}
+              title="Clock-in location"
+              value={store.latitude != null && store.longitude != null ? `Within ${store.clockRadiusMeters ?? 100} m` : "Anywhere"}
+              onClick={() => setPlacing(true)}
+              chevron
+            />
+          )}
+          {has("WAGES") && (
+            <Row
+              icon={PoundSterling}
+              title="Weekly wage budget"
+              value={store.weeklyBudgetPence == null ? "None" : `£${(store.weeklyBudgetPence / 100).toLocaleString("en-GB")}`}
+              onClick={() => {
+                setBudget(store.weeklyBudgetPence == null ? "" : String(store.weeklyBudgetPence / 100));
+                setBudgeting(true);
+              }}
+              chevron
+            />
+          )}
+        </Group>
+      )}
       {!lockedHere && (
         <Group>
           <Row icon={Trash2} title={`Delete ${term.store}`} tone="danger" onClick={remove} />

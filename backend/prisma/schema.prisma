@@ -54,10 +54,30 @@ model Business {
   placeWord       String?
   placeWordPlural String?
   // Staff work across every site instead of belonging to one: employees have no home site, any
-  // manager can schedule them anywhere without approval, and categories are business-wide
+  // manager can schedule them anywhere without approval
   sharedStaff     Boolean @default(false)
   // How many weeks a new rota covers, unless its store has its own length
   rotaWeeks       Int     @default(2)
+  // The extras its plan includes (see lib/features.ts)
+  features        String[] @default([])
+  // Paused by the system admin: no one in it can sign in until it's resumed. Nothing is deleted.
+  pausedAt        DateTime?
+  // The system admin's own notes; no one in the business sees them
+  adminNotes      String?
+  // Its plan. features (above) is always the plan's own plus extraFeatures. No plan: features is set by hand.
+  planId           String?
+  plan             Plan?     @relation(fields: [planId], references: [id], onDelete: Restrict)
+  extraFeatures    String[]  @default([])
+  // What it pays instead of the plan's price
+  customPricePence Int?
+  // The last day of its trial, and whether it closes by itself after that if it hasn't paid
+  trialEndsOn      DateTime? @db.Date
+  closeAfterTrial  Boolean   @default(false)
+  // The last day its payments cover
+  paidUntil        DateTime? @db.Date
+  // In the bin, and who put it there. Its people go with it (see services/bin.service.ts).
+  deletedAt        DateTime?
+  deletedBy        String?
   createdAt  DateTime   @default(now())
   updatedAt  DateTime   @updatedAt
   users      User[]
@@ -65,6 +85,10 @@ model Business {
   locations  Location[]
   categories Category[]
   templates  ShiftTemplate[]
+  payments   Payment[]
+  banners    Banner[]
+
+  @@index([planId])
 }
 
 model Location {
@@ -87,7 +111,7 @@ model Location {
   users      User[]
   rotas      Rota[]
   access     StoreAccess[]
-  categories Category[]
+  roleNeeds  RoleNeed[]
   templates  ShiftTemplate[]
   workers    UserWorkStore[]
   timeEntries TimeEntry[]
@@ -108,21 +132,46 @@ model StoreAccess {
   @@index([locationId])
 }
 
-// Categories belong to one store: its manager uses them to organise that store's staff
+// A role people do (Kitchen, Till), shared by the whole business. Called a category from when it was only
+// a colour, which it still can be: nobody has to have one, and stores needn't say how many they want.
 model Category {
   id         String    @id @default(cuid())
   name       String
   color      String
   businessId String
   business   Business  @relation(fields: [businessId], references: [id])
-  locationId String?
-  location   Location? @relation(fields: [locationId], references: [id], onDelete: Cascade)
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
+  // People whose main role it is, and those who can also do it
   users      User[]
+  alsoUsers  UserAlsoRole[]
+  needs      RoleNeed[]
+  shifts     Shift[]
 
-  @@unique([locationId, name])
-  @@index([businessId])
+  @@unique([businessId, name])
+}
+
+// A role someone can also do, besides their main one
+model UserAlsoRole {
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  categoryId String
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@id([userId, categoryId])
+  @@index([categoryId])
+}
+
+// How many of a role a store wants each day, Monday first. No row means no numbers.
+model RoleNeed {
+  locationId String
+  location   Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  categoryId String
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  days       Int[]
+
+  @@id([locationId, categoryId])
+  @@index([categoryId])
 }
 
 model User {
@@ -142,6 +191,7 @@ model User {
   location     Location? @relation(fields: [locationId], references: [id])
   categoryId   String?
   category     Category? @relation(fields: [categoryId], references: [id])
+  alsoRoles    UserAlsoRole[]
   // Contact number they choose to share with their managers
   phone        String?
   // Secret in their calendar feed link; null until they turn the feed on
@@ -150,6 +200,15 @@ model User {
   mutedAlerts  String[]  @default([])
   // Their own sidebar: page order and pages hidden, e.g. { "order": ["/manager", ...], "hidden": ["/manager/reports"] }
   navLayout    Json?
+  // In the bin: hidden everywhere (lib/bin.ts), with what's needed to bring them back in binInfo
+  deletedAt    DateTime?
+  binInfo      Json?
+  // Two-step sign-in, for system admins: the authenticator app's key (encrypted), the last code used, and
+  // one-use recovery codes (hashed). On once twoStepOnAt is set.
+  twoStepSecret   String?
+  twoStepOnAt     DateTime?
+  twoStepLastUsed Int?
+  recoveryCodes   String[]  @default([])
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
@@ -167,10 +226,13 @@ model User {
   availability     Availability[]
   payRates         PayRate[]
   timeEntries      TimeEntry[]
+  dailyUse         DailyUse[]
+  signIns          SignIn[]
 
   @@index([businessId])
   @@index([locationId])
   @@index([categoryId])
+  @@index([deletedAt])
   photo            UserPhoto?
 }
 
@@ -183,6 +245,89 @@ model Session {
   createdAt    DateTime @default(now())
 
   @@index([userId])
+}
+
+// Something a business can be on: what it costs, includes and how many people it covers
+model Plan {
+  id         String     @id @default(cuid())
+  name       String     @unique
+  pricePence Int        @default(0)
+  // Paid once a year rather than once a month
+  yearly     Boolean    @default(false)
+  features   String[]   @default([])
+  // Null means as many as they like
+  maxPeople  Int?
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+  businesses Business[]
+}
+
+// Money received, marked by the system admin
+model Payment {
+  id                String    @id @default(cuid())
+  // Null once the business is gone; the name stays, so past income adds up
+  businessId        String?
+  business          Business? @relation(fields: [businessId], references: [id], onDelete: SetNull)
+  businessName      String
+  amountPence       Int
+  paidOn            DateTime  @db.Date
+  // The last day it pays for, and what that was before, so a mistake can be undone
+  paidUntil         DateTime  @db.Date
+  previousPaidUntil DateTime? @db.Date
+  note              String?
+  createdAt         DateTime  @default(now())
+
+  @@index([businessId])
+  @@index([paidOn])
+}
+
+// A try at signing in: OK, WRONG_PASSWORD, WRONG_CODE, DEACTIVATED, CLOSED (their business), MAINTENANCE,
+// TOO_MANY or NO_ACCOUNT. Kept for 90 days.
+model SignIn {
+  id        String   @id @default(cuid())
+  // As typed, in lower case
+  email     String
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  result    String
+  // e.g. "Safari on iPhone"
+  device    String?
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
+}
+
+// A message across the top of the app, for everyone or one business
+model Banner {
+  id         String    @id @default(cuid())
+  message    String
+  // "info" or "warn"
+  tone       String    @default("info")
+  businessId String?
+  business   Business? @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  startsAt   DateTime
+  endsAt     DateTime?
+  createdAt  DateTime  @default(now())
+}
+
+// When Rota is closed to everyone but system admins. One row, or none.
+model Closure {
+  id       String    @id @default("rota")
+  message  String?
+  startsAt DateTime
+  // Null until it's opened by hand
+  endsAt   DateTime?
+}
+
+// A day someone used Rota, for the system admin's statistics
+model DailyUse {
+  userId String
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date   DateTime @db.Date
+
+  @@id([userId, date])
+  @@index([date])
 }
 
 model Rota {
@@ -218,6 +363,9 @@ model Shift {
   crossStoreStatus CrossStoreStatus @default(NONE)
   // Who asked for a visiting staff member, so they hear the home store manager's decision
   requestedById    String?
+  // The role it's for, when that isn't just the person's main one
+  categoryId String?
+  category   Category?  @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   createdAt DateTime    @default(now())
   updatedAt DateTime    @updatedAt
 
@@ -227,6 +375,7 @@ model Shift {
 
   @@index([rotaId])
   @@index([userId, date])
+  @@index([categoryId])
 }
 
 model HolidayRequest {

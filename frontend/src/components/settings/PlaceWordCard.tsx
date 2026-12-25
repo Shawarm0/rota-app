@@ -69,7 +69,7 @@ export function usePlaceWordSettings() {
       on &&
       !(await confirmAction({
         title: `Staff work across every ${term.store}?`,
-        body: `Employees stop belonging to one ${term.store}: their home ${term.store} and "also works at" are cleared, and any ${term.store}'s rota can include them without asking. Managers and assistant managers keep the ${term.store} they look after. Categories you add become business-wide.`,
+        body: `Employees stop belonging to one ${term.store}: their home ${term.store} and "also works at" are cleared, and any ${term.store}'s rota can include them without asking. Managers and assistant managers keep the ${term.store} they look after.`,
         confirmLabel: "Turn on",
       }))
     )

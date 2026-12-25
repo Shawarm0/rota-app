@@ -21,6 +21,8 @@ export interface Access {
   calendarStores: Store[] | null;
   // The business's staff work across every site (employees belong to no site)
   sharedStaff: boolean;
+  // The business's plan includes roles; without it nobody sees them
+  hasRoles: boolean;
 }
 
 const accessCache = new WeakMap<Request, Promise<Access>>();
@@ -34,16 +36,17 @@ async function loadAccess(req: Request): Promise<Access> {
       location: { select: { id: true, name: true } },
       storeAccess: { select: { canEdit: true, location: { select: { id: true, name: true } } } },
       workStores: { select: { location: { select: { id: true, name: true } } } },
-      business: { select: { sharedStaff: true } },
+      business: { select: { sharedStaff: true, features: true } },
     },
   });
   const sharedStaff = !!user?.business?.sharedStaff;
+  const hasRoles = !user?.business || user.business.features.includes("ROLES");
   const role = user?.role ?? req.user!.role;
   const homeStore = user?.location ?? null;
   const isAssistantManager = role === "EMPLOYEE" && Boolean(user?.isAssistantManager);
 
   if (role === "SYSTEM_ADMIN" || role === "OWNER") {
-    return { role, isAssistantManager, homeStore, editableStores: null, visibleStores: null, calendarStores: null, sharedStaff };
+    return { role, isAssistantManager, homeStore, editableStores: null, visibleStores: null, calendarStores: null, sharedStaff, hasRoles };
   }
   if (role === "MANAGER") {
     // Store managers run their own store, and only see or edit other stores the owner has granted
@@ -58,6 +61,7 @@ async function loadAccess(req: Request): Promise<Access> {
       visibleStores,
       calendarStores: visibleStores,
       sharedStaff,
+      hasRoles,
     };
   }
   if (isAssistantManager) {
@@ -72,9 +76,10 @@ async function loadAccess(req: Request): Promise<Access> {
       visibleStores: stores,
       calendarStores: homeStore ? [homeStore, ...worksAt] : null,
       sharedStaff,
+      hasRoles,
     };
   }
-  return { role, isAssistantManager, homeStore, editableStores: [], visibleStores: [], calendarStores: [], sharedStaff };
+  return { role, isAssistantManager, homeStore, editableStores: [], visibleStores: [], calendarStores: [], sharedStaff, hasRoles };
 }
 
 // Looked up once per request rather than stored in the token, so changes apply immediately
@@ -187,15 +192,12 @@ export async function getVisibleStores(req: Request) {
   return (await getAccess(req)).visibleStores;
 }
 
-// What someone may see of a staff member's category: the owner sees every store's names and colours,
-// store managers only their own store's, assistant managers only the colours for their stores' staff.
-// Everyone else (and anyone looking at another store's staff) sees no category.
+// What someone may see of a staff member's role: owners and store managers its name and colour (roles are
+// shared by every store), assistant managers only the colours for their stores' staff, everyone else nothing.
 export function categoryVisibility(access: Access, staffLocationId: string | null): "full" | "colour" | "none" {
-  if (access.role === "OWNER" || access.role === "SYSTEM_ADMIN") return "full";
-  // Shared staff: categories (trades, teams) are business-wide
-  if (access.sharedStaff) return access.role === "MANAGER" ? "full" : access.isAssistantManager ? "colour" : "none";
-  if (access.role === "MANAGER") return staffLocationId && staffLocationId === access.homeStore?.id ? "full" : "none";
-  if (access.isAssistantManager && (access.editableStores === null || access.editableStores.some((s) => s.id === staffLocationId))) {
+  if (!access.hasRoles) return "none";
+  if (access.role !== "EMPLOYEE") return "full";
+  if (access.isAssistantManager && (access.sharedStaff || access.editableStores === null || access.editableStores.some((s) => s.id === staffLocationId))) {
     return "colour";
   }
   return "none";
@@ -205,12 +207,13 @@ interface WithCategory {
   locationId?: string | null;
   categoryId?: string | null;
   category?: { id: string; name: string; color: string } | null;
+  alsoRoles?: { categoryId: string }[];
 }
 
-// Strips category details from a staff member the viewer isn't allowed to see them for
+// Strips role details from a staff member the viewer isn't allowed to see them for
 export function redactCategory<T extends WithCategory>(access: Access, user: T): T {
   const visibility = categoryVisibility(access, user.locationId ?? null);
-  if (visibility === "full" || !user.category) return visibility === "full" ? user : { ...user, categoryId: null, category: null };
-  if (visibility === "colour") return { ...user, categoryId: null, category: { id: "", name: "", color: user.category.color } };
-  return { ...user, categoryId: null, category: null };
+  if (visibility === "full") return user;
+  const hidden = { ...user, categoryId: null, category: null, ...(user.alsoRoles ? { alsoRoles: [] } : {}) };
+  return visibility === "colour" && user.category ? { ...hidden, category: { id: "", name: "", color: user.category.color } } : hidden;
 }

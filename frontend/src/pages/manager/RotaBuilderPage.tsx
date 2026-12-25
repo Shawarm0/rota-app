@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, useEffect, useRef } from "react";
+import { useState, useMemo, useCallback, useEffect, useRef, type CSSProperties } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import { TopBar } from "../../components/layout/TopBar";
@@ -19,23 +19,28 @@ import { Segmented } from "../../components/ui/Segmented";
 import { buttonClass, compactFieldClass } from "../../components/ui/styles";
 import { useRotas, useRota, useCreateRota, usePublishRota, useDeleteRota, useSyncShifts } from "../../hooks/useRotas";
 import { useUsers } from "../../hooks/useUsers";
-import { useLocations, useSetStaffTargets } from "../../hooks/useLocations";
+import { useLocations } from "../../hooks/useLocations";
+import { useRoles } from "../../hooks/useRoles";
 import { useApprovedHolidays } from "../../hooks/useHolidays";
 import { useRotaLength } from "../../hooks/useRotaLength";
 import { useLabourCost, useTeamAvailability } from "../../hooks/useTime";
 import { availabilityClash } from "../../lib/availabilityRules";
 import { pounds } from "../../lib/money";
 import * as rotaApi from "../../api/rota.api";
+import { PeopleEachDay } from "../../components/roles/PeopleEachDay";
+import { useFeatures } from "../../hooks/useFeatures";
 import { usePermissions } from "../../hooks/usePermissions";
 import { useIsDesktop } from "../../hooks/useMediaQuery";
 import { addDays, toDateString, formatShortDate, formatRange, fromDateString, getMonday } from "../../lib/dateUtils";
 import { rotaEnd, weeksLabel } from "../../lib/rotaLength";
 import { formatHours, partOfDay, shiftHours, toHours } from "../../lib/time";
 import { SHIFT_CHIP_COLORS, PENDING_CHIP_COLORS } from "../../lib/constants";
-import { AlertTriangle, CalendarPlus, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, Copy, Ellipsis, Plus, RotateCcw, Send, Target, Trash2, Undo2 } from "lucide-react";
+import { canDo, needsAt } from "../../lib/roles";
+import { BESIDE_ROLES_COLOR, tint, tintSolid } from "../../components/calendar/calendarUtils";
+import { AlertTriangle, CalendarPlus, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, Copy, Ellipsis, Plus, RotateCcw, Send, Tags, Target, Trash2, Undo2 } from "lucide-react";
 import { ActionSheet } from "../../phone/ActionSheet";
 import { BarButton } from "../../phone/ui";
-import type { Rota, Shift, ShiftStatus, User } from "../../types";
+import type { JobRole, Rota, Shift, ShiftStatus, User } from "../../types";
 import clsx from "clsx";
 import { PersonLink } from "../../components/people/PersonLink";
 import { useStoreView } from "../../hooks/useStoreView";
@@ -46,7 +51,6 @@ import { term } from "../../lib/terms";
 
 // More than this in a week gets flagged before publishing
 const LONG_WEEK_HOURS = 48;
-const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 interface LocalShift {
   localId: string;
@@ -56,6 +60,8 @@ interface LocalShift {
   endTime: string;
   location: string | null;
   notes: string | null;
+  // Its own role, when that isn't just the person's main one
+  categoryId: string | null;
   status: ShiftStatus;
   // PENDING while waiting for a visiting staff member's home store manager to approve
   crossStoreStatus?: Shift["crossStoreStatus"];
@@ -65,6 +71,12 @@ interface NewRotaForm {
   name: string;
   startDate: string;
   locationId: string;
+}
+
+// A role the day is short of, and by how many
+interface Gap {
+  role: JobRole;
+  missing: number;
 }
 
 // Something to check before publishing, tied to a shift
@@ -103,6 +115,7 @@ function serverShiftsToLocal(shifts: Shift[]): LocalShift[] {
     endTime: s.endTime,
     location: s.location,
     notes: s.notes,
+    categoryId: s.categoryId ?? null,
     status: s.status,
     crossStoreStatus: s.crossStoreStatus,
   }));
@@ -116,15 +129,18 @@ const shiftCount = (n: number) => `${n} ${n === 1 ? "shift" : "shifts"}`;
 const hoursOf = (shifts: LocalShift[]) => shifts.reduce((h, s) => h + shiftHours(s.startTime, s.endTime), 0);
 const byStart = (a: LocalShift, b: LocalShift) => toHours(a.startTime) - toHours(b.startTime);
 
-function chipClass(s: LocalShift) {
-  return s.crossStoreStatus === "PENDING" ? PENDING_CHIP_COLORS : SHIFT_CHIP_COLORS[s.status];
+// With a role, a shift takes its colour as it does on the calendar: filled, or outlined when additional
+function chipLook(s: LocalShift, role: { color: string } | undefined): { className: string; style?: CSSProperties } {
+  if (s.crossStoreStatus === "PENDING") return { className: PENDING_CHIP_COLORS };
+  if (!role || s.status === "AVAILABLE") return { className: SHIFT_CHIP_COLORS[s.status] };
+  if (s.status === "ADDITIONAL") return { className: "bg-white text-fg", style: { borderColor: role.color } };
+  return { className: "text-fg", style: { backgroundColor: tintSolid(role.color, 0.16), borderColor: tint(role.color, 0.32) } };
 }
 
-function chipDetail(s: LocalShift) {
+function chipDetail(s: LocalShift, role?: JobRole) {
   if (s.crossStoreStatus === "PENDING") return "Awaiting approval";
-  if (s.status === "AVAILABLE") return "Available";
   const h = formatHours(shiftHours(s.startTime, s.endTime));
-  return s.status === "ADDITIONAL" ? `${h} · Additional` : h;
+  return [role?.name, s.status === "AVAILABLE" ? "Available" : h, s.status === "ADDITIONAL" && "Additional"].filter(Boolean).join(" · ");
 }
 
 export function RotaBuilderPage() {
@@ -132,7 +148,7 @@ export function RotaBuilderPage() {
   const { data: rotas } = useRotas();
   const { data: allEmployees } = useUsers(STAFF_ROLES);
   const { data: locations } = useLocations();
-  const { canEditStoreId, storeOptions, homeStore, sharedStaff } = usePermissions();
+  const { canEditStoreId, storeOptions, homeStore, sharedStaff, isManager } = usePermissions();
   const isDesktop = useIsDesktop();
   const [selectedRotaId, setSelectedRotaId] = useState<string | null>(null);
   const { data: selectedRota, isLoading: rotaLoading } = useRota(selectedRotaId);
@@ -142,19 +158,23 @@ export function RotaBuilderPage() {
   const [phoneMenu, setPhoneMenu] = useState(false);
   const { weeksFor } = useRotaLength();
   const syncShifts = useSyncShifts();
-  const setStaffTargets = useSetStaffTargets();
+  const { has } = useFeatures();
+  const { data: roles } = useRoles(isManager);
 
   const [showNewRota, setShowNewRota] = useState(false);
   const [newRota, setNewRota] = useState<NewRotaForm>({ name: "", startDate: "", locationId: "" });
   const [newRotaError, setNewRotaError] = useState<string | null>(null);
-  const [editingShift, setEditingShift] = useState<{ date: string; shift?: LocalShift; userId?: string | null } | null>(null);
+  const [editingShift, setEditingShift] = useState<{ date: string; shift?: LocalShift; userId?: string | null; role?: JobRole } | null>(null);
   const [copyTargetDays, setCopyTargetDays] = useState<string[]>([]);
   const [dragShift, setDragShift] = useState<LocalShift | null>(null);
+  // Without roles on their plan, how many people each day needs is set here instead of on the Roles page
+  const [showTargets, setShowTargets] = useState(false);
+  // A role still needed, being dragged onto someone
+  const [dragRole, setDragRole] = useState<JobRole | null>(null);
   const [dragOverCell, setDragOverCell] = useState<string | null>(null);
   const [weekIndex, setWeekIndex] = useState(0);
   const [dayIndex, setDayIndex] = useState(0);
   const [showWarnings, setShowWarnings] = useState(false);
-  const [editingTargets, setEditingTargets] = useState<number[] | null>(null);
   const [copying, setCopying] = useState(false);
 
   const [localShifts, setLocalShifts] = useState<LocalShift[]>([]);
@@ -245,7 +265,7 @@ export function RotaBuilderPage() {
   const [publishing, setPublishing] = useState<string | null>(null);
   // Links from search: ?rota=<id> opens that rota, ?new=1 starts a new one
   const [params, setParams] = useSearchParams();
-  const { setStore } = useStoreView("rota");
+  const { setStore, setLocalStore } = useStoreView("rota");
   useEffect(() => {
     const id = params.get("rota");
     if (id) {
@@ -351,7 +371,34 @@ export function RotaBuilderPage() {
   const store = locations?.find((l) => l.id === selectedRota?.locationId);
   const targets = store?.staffTargets ?? [];
   const targetFor = (d: Date) => targets[weekdayIndex(d)] || 0;
-  const canSetTargets = !!store && canEditStoreId(store.id);
+
+  // Roles are optional, and so are the numbers a store wants of each. With numbers, each day shows what's
+  // still missing; without them (or without roles) none of this appears.
+  const roleById = useMemo(() => new Map((roles ?? []).map((r) => [r.id, r])), [roles]);
+  const roleIdOf = (s: LocalShift) => s.categoryId ?? (s.userId ? employeeById.get(s.userId)?.categoryId : null) ?? null;
+  const roleOf = (s: LocalShift) => roleById.get(roleIdOf(s) ?? "");
+  // Beside roles, shifts without one are grey; with no roles at all they keep the usual colours
+  const noRole = roles?.length ? { color: BESIDE_ROLES_COLOR } : undefined;
+  const wanted = (roles ?? []).flatMap((role) => {
+    const need = needsAt(role, store?.id);
+    return need ? [{ role, need }] : [];
+  });
+  const roleCover = (day: Date) => {
+    const here = shiftsOn(toDateString(day)).filter((s) => !s.location || s.location === store?.name);
+    const gaps: Gap[] = [];
+    let asked = 0;
+    let open = 0;
+    for (const { role, need } of wanted) {
+      const n = need[weekdayIndex(day)];
+      if (!n) continue;
+      asked += n;
+      const theirs = here.filter((s) => roleIdOf(s) === role.id);
+      // An open shift for the role is on its way to being filled, so it isn't asked for twice
+      open += Math.min(theirs.filter((s) => !s.userId).length, Math.max(0, n - theirs.filter((s) => s.userId).length));
+      if (theirs.length < n) gaps.push({ role, missing: n - theirs.length });
+    }
+    return { asked, open, gaps, missing: gaps.reduce((t, g) => t + g.missing, 0) };
+  };
 
   // Holidays during the rota, for clash warnings
   const rotaFrom = days.length ? toDateString(days[0]) : undefined;
@@ -452,6 +499,7 @@ export function RotaBuilderPage() {
           endTime: s.endTime,
           location: s.location,
           notes: s.notes,
+          categoryId: s.categoryId ?? null,
           status: s.status,
         });
       }
@@ -489,9 +537,42 @@ export function RotaBuilderPage() {
     );
   };
 
-  const openEditor = (date: string, shift?: LocalShift, userId?: string | null) => {
-    setEditingShift({ date, shift, userId });
+  const openEditor = (date: string, shift?: LocalShift, userId?: string | null, role?: JobRole) => {
+    setEditingShift({ date, shift, userId, role });
     setCopyTargetDays([]);
+  };
+
+  // When a role usually works: its shift on the same weekday, or its latest one
+  const usualTimes = (role: JobRole, date: string) => {
+    const theirs = localShifts.filter((s) => roleIdOf(s) === role.id).sort((a, b) => b.date.localeCompare(a.date));
+    const same = theirs.find((s) => fromDateString(s.date).getDay() === fromDateString(date).getDay());
+    return same ?? theirs[0];
+  };
+
+  // A needed role dropped on someone: they get the shift at the role's usual times, or the form opens to set them
+  const giveRole = (role: JobRole, userId: string, date: string) => {
+    const person = employeeById.get(userId);
+    if (rotaHolidays?.some((h) => h.userId === userId && h.date.slice(0, 10) === date && h.status === "APPROVED")) {
+      toast(`${person?.firstName ?? "They"} is on holiday that day`, "error");
+      return;
+    }
+    const times = usualTimes(role, date);
+    if (!times) return openEditor(date, undefined, userId, role);
+    change([
+      ...draft.current,
+      {
+        localId: genLocalId(),
+        userId,
+        date,
+        startTime: times.startTime,
+        endTime: times.endTime,
+        location: selectedRota?.location?.name ?? null,
+        notes: null,
+        categoryId: person?.categoryId === role.id ? null : role.id,
+        status: "ASSIGNED",
+      },
+    ]);
+    undoToast(`${person?.firstName ?? "They"} added as ${role.name}, ${times.startTime}–${times.endTime}`);
   };
 
   // Saves the shift, and the same shift on any other days picked under "Also add on"
@@ -503,7 +584,9 @@ export function RotaBuilderPage() {
       userId: data.userId || null,
       location: data.location || null,
       notes: data.notes || null,
-      status: data.status,
+      // Their own role needs no note of it, so it follows them if it changes
+      categoryId: data.categoryId && data.categoryId !== employeeById.get(data.userId)?.categoryId ? data.categoryId : null,
+      status: data.userId ? data.status : ("AVAILABLE" as const),
     };
     const base = editingShift.shift
       ? localShifts.map((s) => (s.localId === editingShift.shift!.localId ? { ...s, ...values } : s))
@@ -532,6 +615,7 @@ export function RotaBuilderPage() {
           userId: targetEmployeeId,
           location: dragShift.location,
           notes: dragShift.notes,
+          categoryId: dragShift.categoryId,
           status: dragShift.status,
         },
       ]);
@@ -568,6 +652,7 @@ export function RotaBuilderPage() {
       endTime: s.endTime,
       location: s.location,
       notes: s.notes,
+      categoryId: s.categoryId,
       status: s.status,
     }));
 
@@ -648,6 +733,7 @@ export function RotaBuilderPage() {
     const assigned = localShifts.filter((s) => s.userId);
     const people = new Set(assigned.map((s) => s.userId)).size;
     const open = localShifts.length - assigned.length;
+    const stillNeeded = days.reduce((n, d) => n + roleCover(d).missing, 0);
     const ok = await confirmAction({
       title: `Publish ${rotaTitle}?`,
       tone: "default",
@@ -666,10 +752,11 @@ export function RotaBuilderPage() {
               </div>
             ))}
           </div>
-          {(open > 0 || checkCount > 0) && (
+          {(open > 0 || checkCount > 0 || stillNeeded > 0) && (
             <ul className="space-y-1 text-[13px]">
               {open > 0 && <li className="text-fg-2">{open} open {open === 1 ? "shift" : "shifts"} for anyone to pick up</li>}
-              {checkCount > 0 && <li className="text-bad">{checkCount} {checkCount === 1 ? "thing" : "things"} to check: holidays, availability, overlaps or long weeks</li>}
+              {stillNeeded > 0 && <li className="text-warn-ink">{stillNeeded} {stillNeeded === 1 ? "role" : "roles"} still needed</li>}
+              {checkCount > 0 && <li className="text-bad">{checkCount} {checkCount === 1 ? "thing" : "things"} to check: holidays, {has("AVAILABILITY") && "availability, "}overlaps or long weeks</li>}
               {cost && cost.totalPence > 0 && (
                 // The budget is for a week, so it's compared with as many weeks as the rota covers
                 <li className={clsx(cost.budgetPence !== null && cost.totalPence > cost.budgetPence * weeks.length ? "text-bad" : "text-fg-2")}>
@@ -829,6 +916,9 @@ export function RotaBuilderPage() {
     const e = employeeById.get(id);
     return e ? `${e.firstName} ${e.lastName}` : "Someone";
   };
+  const weekGaps = visibleDays.map(roleCover);
+  const openOn = (day: Date) => shiftsOn(toDateString(day)).filter((s) => !s.userId).sort(byStart);
+  const someoneDoes = (role: JobRole) => employees.some((e) => canDo(e, role.id));
   const shortDay = (ds: string) => fromDateString(ds).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
 
   return (
@@ -943,17 +1033,28 @@ export function RotaBuilderPage() {
               }))}
             />}
             <div className="flex flex-wrap items-center gap-4 text-xs text-fg-2">
-              {canSetTargets && (
-                <button
-                  type="button"
-                  onClick={() => setEditingTargets(Array.from({ length: 7 }, (_, i) => targets[i] || 0))}
+              {has("ROLES") ? (
+                <Link
+                  to="/manager/roles"
+                  // Opens on this rota's store, ready to set its numbers
+                  onClick={() => store && setLocalStore("roles", store.id)}
                   className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 font-medium text-iris hover:bg-iris-soft"
                 >
-                  <Target className="h-3.5 w-3.5" /> Staffing targets
-                </button>
+                  <Tags className="h-3.5 w-3.5" /> Roles and daily numbers
+                </Link>
+              ) : (
+                store &&
+                canEditStoreId(store.id) && (
+                  <button type="button" onClick={() => setShowTargets(true)} className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 font-medium text-iris hover:bg-iris-soft">
+                    <Target className="h-3.5 w-3.5" /> Staffing targets
+                  </button>
+                )
               )}
-              <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded bg-iris-tint" />Assigned</span>
-              <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded bg-[#ddf3e9]" />Additional</span>
+              {roles?.map((r) => (
+                <span key={r.id} className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: r.color }} />{r.name}</span>
+              ))}
+              <span className="inline-flex items-center gap-1.5">{noRole ? <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: noRole.color }} /> : <span className="h-3 w-3 rounded bg-iris-tint" />}{noRole ? "No role" : "Assigned"}</span>
+              <span className="inline-flex items-center gap-1.5"><span className={clsx("h-3 w-3 rounded", noRole ? "border-[1.5px] border-fg-3 bg-white" : "bg-[#ddf3e9]")} />Additional</span>
               <span className="inline-flex items-center gap-1.5"><span className="hatch-open h-3 w-3 rounded border border-line" />Available</span>
               <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded border border-dashed border-warn-line bg-warn-soft" />Awaiting approval</span>
             </div>
@@ -1005,7 +1106,7 @@ export function RotaBuilderPage() {
                 <span className="block text-sm font-semibold">
                   {checkCount} {checkCount === 1 ? "thing" : "things"} to check before publishing
                 </span>
-                <span className="block truncate text-[13px] text-fg-3">Holidays, availability, overlapping shifts and weeks over {LONG_WEEK_HOURS}h</span>
+                <span className="block truncate text-[13px] text-fg-3">Holidays, {has("AVAILABILITY") && "availability, "}overlapping shifts and weeks over {LONG_WEEK_HOURS}h</span>
               </span>
               <ChevronDown className={clsx("h-4 w-4 flex-shrink-0 text-fg-3 transition-transform", showWarnings && "rotate-180")} />
             </button>
@@ -1069,6 +1170,7 @@ export function RotaBuilderPage() {
                     const onDay = shiftsOn(ds);
                     const weekend = day.getDay() === 0 || day.getDay() === 6;
                     const today = ds === toDateString(new Date());
+                    const cover = roleCover(day);
                     return (
                       <div key={ds} className={clsx("tnum border-l border-line-soft px-2.5 py-3", weekend && "bg-gray-50")}>
                         <div className={clsx("text-xs", today ? "font-semibold text-iris" : "text-fg-3")}>
@@ -1083,25 +1185,104 @@ export function RotaBuilderPage() {
                           · {formatHours(hoursOf(onDay.filter((s) => s.userId)))}
                         </div>
                         {!!costOn(ds)?.pence && <div className="text-xs text-fg-3">{pounds(costOn(ds)!.pence)}</div>}
+                        {cover.asked > 0 && (
+                          <div className={clsx("text-xs font-medium", cover.missing ? "text-warn-ink" : cover.open ? "text-fg-2" : "text-ok-ink")}>
+                            {cover.missing ? `${cover.missing} missing` : cover.open ? `${cover.open} open` : "All covered"}
+                          </div>
+                        )}
                       </div>
                     );
                   })}
                   <div className="flex items-end justify-end pb-3 pr-4 text-xs text-fg-3">Hours</div>
                 </div>
 
+                {weekGaps.some((c) => c.missing > 0) && (
+                  <div className="grid border-b border-line bg-warn-soft/50" style={{ gridTemplateColumns: "200px repeat(7, minmax(100px, 1fr)) 72px" }}>
+                    <div className="flex flex-col justify-center px-4 py-2.5">
+                      <span className="text-sm font-semibold">Still needed</span>
+                      <span className="text-xs text-fg-2">Drag onto someone, or click</span>
+                    </div>
+                    {visibleDays.map((day, i) => (
+                      <div key={toDateString(day)} className="flex flex-col justify-center gap-1 border-l border-line-soft p-1.5">
+                        {weekGaps[i].gaps.map(({ role, missing }) => (
+                          <button
+                            key={role.id}
+                            type="button"
+                            draggable
+                            onDragStart={(e) => {
+                              e.dataTransfer.effectAllowed = "copy";
+                              e.dataTransfer.setData("text/plain", role.name);
+                              setDragRole(role);
+                            }}
+                            onDragEnd={() => {
+                              setDragRole(null);
+                              setDragOverCell(null);
+                            }}
+                            onClick={() => openEditor(toDateString(day), undefined, null, role)}
+                            aria-label={`${missing} ${role.name} still needed on ${day.toLocaleDateString("en-GB", { weekday: "long", day: "numeric" })}. Add a shift`}
+                            className="flex min-h-[32px] w-full cursor-grab items-center gap-1.5 rounded-lg border border-dashed bg-white px-2 text-left text-[12.5px] font-medium hover:bg-canvas active:cursor-grabbing"
+                            style={{ borderColor: role.color }}
+                          >
+                            <span className="h-2 w-2 flex-shrink-0 rounded-full" style={{ backgroundColor: role.color }} />
+                            <span className="min-w-0 flex-1 truncate">{role.name}</span>
+                            {missing > 1 && <span className="tnum flex-shrink-0 text-fg-2">×{missing}</span>}
+                          </button>
+                        ))}
+                      </div>
+                    ))}
+                    <div />
+                  </div>
+                )}
+
+                {visibleDays.some((d) => openOn(d).length > 0) && (
+                  <div className="grid border-b border-line" style={{ gridTemplateColumns: "200px repeat(7, minmax(100px, 1fr)) 72px" }}>
+                    <div className="flex flex-col justify-center px-4 py-2.5">
+                      <span className="text-sm font-semibold">Open shifts</span>
+                      <span className="text-xs text-fg-3">For anyone to pick up</span>
+                    </div>
+                    {visibleDays.map((day) => (
+                      <div key={toDateString(day)} className="flex flex-col justify-center gap-1 border-l border-line-soft p-1.5">
+                        {openOn(day).map((s) => {
+                          const role = roleOf(s);
+                          return (
+                            <button
+                              key={s.localId}
+                              type="button"
+                              onClick={() => openEditor(s.date, s)}
+                              aria-label={`Open shift, ${s.startTime} to ${s.endTime}${role ? `, ${role.name}` : ""}. Edit shift`}
+                              className={clsx("tnum w-full rounded-lg border px-2 py-1.5 text-left hover:brightness-[0.97]", SHIFT_CHIP_COLORS.AVAILABLE)}
+                            >
+                              <span className="block text-[12.5px] font-semibold leading-4">{s.startTime} – {s.endTime}</span>
+                              <span className="flex items-center gap-1.5 text-[11.5px] leading-[15px]">
+                                {role && <span className="h-2 w-2 flex-shrink-0 rounded-full" style={{ backgroundColor: role.color }} />}
+                                <span className="truncate">{role?.name ?? "Open"}</span>
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ))}
+                    <div />
+                  </div>
+                )}
+
                 {employees.map((emp) => {
+                  // While a role is dragged, the people who do it stand out
+                  const faded = !!dragRole && someoneDoes(dragRole) && !canDo(emp, dragRole.id);
+                  const ownRole = roleById.get(emp.categoryId ?? "");
                   const weekShifts = visibleDays.flatMap((d) => getShiftsForCell(emp.id, toDateString(d)));
                   return (
-                    <div key={emp.id} className="grid border-b border-line-soft" style={{ gridTemplateColumns: "200px repeat(7, minmax(100px, 1fr)) 72px" }}>
+                    <div key={emp.id} className={clsx("grid border-b border-line-soft transition-opacity", faded && "opacity-40")} style={{ gridTemplateColumns: "200px repeat(7, minmax(100px, 1fr)) 72px" }}>
                       <div className="flex min-w-0 items-center gap-2.5 px-4 py-2">
-                        <Avatar userId={emp.id} firstName={emp.firstName} lastName={emp.lastName} />
+                        {/* With roles, colour on the rota means the role, so initials stay neutral */}
+                        <Avatar userId={emp.id} firstName={emp.firstName} lastName={emp.lastName} className={clsx(roles?.length && "!bg-line-soft !text-fg-2")} />
                         <div className="min-w-0">
                           <PersonLink userId={emp.id} className="block truncate text-sm font-medium">
                             {emp.firstName} {emp.lastName}
                           </PersonLink>
-                          {emp.location && (
-                            <div className={clsx("truncate text-xs", visiting(emp) ? "text-iris" : "text-fg-3")}>
-                              {visiting(emp) ? `Visiting · ${emp.location.name}` : emp.location.name}
+                          {(ownRole || emp.location) && (
+                            <div className={clsx("truncate text-xs", visiting(emp) && emp.location ? "text-iris" : "text-fg-3")}>
+                              {[ownRole?.name, emp.location && (visiting(emp) ? `Visiting · ${emp.location.name}` : !ownRole && emp.location.name)].filter(Boolean).join(" · ")}
                             </div>
                           )}
                         </div>
@@ -1125,11 +1306,17 @@ export function RotaBuilderPage() {
                             onDragLeave={() => setDragOverCell(null)}
                             onDrop={(e) => {
                               e.preventDefault();
-                              handleDrop(emp.id, dateStr);
+                              if (dragRole) {
+                                giveRole(dragRole, emp.id, dateStr);
+                                setDragRole(null);
+                                setDragOverCell(null);
+                              } else handleDrop(emp.id, dateStr);
                             }}
                           >
                             {shifts.map((s) => {
                               const issues = warningsFor(s.localId);
+                              const role = roleOf(s);
+                              const look = chipLook(s, role ?? noRole);
                               return (
                               <button
                                 key={s.localId}
@@ -1145,17 +1332,18 @@ export function RotaBuilderPage() {
                                 onClick={() => openEditor(dateStr, s)}
                                 className={clsx(
                                   "tnum relative w-full cursor-grab rounded-lg border px-2 py-1.5 text-left transition-[filter] hover:brightness-[0.97] active:cursor-grabbing",
-                                  chipClass(s),
+                                  look.className,
                                   issues.length > 0 && "outline outline-[1.5px] outline-offset-[-1.5px] outline-bad",
                                   editingShift?.shift?.localId === s.localId && "ring-2 ring-iris ring-offset-2",
                                 )}
+                                style={look.style}
                                 title={issues.length ? issues.join(" · ") : s.crossStoreStatus === "PENDING" ? `Waiting for their home ${term.store} manager to approve` : s.notes || undefined}
-                                aria-label={`${emp.firstName} ${emp.lastName}, ${s.startTime} to ${s.endTime}${issues.length ? `. ${issues.join(", ")}` : ""}. Edit shift`}
+                                aria-label={`${emp.firstName} ${emp.lastName}, ${s.startTime} to ${s.endTime}${role ? `, ${role.name}` : ""}${issues.length ? `. ${issues.join(", ")}` : ""}. Edit shift`}
                               >
                                 <span className="block text-[12.5px] font-semibold leading-4">{s.startTime} – {s.endTime}</span>
                                 <span className={clsx("flex items-center gap-1 truncate text-[11.5px] leading-[15px]", issues.length && "font-medium text-bad")}>
                                   {issues.length > 0 && <AlertTriangle className="h-3 w-3 flex-shrink-0" aria-hidden="true" />}
-                                  <span className="truncate">{issues[0] ?? chipDetail(s)}</span>
+                                  <span className="truncate">{issues[0] ?? chipDetail(s, role)}</span>
                                 </span>
                               </button>
                               );
@@ -1228,6 +1416,10 @@ export function RotaBuilderPage() {
             onEdit={(date, s) => openEditor(date, s)}
             targetFor={targetFor}
             warningsFor={warningsFor}
+            roleOf={roleOf}
+            noRole={noRole}
+            roleCover={roleCover}
+            onNeed={(date, role) => openEditor(date, undefined, null, role)}
           />
         )}
       </div>
@@ -1328,56 +1520,30 @@ export function RotaBuilderPage() {
         </form>
       </Modal>
 
-      {/* How many people the store wants each day */}
       <Modal
-        open={!!editingTargets}
-        onClose={() => setEditingTargets(null)}
+        open={showTargets && !!store}
+        onClose={() => setShowTargets(false)}
         title="Staffing targets"
-        description={store ? `People wanted on each day at ${store.name}` : undefined}
+        description={store ? `People wanted each day at ${store.name}. Changes save themselves.` : undefined}
         footer={
-          <div className="ml-auto flex gap-2">
-            <Button variant="secondary" type="button" onClick={() => setEditingTargets(null)}>Cancel</Button>
-            <Button
-              type="button"
-              loading={setStaffTargets.isPending}
-              onClick={() =>
-                store && editingTargets && setStaffTargets.mutate({ id: store.id, staffTargets: editingTargets }, { onSuccess: () => setEditingTargets(null) })
-              }
-            >
-              Save targets
-            </Button>
-          </div>
+          <Button className="ml-auto" type="button" onClick={() => setShowTargets(false)}>
+            Done
+          </Button>
         }
       >
-        <div className="grid grid-cols-7 gap-1.5">
-          {WEEKDAYS.map((d, i) => (
-            <label key={d} className="flex flex-col items-center gap-1.5">
-              <span className="text-[12px] font-medium text-fg-3">{d}</span>
-              <input
-                type="number"
-                inputMode="numeric"
-                min={0}
-                max={99}
-                value={editingTargets?.[i] ?? 0}
-                onChange={(e) =>
-                  setEditingTargets((t) => t && t.map((n, j) => (j === i ? Math.max(0, Math.min(99, Number(e.target.value) || 0)) : n)))
-                }
-                className="tnum h-11 w-full rounded-control border border-line-strong text-center text-[15px] font-semibold outline-none focus:border-iris focus:ring-[3px] focus:ring-iris-tint"
-              />
-            </label>
-          ))}
-        </div>
+        {store && <PeopleEachDay key={store.id} store={store} bare />}
         <p className="mt-3 text-[13px] text-fg-3">Days below their target show in red on the rota. Leave a day at 0 for no target.</p>
       </Modal>
 
       <ShiftSheet
         open={!!editingShift}
         onClose={() => setEditingShift(null)}
-        title={editingShift?.shift ? "Edit shift" : "Add shift"}
+        title={editingShift?.shift ? "Edit shift" : editingShift?.role ? `Add ${editingShift.role.name} shift` : "Add shift"}
         statusChoice
         noneLabel="Open shift"
         people={employees}
         stores={storeOptions(locations)}
+        roles={roles}
         localRotaId={selectedRotaId}
         localShifts={
           editingShift
@@ -1394,16 +1560,19 @@ export function RotaBuilderPage() {
                 userId: editingShift.shift.userId || "",
                 location: editingShift.shift.location || "",
                 notes: editingShift.shift.notes || "",
+                categoryId: editingShift.shift.categoryId || "",
                 status: editingShift.shift.status,
               }
             : {
                 date: editingShift?.date ?? "",
-                startTime: "09:00",
-                endTime: "17:00",
+                startTime: (editingShift?.role && usualTimes(editingShift.role, editingShift.date)?.startTime) || "09:00",
+                endTime: (editingShift?.role && usualTimes(editingShift.role, editingShift.date)?.endTime) || "17:00",
                 userId: editingShift?.userId ?? "",
                 location: selectedRota?.location?.name || "",
                 notes: "",
-                status: editingShift?.userId ? "ASSIGNED" : "AVAILABLE",
+                categoryId: editingShift?.role?.id ?? "",
+                // For a needed role the first thing is who, so it isn't an open shift yet
+                status: editingShift?.userId || editingShift?.role ? "ASSIGNED" : "AVAILABLE",
               }
         }
         onSubmit={onSaveShift}
@@ -1467,10 +1636,15 @@ interface MobileDayViewProps {
   onEdit: (date: string, s: LocalShift) => void;
   targetFor: (d: Date) => number;
   warningsFor: (localId: string) => string[];
+  roleOf: (s: LocalShift) => JobRole | undefined;
+  // The colour for shifts without a role, where there are roles
+  noRole?: { color: string };
+  roleCover: (d: Date) => { asked: number; open: number; gaps: Gap[]; missing: number };
+  onNeed: (date: string, role: JobRole) => void;
 }
 
 // Phone layout for the rota: pick a day, see who's on grouped by part of the day, tap to edit
-function MobileDayView({ days, weeks, dayIndex, setDayIndex, shiftsOn, employeeById, weekLabel, onAdd, onEdit, targetFor, warningsFor }: MobileDayViewProps) {
+function MobileDayView({ days, weeks, dayIndex, setDayIndex, shiftsOn, employeeById, weekLabel, onAdd, onEdit, targetFor, warningsFor, roleOf, noRole, roleCover, onNeed }: MobileDayViewProps) {
   const day = days[dayIndex];
   if (!day) return null;
   const weekIdx = Math.floor(dayIndex / 7);
@@ -1481,6 +1655,7 @@ function MobileDayView({ days, weeks, dayIndex, setDayIndex, shiftsOn, employeeB
   // The mini bars cover the day's own hours, not a fixed 6–23
   const { lo, hi } = fitHours(shifts.map((s) => ({ start: toHours(s.startTime), end: toHours(s.startTime) + shiftHours(s.startTime, s.endTime) })));
   const target = targetFor(day);
+  const cover = roleCover(day);
   const groups = (["Morning", "Afternoon", "Evening"] as const)
     .map((label) => ({ label, shifts: shifts.filter((s) => partOfDay(s.startTime) === label) }))
     .filter((g) => g.shifts.length > 0);
@@ -1513,12 +1688,13 @@ function MobileDayView({ days, weeks, dayIndex, setDayIndex, shiftsOn, employeeB
             const selected = idx === dayIndex;
             const count = new Set(shiftsOn(toDateString(d)).filter((s) => s.userId).map((s) => s.userId)).size;
             const short = targetFor(d) > 0 && count < targetFor(d);
+            const missing = roleCover(d).missing;
             return (
               <button
                 key={d.toISOString()}
                 onClick={() => setDayIndex(idx)}
                 aria-pressed={selected}
-                aria-label={`${d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric" })}, ${count} people`}
+                aria-label={`${d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric" })}, ${count} people${missing ? `, ${missing} still needed` : ""}`}
                 className={clsx(
                   "flex h-16 flex-col items-center justify-center rounded-xl border",
                   selected ? "border-ink bg-ink text-white" : "border-line bg-white text-fg",
@@ -1526,10 +1702,14 @@ function MobileDayView({ days, weeks, dayIndex, setDayIndex, shiftsOn, employeeB
               >
                 <span className="text-[11px] font-medium opacity-70">{d.toLocaleDateString("en-GB", { weekday: "narrow" })}</span>
                 <span className="text-base font-semibold leading-5">{d.getDate()}</span>
+                {missing > 0 ? (
+                  <span className={clsx("text-[11px] font-semibold", selected ? "text-warn-light" : "text-warn-ink")}>{missing} short</span>
+                ) : (
                 <span className={clsx("text-[11px]", short ? (selected ? "font-semibold text-[#ffb4a8]" : "font-semibold text-bad") : "opacity-70")}>
                   {count}
                   {targetFor(d) > 0 ? `/${targetFor(d)}` : ""} on
                 </span>
+                )}
               </button>
             );
           })}
@@ -1552,6 +1732,30 @@ function MobileDayView({ days, weeks, dayIndex, setDayIndex, shiftsOn, employeeB
         </button>
       </div>
 
+      {cover.missing > 0 && (
+        <section>
+          <h3 className="px-1 pb-1.5 text-[13px] font-medium text-fg-2">Still needed</h3>
+          <div className="flex flex-col gap-2">
+            {cover.gaps.map(({ role, missing }) => (
+              <button
+                key={role.id}
+                type="button"
+                onClick={() => onNeed(dateStr, role)}
+                className="flex min-h-[52px] items-center gap-2.5 rounded-card border-[1.5px] border-dashed bg-white px-4 text-left active:bg-line-soft"
+                style={{ borderColor: role.color }}
+              >
+                <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: role.color }} />
+                <span className="min-w-0 flex-1 truncate text-[16px]">
+                  {role.name}
+                  {missing > 1 && <span className="tnum text-fg-3"> ×{missing}</span>}
+                </span>
+                <span className="text-[15px] font-medium text-iris">Choose</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
       {groups.length === 0 ? (
         <div className="rounded-card border border-line bg-white shadow-card">
           <EmptyState icon={CalendarPlus} title="No shifts yet" description="Add the first shift for this day." />
@@ -1568,6 +1772,7 @@ function MobileDayView({ days, weeks, dayIndex, setDayIndex, shiftsOn, employeeB
                 const start = toHours(s.startTime);
                 const len = shiftHours(s.startTime, s.endTime);
                 const issues = warningsFor(s.localId);
+                const role = roleOf(s);
                 return (
                   <button
                     key={s.localId}
@@ -1578,7 +1783,7 @@ function MobileDayView({ days, weeks, dayIndex, setDayIndex, shiftsOn, employeeB
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium">{emp ? `${emp.firstName} ${emp.lastName}` : "Open shift"}</span>
                       <span className={clsx("tnum block text-[13px]", issues.length ? "font-medium text-bad" : "text-fg-3")}>
-                        {s.startTime} – {s.endTime} · {issues[0] ?? chipDetail(s)}
+                        {s.startTime} – {s.endTime} · {issues[0] ?? chipDetail(s, role)}
                       </span>
                     </span>
                     <span className="relative h-2 w-24 flex-shrink-0 rounded-full bg-line-soft">
@@ -1587,7 +1792,7 @@ function MobileDayView({ days, weeks, dayIndex, setDayIndex, shiftsOn, employeeB
                           "absolute inset-y-0 rounded-full",
                           s.crossStoreStatus === "PENDING" ? "bg-warn-line" : s.status === "ADDITIONAL" ? "bg-ok" : s.status === "AVAILABLE" ? "bg-line-strong" : "bg-iris",
                         )}
-                        style={{ left: `${((start - lo) / (hi - lo)) * 100}%`, width: `${(Math.min(len, hi - start) / (hi - lo)) * 100}%` }}
+                        style={{ ...(noRole && s.userId && s.crossStoreStatus !== "PENDING" ? { backgroundColor: (role ?? noRole).color } : {}), left: `${((start - lo) / (hi - lo)) * 100}%`, width: `${(Math.min(len, hi - start) / (hi - lo)) * 100}%` }}
                       />
                     </span>
                   </button>

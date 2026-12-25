@@ -2,10 +2,14 @@ import { AppError } from "../lib/errors.js";
 import { RequestHandler } from "express";
 import * as crossStore from "../services/crossStore.service.js";
 
-// Only show each shift's staff category to people allowed to see it
-async function withVisibleCategory<T extends { user?: Parameters<typeof redactCategory>[1] | null }>(req: Request, shift: T): Promise<T> {
+type SeenRole = { id: string; name: string; color: string } | null;
+// Only show each shift's role to people allowed to see it
+async function withVisibleCategory<T extends { user?: Parameters<typeof redactCategory>[1] | null; categoryId?: string | null; category?: SeenRole }>(req: Request, shift: T): Promise<T> {
   const access = await getAccess(req);
-  return shift.user ? { ...shift, user: redactCategory(access, shift.user) } : shift;
+  const user = shift.user ? { user: redactCategory(access, shift.user) } : {};
+  if (access.hasRoles && access.role !== "EMPLOYEE") return { ...shift, ...user };
+  // Assistant managers see its colour
+  return { ...shift, ...user, categoryId: null, category: access.hasRoles && access.isAssistantManager && shift.category ? { id: "", name: "", color: shift.category.color } : null };
 }
 import * as shiftService from "../services/shift.service.js";
 import { param } from "../lib/params.js";
@@ -85,7 +89,20 @@ export const getWhoIsOn: RequestHandler = async (req, res, next) => {
   try {
     const date = typeof req.query.date === "string" ? req.query.date : "";
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new AppError(400, "Choose a day");
-    res.json(await shiftService.getWhoIsOn(req.user!.userId, date));
+    res.json(await shiftService.getTeamShifts(req.user!.userId, date, date));
+  } catch (err) {
+    next(err);
+  }
+};
+
+// GET /shifts/team?from=YYYY-MM-DD&to=YYYY-MM-DD: the same over a week or a month, for the calendar
+export const getTeamShifts: RequestHandler = async (req, res, next) => {
+  try {
+    const [from, to] = [req.query.from, req.query.to].map((d) => (typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : ""));
+    const days = (Date.parse(to) - Date.parse(from)) / 86_400_000;
+    // Six weeks is the longest a month on the calendar gets
+    if (!(days >= 0 && days <= 42)) throw new AppError(400, "Choose up to six weeks");
+    res.json(await shiftService.getTeamShifts(req.user!.userId, from, to));
   } catch (err) {
     next(err);
   }

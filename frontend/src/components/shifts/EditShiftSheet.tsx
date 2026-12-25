@@ -3,6 +3,7 @@ import { ShiftSheet } from "./ShiftSheet";
 import { useUpdateShift, useDeleteShift } from "../../hooks/useRotas";
 import { useLocations } from "../../hooks/useLocations";
 import { usePermissions } from "../../hooks/usePermissions";
+import { useRoles } from "../../hooks/useRoles";
 import { confirmAction } from "../../lib/confirm";
 import * as userApi from "../../api/user.api";
 import { STAFF_ROLES } from "../../types";
@@ -10,7 +11,8 @@ import type { Shift } from "../../types";
 
 // Changing or deleting one published shift, from the calendar or the phone's Schedule
 export function EditShiftSheet({ shift, onClose }: { shift: Shift | null; onClose: () => void }) {
-  const { storeOptions } = usePermissions();
+  const { storeOptions, isManager } = usePermissions();
+  const { data: roles } = useRoles(isManager);
   const { data: employees } = useQuery({ queryKey: ["users", "EMPLOYEE"], queryFn: () => userApi.listUsers(STAFF_ROLES) });
   const { data: locations } = useLocations();
   const updateShift = useUpdateShift();
@@ -25,6 +27,7 @@ export function EditShiftSheet({ shift, onClose }: { shift: Shift | null; onClos
       // Keep the current person choosable even if they're outside the visible staff list
       people={[...(employees ?? []), ...(shift?.user && !employees?.some((e) => e.id === shift.userId) ? [shift.user] : [])]}
       stores={storeOptions(locations)}
+      roles={roles}
       selfKey={shift?.id}
       initial={
         shift
@@ -35,6 +38,7 @@ export function EditShiftSheet({ shift, onClose }: { shift: Shift | null; onClos
               userId: shift.userId || "",
               location: shift.location || "",
               notes: shift.notes || "",
+              categoryId: shift.categoryId || "",
               status: shift.status,
             }
           : {}
@@ -44,7 +48,7 @@ export function EditShiftSheet({ shift, onClose }: { shift: Shift | null; onClos
         updateShift.mutate(
           {
             id: shift!.id,
-            data: { date: v.date || undefined, startTime: v.startTime, endTime: v.endTime, userId: v.userId || null, location: v.location, notes: v.notes, status: v.status },
+            data: { date: v.date || undefined, startTime: v.startTime, endTime: v.endTime, userId: v.userId || null, location: v.location, notes: v.notes, ...(roles?.length ? { categoryId: v.categoryId || null } : {}), status: v.status },
           },
           { onSuccess: onClose },
         )

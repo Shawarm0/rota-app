@@ -195,10 +195,10 @@ export function DeleteBusinessModal({ business, onClose, onDeleted }: { business
     <Modal open={!!business} onClose={close} title={`Delete ${business?.name ?? "business"}`}>
       <form onSubmit={(e) => { e.preventDefault(); onDelete(); }} className="flex flex-col gap-4">
         <div className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-3 text-[13px] text-red-800">
-          <p className="font-semibold">This permanently deletes the business and everything in it.</p>
+          <p className="font-semibold">Everyone in it is signed out and it disappears from Rota.</p>
           <p className="mt-1">
-            {people} {people === 1 ? "person" : "people"} and their logins, {stores} {stores === 1 ? "store" : "stores"}, and
-            every rota, shift, holiday, swap, notification, category, template and activity entry. It cannot be undone.
+            That's {people} {people === 1 ? "person" : "people"}, {stores} {stores === 1 ? "store" : "stores"} and every rota. It stays in the bin for
+            30 days, so you can put it all back. After that it's gone for good.
           </p>
         </div>
         <Input

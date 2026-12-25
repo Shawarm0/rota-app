@@ -9,6 +9,7 @@ import { Menu } from "../../components/ui/Menu";
 import { ListSkeleton } from "../../components/ui/Skeleton";
 import { confirmAction } from "../../lib/confirm";
 import { usePersonActions } from "../../components/admin/usePersonActions";
+import { SignInSection } from "../../components/admin/SignInSection";
 import { ActivityList } from "../../components/admin/AdminParts";
 import { roleBadge, roleText, whenText } from "../../lib/adminFormat";
 import { useAdminPerson, useEndSession } from "../../hooks/useAdmin";
@@ -122,7 +123,7 @@ export function AdminPersonPage() {
               <Row label="Manages too">{p.storeAccess.map((a) => `${a.location.name}${a.canEdit ? "" : " (view only)"}`).join(", ")}</Row>
             )}
             {p.category && (
-              <Row label="Colour group">
+              <Row label="Main role">
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-2.5 w-2.5 rounded-full" style={{ background: p.category.color }} /> {p.category.name}
                 </span>
@@ -136,6 +137,8 @@ export function AdminPersonPage() {
             <Row label="Calendar feed">{p.hasCalendarFeed ? "On" : "Off"}</Row>
           </dl>
         </Card>
+
+        <SignInSection p={p} menu={items} onReset={() => actions.resetPassword(p)} />
 
         <Card padding={false} className="overflow-hidden">
           <CardHeader

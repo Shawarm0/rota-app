@@ -3,6 +3,7 @@ import crypto from "crypto";
 import { Role } from "@prisma/client";
 import prisma from "../lib/db.js";
 import { assertEmailFree } from "../lib/email.js";
+import { assertRoom } from "./plan.service.js";
 import { notFinished, ukNow } from "../lib/ukTime.js";
 import { teamAtStores } from "../lib/storeScope.js";
 import { hashPassword, verifyPassword } from "../lib/password.js";
@@ -31,9 +32,6 @@ export async function createUser(input: CreateUserInput, creatorRole: Role, crea
   if (input.role === "MANAGER" && creatorRole !== "OWNER" && creatorRole !== "SYSTEM_ADMIN") {
     throw new ForbiddenError(`Only the owner can add ${term.store} managers`);
   }
-  if (input.role === "EMPLOYEE" && creatorRole === "SYSTEM_ADMIN") {
-    throw new ForbiddenError("Only managers can create employees");
-  }
   // Another system admin: no business or store
   const isAdmin = input.role === "SYSTEM_ADMIN";
   if (isAdmin && creatorRole !== "SYSTEM_ADMIN") {
@@ -44,9 +42,17 @@ export async function createUser(input: CreateUserInput, creatorRole: Role, crea
   if (!businessId && !isAdmin) {
     throw new AppError(400, "Business ID is required");
   }
+  // The system admin picks the business, so what a manager's own store settles is checked here
+  if (creatorRole === "SYSTEM_ADMIN" && businessId) {
+    const business = await prisma.business.findUnique({ where: { id: businessId }, select: { sharedStaff: true } });
+    if (!business) throw new NotFoundError("Business");
+    if (input.role === "EMPLOYEE" && business.sharedStaff) input = { ...input, locationId: undefined };
+    else if ((input.role === "MANAGER" || input.role === "EMPLOYEE") && !input.locationId) throw new AppError(400, `Choose their ${term.store}`);
+  }
   if (businessId) await assertBelongsToBusiness(businessId, input.locationId, input.categoryId);
   if (input.role === "MANAGER") await assertStoreHasNoManager(input.locationId);
 
+  await assertRoom(businessId);
   await assertEmailFree(input.email);
 
   const passwordHash = await hashPassword(input.password);
@@ -74,6 +80,7 @@ export async function createUser(input: CreateUserInput, creatorRole: Role, crea
       location: { select: { id: true, name: true } },
       categoryId: true,
       category: { select: { id: true, name: true, color: true } },
+      alsoRoles: { select: { categoryId: true } },
       active: true,
       createdAt: true,
     },
@@ -101,6 +108,7 @@ export async function listUsers(businessId: string | null, roles?: Role[], locat
       location: { select: { id: true, name: true } },
       categoryId: true,
       category: { select: { id: true, name: true, color: true } },
+      alsoRoles: { select: { categoryId: true } },
       active: true,
       phone: true,
       createdAt: true,
@@ -126,6 +134,7 @@ export async function getUser(id: string) {
       location: { select: { id: true, name: true } },
       categoryId: true,
       category: { select: { id: true, name: true, color: true } },
+      alsoRoles: { select: { categoryId: true } },
       active: true,
       createdAt: true,
     },
@@ -150,7 +159,7 @@ export async function updateUser(
 ) {
   const target = await prisma.user.findUnique({
     where: { id },
-    select: { role: true, businessId: true, locationId: true, category: { select: { locationId: true } } },
+    select: { role: true, businessId: true, locationId: true },
   });
   if (!target) throw new NotFoundError("User");
   if (data.role && target.role !== "EMPLOYEE" && target.role !== "MANAGER") {
@@ -175,10 +184,6 @@ export async function updateUser(
   }
 
   const { storeAccess, workStoreIds, ...fields } = data;
-  // Moving to another store drops a category that belongs to the old one
-  if (fields.categoryId === undefined && target.category && target.category.locationId !== locationId) {
-    fields.categoryId = null;
-  }
   return prisma.$transaction(async (tx) => {
     if (role !== "MANAGER" || storeAccess) {
       await tx.storeAccess.deleteMany({ where: { userId: id } });
@@ -196,6 +201,8 @@ export async function updateUser(
       // Their new home store is no longer an "also works at" store
       await tx.userWorkStore.deleteMany({ where: { userId: id, locationId } });
     }
+    // Their new main role is no longer one they can "also" do
+    if (fields.categoryId) await tx.userAlsoRole.deleteMany({ where: { userId: id, categoryId: fields.categoryId } });
     return tx.user.update({
       where: { id },
       // Store managers aren't also assistant managers
@@ -217,6 +224,7 @@ const userSelect = {
   location: { select: { id: true, name: true } },
   categoryId: true,
   category: { select: { id: true, name: true, color: true } },
+      alsoRoles: { select: { categoryId: true } },
   active: true,
   storeAccess: { select: { locationId: true, canEdit: true } },
       workStores: { select: { locationId: true } },
@@ -241,13 +249,8 @@ async function assertBelongsToBusiness(businessId: string, locationId?: string |
     const count = await prisma.location.count({ where: { businessId, id: { in: locationIds } } });
     if (count !== new Set(locationIds).size) throw new AppError(400, `Unknown ${term.store}`);
   }
-  // A category belongs to one store, so it can only be given to staff at that store; a business-wide one
-  // (staff shared across sites) can be given to anyone
-  // Staff shared across sites can have any of the business's categories
-  const shared = (await prisma.business.findUnique({ where: { id: businessId }, select: { sharedStaff: true } }))?.sharedStaff;
-  const fits = shared ? [{}] : locationId ? [{ locationId }, { locationId: null }] : [{ locationId: null }];
-  if (categoryId && !(await prisma.category.count({ where: { businessId, id: categoryId, OR: fits } }))) {
-    throw new AppError(400, `That category belongs to a different ${term.store}`);
+  if (categoryId && !(await prisma.category.count({ where: { businessId, id: categoryId } }))) {
+    throw new AppError(400, "That role no longer exists");
   }
 }
 
@@ -269,6 +272,8 @@ export async function disableUser(id: string) {
 }
 
 export async function enableUser(id: string) {
+  const user = await prisma.user.findUnique({ where: { id }, select: { businessId: true, active: true } });
+  if (user && !user.active) await assertRoom(user.businessId);
   return prisma.user.update({
     where: { id },
     data: { active: true },
@@ -276,18 +281,8 @@ export async function enableUser(id: string) {
   });
 }
 
-export async function deleteUser(id: string, callerRole: Role) {
-  const user = await prisma.user.findUnique({ where: { id } });
-  if (!user) throw new NotFoundError("User");
-  if (callerRole !== "SYSTEM_ADMIN") {
-    throw new ForbiddenError("Only system admins can delete users");
-  }
-  if (user.role === "SYSTEM_ADMIN") {
-    throw new ForbiddenError("Cannot delete a system admin");
-  }
-
-  await prisma.$transaction((tx) => removeUser(tx, id));
-}
+// Past undoing: for someone already in the bin
+export const removeForGood = (id: string) => prisma.$transaction((tx) => removeUser(tx, id));
 
 // Everything that's theirs goes (photo, availability, pay rates and clocked hours with them); their
 // shifts stay on the rota as open shifts
@@ -407,17 +402,34 @@ export async function changePassword(userId: string, currentPassword: string, ne
   });
 }
 
+interface NavLayout {
+  order: string[];
+  hidden: string[];
+  groups?: { id: string; label: string; items: string[] }[];
+}
+
+// Each page once, in one category
+function tidyNavLayout({ order, hidden, groups }: NavLayout) {
+  const placed = new Set<string>();
+  const once = (to: string) => !placed.has(to) && !!placed.add(to);
+  return {
+    order: [...new Set(order)],
+    hidden: [...new Set(hidden)],
+    ...(groups ? { groups: groups.filter((g, i) => groups.findIndex((x) => x.id === g.id) === i).map((g) => ({ ...g, items: g.items.filter(once) })) } : {}),
+  };
+}
+
 // Someone changing their own name, phone number or which phone alerts they get
 export async function updateProfile(
   userId: string,
-  data: { firstName?: string; lastName?: string; phone?: string | null; mutedAlerts?: string[]; navLayout?: { order: string[]; hidden: string[] } | null },
+  data: { firstName?: string; lastName?: string; phone?: string | null; mutedAlerts?: string[]; navLayout?: NavLayout | null },
 ) {
   const { navLayout, ...rest } = data;
   return prisma.user.update({
     where: { id: userId },
     data: {
       ...rest,
-      ...(navLayout !== undefined ? { navLayout: navLayout === null ? Prisma.DbNull : { order: [...new Set(navLayout.order)], hidden: [...new Set(navLayout.hidden)] } } : {}),
+      ...(navLayout !== undefined ? { navLayout: navLayout === null ? Prisma.DbNull : tidyNavLayout(navLayout) } : {}),
       ...(data.phone !== undefined ? { phone: data.phone?.trim() || null } : {}),
       ...(data.mutedAlerts ? { mutedAlerts: [...new Set(data.mutedAlerts)] } : {}),
     },

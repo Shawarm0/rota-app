@@ -1,11 +1,16 @@
 import prisma from "../lib/db.js";
-import { ConflictError, NotFoundError } from "../lib/errors.js";
+import { AppError, ConflictError, NotFoundError } from "../lib/errors.js";
+import { term } from "../lib/terms.js";
 
 export async function createLocation(businessId: string, name: string) {
   const existing = await prisma.location.findUnique({
     where: { businessId_name: { businessId, name } },
   });
   if (existing) throw new ConflictError("A location with this name already exists");
+  const business = await prisma.business.findUnique({ where: { id: businessId }, select: { features: true, _count: { select: { locations: true } } } });
+  if (business?._count.locations && !business.features.includes("MULTI_STORE")) {
+    throw new AppError(403, `This plan covers one ${term.store}`, "NOT_IN_PLAN");
+  }
 
   return prisma.location.create({
     data: { name, businessId },
@@ -19,7 +24,7 @@ export async function listLocations(businessId: string | null) {
     where: { businessId },
     orderBy: { name: "asc" },
     // With the business's rota length, so a change the owner makes reaches managers already signed in
-    include: { _count: { select: { users: true } }, business: { select: { rotaWeeks: true } } },
+    include: { _count: { select: { users: { where: { deletedAt: null } } } }, business: { select: { rotaWeeks: true } } },
   });
 }
 

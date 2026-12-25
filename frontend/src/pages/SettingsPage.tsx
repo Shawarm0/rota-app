@@ -3,6 +3,7 @@ import { useLocation } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { useMutation } from "@tanstack/react-query";
 import { Bell, Building2, CalendarDays, CalendarRange, Check, Copy, KeyRound, LogOut, Moon, RefreshCw, ShieldCheck, Smartphone, User as UserIcon } from "lucide-react";
+import { TwoStepCard } from "../components/settings/TwoStep";
 import { PlaceWordCard } from "../components/settings/PlaceWordCard";
 import { RotaLengthCard } from "../components/settings/RotaLengthCard";
 import { IphoneAppCard } from "../components/settings/IphoneAppCard";
@@ -42,6 +43,7 @@ const SECTIONS = [
   { id: "calendar", label: "Calendar feed", icon: CalendarDays },
   { id: "appearance", label: "Appearance", icon: Moon },
   { id: "password", label: "Password", icon: KeyRound },
+  { id: "two-step", label: "Two-step sign-in", icon: Smartphone },
   { id: "privacy", label: "Privacy", icon: ShieldCheck },
 ];
 
@@ -53,6 +55,7 @@ function SettingsPageDesktop() {
   const setsRotas = isOwner || user?.role === "MANAGER";
   const sections = (isSystemAdmin ? SECTIONS.filter((s) => s.id !== "notifications" && s.id !== "calendar") : SECTIONS)
     .filter((s) => s.id !== "business" || isOwner)
+    .filter((s) => s.id !== "two-step" || isSystemAdmin)
     .filter((s) => s.id !== "rotas" || setsRotas)
     // Only inside the iOS app, for someone with shifts
     .filter((s) => s.id !== "iphone" || (inIosApp() && !isSystemAdmin));
@@ -126,6 +129,7 @@ function SettingsPageDesktop() {
           {!isSystemAdmin && <CalendarFeedCard />}
           <AppearanceCard />
           <PasswordCard />
+          {isSystemAdmin && <TwoStepCard />}
           <PrivacyCard />
           <Card padding={false} className="lg:hidden">
             <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-5">

@@ -4,11 +4,11 @@ import { toast } from "../components/ui/Toast";
 import { openSignInAs } from "../lib/openSignInAs";
 import { term } from "../lib/terms";
 
-const errorText = (err: unknown, fallback: string) =>
+export const errorText = (err: unknown, fallback: string) =>
   (err as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message || fallback;
 
 // After any admin change, everything admin-wide and the people/business lists are refreshed
-function useRefresh() {
+export function useRefresh() {
   const qc = useQueryClient();
   return () => {
     qc.invalidateQueries({ queryKey: ["admin"] });
@@ -19,6 +19,52 @@ function useRefresh() {
 
 export function useAdminOverview() {
   return useQuery({ queryKey: ["admin", "overview"], queryFn: adminApi.getOverview, refetchInterval: 60_000 });
+}
+
+export function useAdminLastUsed() {
+  return useQuery({ queryKey: ["admin", "last-used"], queryFn: adminApi.getLastUsed });
+}
+
+export function useAnnouncementReads() {
+  return useQuery({ queryKey: ["admin", "announcement-reads"], queryFn: adminApi.getAnnouncementReads });
+}
+
+export function useSetPaused() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: ({ id, paused }: { id: string; paused: boolean }) => adminApi.setPaused(id, paused),
+    onSuccess: (b) => {
+      refresh();
+      toast(b.pausedAt ? `${b.name} is paused` : `${b.name} is back on`, "success");
+    },
+    onError: (err) => toast(errorText(err, "Couldn't change that"), "error"),
+  });
+}
+
+export function useSetNotes() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: ({ id, notes }: { id: string; notes: string }) => adminApi.setNotes(id, notes),
+    onSuccess: () => {
+      refresh();
+      toast("Notes saved", "success");
+    },
+    onError: (err) => toast(errorText(err, "Couldn't save the notes"), "error"),
+  });
+}
+
+const BULK_DONE: Record<adminApi.BulkAction, string> = { deactivate: "deactivated", reactivate: "reactivated", "sign-out": "signed out" };
+
+export function useBulkPeople() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: ({ ids, action }: { ids: string[]; action: adminApi.BulkAction }) => adminApi.bulkPeople(ids, action),
+    onSuccess: ({ count }, { action }) => {
+      refresh();
+      toast(count ? `${count} ${count === 1 ? "person" : "people"} ${BULK_DONE[action]}` : "There was no one to change", "success");
+    },
+    onError: (err) => toast(errorText(err, "Couldn't change them"), "error"),
+  });
 }
 
 export function useAdminActivity(filters: { businessId?: string; userId?: string; action?: string }) {

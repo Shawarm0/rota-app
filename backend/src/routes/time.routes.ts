@@ -1,6 +1,7 @@
 import { Router, type RequestHandler } from "express";
 import { authenticate } from "../middleware/auth.js";
 import { authorize } from "../middleware/authorize.js";
+import { requireFeature } from "../middleware/requireFeature.js";
 import { validate } from "../middleware/validate.js";
 import { auditLog } from "../middleware/auditLog.js";
 import { AppError } from "../lib/errors.js";
@@ -42,7 +43,7 @@ const storeList = (v: unknown) => (typeof v === "string" && v ? v.split(",").fil
 
 // ---------- Availability
 export const availabilityRoutes = Router();
-availabilityRoutes.use(authenticate);
+availabilityRoutes.use(authenticate, requireFeature("AVAILABILITY"));
 availabilityRoutes.get("/mine", handle(async (req, res) => res.json(await availability.mine(req.user!.userId))));
 availabilityRoutes.put(
   "/mine/weekly",
@@ -77,6 +78,10 @@ availabilityRoutes.get(
 // ---------- Pay
 export const payRoutes = Router();
 payRoutes.use(authenticate);
+// Pay rates are for both the payroll export and the rota's costs
+payRoutes.use("/rates", requireFeature("TIMESHEETS", "WAGES"));
+payRoutes.use(["/budget", "/estimate"], requireFeature("WAGES"));
+payRoutes.use("/clock-area", requireFeature("TIMESHEETS"));
 // Rates are for owners only
 payRoutes.get("/rates", authorize("OWNER"), handle(async (req, res) => res.json(await pay.listRates(req))));
 payRoutes.put(
@@ -120,7 +125,7 @@ payRoutes.post(
 
 // ---------- Clocking and timesheets (clocking itself isn't in the activity log: the entries are the record)
 export const timeRoutes = Router();
-timeRoutes.use(authenticate);
+timeRoutes.use(authenticate, requireFeature("TIMESHEETS"));
 timeRoutes.get("/me", handle(async (req, res) => res.json(await time.current(req.user!.userId, req.user!.businessId))));
 timeRoutes.post(
   "/clock-in",

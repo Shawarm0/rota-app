@@ -17,8 +17,16 @@ import {
   RenameBusinessModal,
   type OwnerForm,
 } from "../../components/admin/AdminDialogs";
+import { FeatureSwitches } from "../../components/admin/FeatureSwitches";
+import { FEATURES } from "../../lib/features";
+import { Select } from "../../components/ui/Select";
+import { useAdminPlans } from "../../hooks/useAdminTools";
+import { billingLine, billingTag, priceText } from "../../lib/billing";
+import { addDays, toDateString } from "../../lib/dateUtils";
 import { footerClass, whenText } from "../../lib/adminFormat";
 import { useBusinesses, useCreateBusiness } from "../../hooks/useBusinesses";
+import { usePauseBusiness } from "../../components/admin/usePauseBusiness";
+import { Badge } from "../../components/ui/Badge";
 import { useSignInAs } from "../../hooks/useAdmin";
 import type { BusinessSummary } from "../../api/business.api";
 import { Plus, MapPin, UserPlus, History, Pencil, Trash2, LogIn, Search, ArrowRight } from "lucide-react";
@@ -32,6 +40,7 @@ export function AdminBusinessesPage() {
   const { data: businesses, isLoading } = useBusinesses();
   const createBusiness = useCreateBusiness();
   const signInAs = useSignInAs();
+  const pause = usePauseBusiness();
   const [search, setSearch] = useState("");
   const [showNew, setShowNew] = useState(false);
   const [ownerFor, setOwnerFor] = useState<BusinessSummary | null>(null);
@@ -39,6 +48,12 @@ export function AdminBusinessesPage() {
   const [renaming, setRenaming] = useState<BusinessSummary | null>(null);
   const [deleting, setDeleting] = useState<BusinessSummary | null>(null);
   const businessForm = useForm<OwnerForm>();
+  // A new business starts on the basics; extras are switched on here
+  const [features, setFeatures] = useState<string[]>([]);
+  const allOn = features.length === FEATURES.length;
+  const { data: planData } = useAdminPlans();
+  const [planId, setPlanId] = useState("");
+  const [trialDays, setTrialDays] = useState("0");
 
   const shown = (businesses ?? []).filter((b) =>
     `${b.name} ${b.users.map((o) => `${o.firstName} ${o.lastName} ${o.email}`).join(" ")} ${b.locations.map((l) => l.name).join(" ")}`
@@ -54,6 +69,7 @@ export function AdminBusinessesPage() {
       { label: "Add owner", icon: UserPlus, onSelect: () => setOwnerFor(b) },
       { label: "Activity", icon: History, onSelect: () => setActivityFor(b) },
       { label: "Rename", icon: Pencil, onSelect: () => setRenaming(b) },
+      pause.item(b),
       { label: "Delete business", icon: Trash2, onSelect: () => setDeleting(b), danger: true },
     ];
   };
@@ -103,6 +119,12 @@ export function AdminBusinessesPage() {
                         <Link to={`/admin/businesses/${b.id}`} className="text-[15px] font-semibold hover:underline">
                           {b.name}
                         </Link>
+                        {b.pausedAt && <Badge variant="yellow" className="ml-2">Paused</Badge>}
+                        {b.plan && (
+                          <span title={billingLine({ status: b.billing, trialEndsOn: b.trialEndsOn, paidUntil: b.paidUntil })} className="ml-2 text-[13px] text-fg-3">
+                            {b.plan}, {billingTag({ status: b.billing }).label.toLowerCase()}
+                          </span>
+                        )}
                         <p className="text-[13px] text-fg-3">
                           Owner: {b.users.length ? b.users.map((o) => `${o.firstName} ${o.lastName}`).join(", ") : "none"}
                           {" · "}
@@ -143,7 +165,7 @@ export function AdminBusinessesPage() {
       <Modal
         open={showNew}
         onClose={() => setShowNew(false)}
-        dirty={businessForm.formState.isDirty}
+        dirty={businessForm.formState.isDirty || features.length > 0 || !!planId}
         title="New business"
         description={`The owner can then add ${term.stores}, ${term.store} managers and staff`}
         footer={
@@ -157,12 +179,33 @@ export function AdminBusinessesPage() {
           id="admin-new-business"
           className="flex flex-col gap-4"
           onSubmit={businessForm.handleSubmit(({ name, ...owner }) =>
-            createBusiness.mutate({ name: name ?? "", owner }, { onSuccess: () => { setShowNew(false); businessForm.reset(); } }),
+            createBusiness.mutate(
+              { name: name ?? "", owner, features, planId: planId || null, trialEndsOn: planId && trialDays !== "0" ? toDateString(addDays(new Date(), Number(trialDays))) : null },
+              { onSuccess: () => { setShowNew(false); businessForm.reset(); setFeatures([]); setPlanId(""); setTrialDays("0"); } },
+            ),
           )}
         >
           <Input id="businessName" label="Business name" {...businessForm.register("name", { required: true })} />
           <p className="-mb-2 text-[13px] font-medium text-fg-2">Owner</p>
           <OwnerFields register={businessForm.register} />
+          {!!planData?.plans.length && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Select id="newBusinessPlan" label="Plan" value={planId} onChange={(e) => setPlanId(e.target.value)} options={[{ value: "", label: "No plan" }, ...planData.plans.map((p) => ({ value: p.id, label: `${p.name} · ${priceText(p)}` }))]} />
+              {planId && (
+                <Select id="newBusinessTrial" label="Free trial" value={trialDays} onChange={(e) => setTrialDays(e.target.value)} options={[{ value: "0", label: "No trial" }, ...[7, 14, 30].map((n) => ({ value: String(n), label: `${n} days` }))]} />
+              )}
+            </div>
+          )}
+          {!planId && <section>
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="text-[13px] font-medium text-fg-2">Extras on their plan</h3>
+              <button type="button" onClick={() => setFeatures(allOn ? [] : FEATURES.map((f) => f.id))} className="-mr-1 rounded-lg px-1.5 py-1 text-[13px] font-medium text-iris hover:bg-iris-soft">
+                {allOn ? "Turn all off" : "Turn all on"}
+              </button>
+            </div>
+            <p className="mb-1 text-[13px] text-fg-3">Rotas, staff, holidays and cover always come with Rota. You can change these later.</p>
+            <FeatureSwitches value={features} onChange={setFeatures} />
+          </section>}
         </form>
       </Modal>
 

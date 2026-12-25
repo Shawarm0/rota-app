@@ -1,36 +1,25 @@
 import { Request, RequestHandler } from "express";
 import * as categoryService from "../services/category.service.js";
+import { findStore } from "../services/location.service.js";
 import { param } from "../lib/params.js";
-import { getAccess } from "../middleware/authorize.js";
-import { AppError, ForbiddenError } from "../lib/errors.js";
+import { assertCanEditStore, assertUserAtStore, getAccess } from "../middleware/authorize.js";
+import { ForbiddenError, NotFoundError } from "../lib/errors.js";
 import { term } from "../lib/terms.js";
 
-// Stores whose categories this person manages: every store for the owner, their own store for a store manager
-async function manageableStoreIds(req: Request) {
+// Roles are shared by the whole business. Any manager can add one, but a store manager can't rename or
+// delete one that other stores use.
+async function assertCanChange(req: Request, id: string) {
+  await categoryService.assertInBusiness(id, req.user!.businessId!);
   const access = await getAccess(req);
-  if (access.role === "OWNER" || access.role === "SYSTEM_ADMIN") return null;
-  // Shared staff: categories are business-wide, and every manager looks after them
-  if (access.sharedStaff && access.role === "MANAGER") return null;
-  return access.role === "MANAGER" && access.homeStore ? [access.homeStore.id] : [];
-}
-
-async function assertCanManageCategory(req: Request, id: string) {
-  const storeId = await categoryService.getCategoryStoreId(id, req.user!.businessId!);
-  const stores = await manageableStoreIds(req);
-  if (stores && (!storeId || !stores.includes(storeId))) {
-    throw new ForbiddenError(`You can only manage your own ${term.store}'s categories`);
+  if (access.editableStores === null) return;
+  if (await categoryService.usedElsewhere(id, access.editableStores.map((s) => s.id))) {
+    throw new ForbiddenError(`Other ${term.stores} use this role, so only the owner can change it`);
   }
 }
 
 export const createCategory: RequestHandler = async (req, res, next) => {
   try {
-    const stores = await manageableStoreIds(req);
-    const shared = (await getAccess(req)).sharedStaff;
-    // Store managers always add to their own store; the owner picks the store. Shared staff: no store.
-    const locationId = shared ? null : stores ? stores[0] : req.body.locationId;
-    if (!locationId && !shared) throw new AppError(400, `Choose ${term.aStore} for the category`);
-    const category = await categoryService.createCategory(req.user!.businessId!, locationId, req.body.name, req.body.color);
-    res.status(201).json(category);
+    res.status(201).json(await categoryService.createCategory(req.user!.businessId!, req.body.name, req.body.color));
   } catch (err) {
     next(err);
   }
@@ -38,7 +27,12 @@ export const createCategory: RequestHandler = async (req, res, next) => {
 
 export const listCategories: RequestHandler = async (req, res, next) => {
   try {
-    res.json(await categoryService.listCategories(req.user!.businessId!, await manageableStoreIds(req)));
+    // The system admin has no business of their own
+    if (!req.user!.businessId) return void res.json([]);
+    const { visibleStores } = await getAccess(req);
+    const roles = await categoryService.listCategories(req.user!.businessId);
+    // Only the numbers of stores they can see
+    res.json(visibleStores ? roles.map((r) => ({ ...r, needs: r.needs.filter((n) => visibleStores.some((s) => s.id === n.locationId)) })) : roles);
   } catch (err) {
     next(err);
   }
@@ -46,8 +40,8 @@ export const listCategories: RequestHandler = async (req, res, next) => {
 
 export const updateCategory: RequestHandler = async (req, res, next) => {
   try {
-    await assertCanManageCategory(req, param(req, "id"));
-    res.json(await categoryService.updateCategory(param(req, "id"), req.body));
+    await assertCanChange(req, param(req, "id"));
+    res.json(await categoryService.updateCategory(param(req, "id"), req.user!.businessId!, req.body));
   } catch (err) {
     next(err);
   }
@@ -55,9 +49,31 @@ export const updateCategory: RequestHandler = async (req, res, next) => {
 
 export const deleteCategory: RequestHandler = async (req, res, next) => {
   try {
-    await assertCanManageCategory(req, param(req, "id"));
+    await assertCanChange(req, param(req, "id"));
     await categoryService.deleteCategory(param(req, "id"));
-    res.json({ message: "Category deleted" });
+    res.json({ message: "Role deleted" });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const setNeeds: RequestHandler = async (req, res, next) => {
+  try {
+    await categoryService.assertInBusiness(param(req, "id"), req.user!.businessId!);
+    const store = await findStore(req.user!.businessId!, req.body.locationId);
+    if (!store) throw new NotFoundError("Location");
+    await assertCanEditStore(req, store.name);
+    res.json(await categoryService.setNeeds(param(req, "id"), store.id, req.body.days));
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const setPersonRoles: RequestHandler = async (req, res, next) => {
+  try {
+    // Anyone at a store they run, themselves included: a role changes nothing about what someone can do in the app
+    await assertUserAtStore(req, param(req, "userId"));
+    res.json(await categoryService.setPersonRoles(param(req, "userId"), req.user!.businessId!, req.body.categoryId, req.body.alsoRoleIds));
   } catch (err) {
     next(err);
   }

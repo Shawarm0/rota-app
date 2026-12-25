@@ -1,13 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { Modal } from "../ui/Modal";
 import { DayView } from "../calendar/DayView";
-import { DEFAULT_CAT_COLOR, shiftStore } from "../calendar/calendarUtils";
+import { NO_ROLE_COLOR, TEAMMATE_COLOR, shiftStore } from "../calendar/calendarUtils";
 import { fromDateString } from "../../lib/dateUtils";
 import { useAuthStore } from "../../stores/authStore";
 import * as shiftApi from "../../api/shift.api";
 
-// Staff see the rest of the team only here, from one of their shifts ("See who's on that day"):
-// everyone working that day at the store, read-only. The calendar itself stays just their own shifts.
+// From one of your shifts ("See who's on that day"): everyone working that day at the store, read-only.
+// Staff get the same from a day on the calendar.
 export function WhoIsOn({ date, onClose }: { date: string | null; onClose: () => void }) {
   const me = useAuthStore((s) => s.user?.id);
   const { data: shifts, isLoading } = useQuery({
@@ -33,7 +33,7 @@ export function WhoIsOn({ date, onClose }: { date: string | null; onClose: () =>
             shifts={shifts}
             holidays={[]}
             // You in the accent colour, everyone else in grey
-            colorOf={(s) => (s.userId === me ? DEFAULT_CAT_COLOR : "#9AA0AA")}
+            colorOf={(s) => (s.userId === me ? NO_ROLE_COLOR : TEAMMATE_COLOR)}
             canEdit={() => false}
             onEdit={() => undefined}
             onPick={() => undefined}

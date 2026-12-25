@@ -3,7 +3,8 @@ import clsx from "clsx";
 import type { HolidayRequest, Shift } from "../../types";
 import { formatDuration } from "../../lib/time";
 import { isSameDay, toDateString } from "../../lib/dateUtils";
-import { blockLook, groupByStore, holidaysOn, isOpen, peopleCount, personName, shiftStore, shiftsOn, statusNote, workedHours } from "./calendarUtils";
+import { blockLook, groupByPerson, groupByStore, holidaysOn, isOpen, peopleCount, personName, shiftStore, shiftsOn, statusNote, workedHours } from "./calendarUtils";
+import { Avatar } from "../ui/Avatar";
 import { term } from "../../lib/terms";
 
 export interface WeekViewProps {
@@ -16,6 +17,8 @@ export interface WeekViewProps {
   onEdit: (s: Shift) => void;
   onOpenDay: (day: Date) => void;
   showStore: boolean;
+  // Staff: who they're working with on a day
+  withYou?: (day: Date) => Shift[];
   today?: Date;
 }
 
@@ -69,8 +72,41 @@ function ShiftCard({ s, color, isManager, editable, onEdit }: { s: Shift; color:
   );
 }
 
+const WITH_YOU_MAX = 6;
+
+// Under your own shift: who else is on, with their times. Opens the day.
+function WithYou({ team, day, onOpenDay }: { team: Shift[]; day: Date; onOpenDay: (day: Date) => void }) {
+  if (!team.length) return null;
+  const people = groupByPerson(team);
+  const more = people.length - WITH_YOU_MAX;
+  return (
+    <button
+      type="button"
+      onClick={() => onOpenDay(day)}
+      aria-label={`Working with you: ${people.map((g) => `${personName(g[0])}, ${g.map((s) => `${s.startTime} to ${s.endTime}`).join(" and ")}`).join("; ")}. Open the day`}
+      className="flex w-full flex-col gap-2 rounded-lg px-1.5 py-2 text-left transition-colors hover:bg-line-soft/70"
+    >
+      <span className="text-[11px] font-semibold text-fg-3">With you</span>
+      {people.slice(0, WITH_YOU_MAX).map((g) => (
+        <span key={g[0].id} className="flex w-full min-w-0 items-center gap-2">
+          <Avatar userId={g[0].userId} firstName={g[0].user?.firstName} lastName={g[0].user?.lastName} size="xs" />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-xs font-medium leading-4 text-fg">{personName(g[0])}</span>
+            {g.map((s) => (
+              <span key={s.id} className="tnum block text-[11px] leading-[14px] text-fg-3">
+                {s.startTime} – {s.endTime}
+              </span>
+            ))}
+          </span>
+        </span>
+      ))}
+      {more > 0 && <span className="text-[11px] font-medium text-iris">+{more} more</span>}
+    </button>
+  );
+}
+
 // A week: a column per day on larger screens, a day-by-day list on phones
-export function WeekView({ days, shifts, holidays, isManager, colorOf, canEdit, onEdit, onOpenDay, showStore, today = new Date() }: WeekViewProps) {
+export function WeekView({ days, shifts, holidays, isManager, colorOf, canEdit, onEdit, onOpenDay, showStore, withYou, today = new Date() }: WeekViewProps) {
   return (
     <>
       <div className="hidden overflow-x-auto md:block">
@@ -122,6 +158,7 @@ export function WeekView({ days, shifts, holidays, isManager, colorOf, canEdit, 
                       ))}
                     </Fragment>
                   ))}
+                  {withYou && <WithYou team={withYou(day)} day={day} onOpenDay={onOpenDay} />}
                 </div>
               </div>
             );

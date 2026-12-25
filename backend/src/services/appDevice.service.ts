@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import prisma from "../lib/db.js";
+import { CLOSED, CLOSED_TEXT, closedBecause } from "../lib/billing.js";
 import { UnauthorizedError } from "../lib/errors.js";
 import { addDays, londonParts, shiftMinutes, toMinutes } from "../lib/clock.js";
 import { getUnreadCount } from "./notification.service.js";
@@ -25,6 +26,9 @@ export async function register(userId: string, name?: string) {
 
 export type Device = Awaited<ReturnType<typeof authenticate>>;
 
+// Whether clocking in is on their business's plan
+export const canClock = (device: Device) => !!device.user.business?.features.includes("TIMESHEETS");
+
 // The phone a key belongs to, if it's still signed in
 export async function authenticate(key: string) {
   const device = await prisma.appDevice.findUnique({
@@ -33,10 +37,12 @@ export async function authenticate(key: string) {
       id: true,
       createdAt: true,
       lastSeenAt: true,
-      user: { select: { id: true, firstName: true, businessId: true, active: true, signedOutAt: true } },
+      user: { select: { id: true, firstName: true, businessId: true, active: true, signedOutAt: true, business: { select: { ...CLOSED, features: true } } } },
     },
   });
   if (!device || !device.user.active) throw new UnauthorizedError("This phone is signed out. Open Rota to sign in.");
+  const closed = closedBecause(device.user.business);
+  if (closed) throw new UnauthorizedError(CLOSED_TEXT[closed]);
   // Signed out of every device since this phone signed in
   if (device.user.signedOutAt && device.createdAt <= device.user.signedOutAt) {
     await prisma.appDevice.delete({ where: { id: device.id } }).catch(() => {});
@@ -82,6 +88,8 @@ export function londonInstant(date: string, minutes: number) {
 // whether they're clocked in now. Published shifts only, as staff see them.
 export async function summary(device: Device) {
   const { user } = device;
+  // Without clocking in on their plan, there's nothing to be reminded of
+  const clocks = canClock(device);
   const today = londonParts(new Date()).date;
   const [shifts, open, unread] = await Promise.all([
     prisma.shift.findMany({
@@ -138,7 +146,7 @@ export async function summary(device: Device) {
   return {
     person: { firstName: user.firstName },
     generatedAt: new Date().toISOString(),
-    clockedIn: open
+    clockedIn: clocks && open
       ? { since: open.clockIn.toISOString(), onBreakSince: open.breakStartedAt?.toISOString() ?? null, breakMinutes: open.breakMinutes, shiftId: open.shiftId, store: open.location?.name ?? null }
       : null,
     shifts: withStores.map((s) => ({
@@ -152,7 +160,7 @@ export async function summary(device: Device) {
       storeId: s.storeId,
       notes: s.notes,
     })),
-    stores,
+    stores: clocks ? stores : [],
     // For the number on the app's icon
     unread,
   };

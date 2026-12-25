@@ -56,10 +56,6 @@ export function usePermissions() {
       (accountStores === null || (!!store && accountStores.some((s) => s.name === store))) && tabAllowsName(store),
     canEditStoreId: (storeId: string | null | undefined) =>
       (accountStores === null || (!!storeId && accountStores.some((s) => s.id === storeId))) && allowsId(storeId),
-    // Category names: the owner for every store, a store manager for their own store only
-    canSeeCategoryNames: isOwner || isStoreManager,
-    seesCategoryNamesFor: (storeId: string | null | undefined) =>
-      isOwner || (isStoreManager && (sharedStaff || (!!storeId && storeId === homeStore?.id))),
     sharedStaff,
     homeStore,
     // A store-based assistant manager who also works elsewhere views one store's calendar at a time

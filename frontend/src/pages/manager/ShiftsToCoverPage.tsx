@@ -17,6 +17,9 @@ import { useRequestCover } from "../../hooks/useShifts";
 import { useUsers } from "../../hooks/useUsers";
 import { useLocations } from "../../hooks/useLocations";
 import { useDayAvailability } from "../../hooks/useAvailability";
+import { useRoles } from "../../hooks/useRoles";
+import { canDo } from "../../lib/roles";
+import type { JobRole } from "../../types";
 import { usePermissions } from "../../hooks/usePermissions";
 import { formatDay } from "../../lib/dateUtils";
 import { formatDuration, shiftHours } from "../../lib/time";
@@ -47,7 +50,8 @@ function ShiftsToCoverPageDesktop() {
   const updateShift = useUpdateShift();
   const deleteShift = useDeleteShift();
   const requestCover = useRequestCover();
-  const { canEditStore, storeOptions } = usePermissions();
+  const { canEditStore, storeOptions, isManager } = usePermissions();
+  const { data: roles } = useRoles(isManager);
   const [editingShift, setEditingShift] = useState<ShiftToCover | null>(null);
 
   // One tap fills it; Undo puts it back to open
@@ -89,6 +93,7 @@ function ShiftsToCoverPageDesktop() {
               <CoverRow
                 key={shift.id}
                 shift={shift}
+                role={roles?.find((r) => r.id === shift.categoryId)}
                 people={staffFor(employees ?? [], locations, storeOf(shift))}
                 editable={canEditStore(storeOf(shift))}
                 onAssign={(p) => assign(shift, p)}
@@ -109,6 +114,7 @@ function ShiftsToCoverPageDesktop() {
         statusChoice
         people={editingPeople}
         stores={storeOptions(locations)}
+        roles={roles}
         selfKey={editingShift?.id}
         initial={
           editingShift
@@ -119,6 +125,7 @@ function ShiftsToCoverPageDesktop() {
                 userId: "",
                 location: editingShift.location || "",
                 notes: editingShift.notes || "",
+                categoryId: editingShift.categoryId || "",
                 status: "AVAILABLE",
               }
             : {}
@@ -129,7 +136,7 @@ function ShiftsToCoverPageDesktop() {
           updateShift.mutate(
             {
               id: editingShift!.id,
-              data: { date: v.date || undefined, startTime: v.startTime, endTime: v.endTime, userId: v.userId || null, location: v.location, notes: v.notes, status: v.status },
+              data: { date: v.date || undefined, startTime: v.startTime, endTime: v.endTime, userId: v.userId || null, location: v.location, notes: v.notes, ...(roles?.length ? { categoryId: v.categoryId || null } : {}), status: v.status },
             },
             { onSuccess: () => setEditingShift(null) },
           )
@@ -152,6 +159,7 @@ function ShiftsToCoverPageDesktop() {
 
 interface CoverRowProps {
   shift: ShiftToCover;
+  role?: JobRole;
   people: User[];
   editable: boolean;
   onAssign: (p: User) => void;
@@ -161,10 +169,12 @@ interface CoverRowProps {
 }
 
 // One open shift, with the people who are free for it
-function CoverRow({ shift, people, editable, onAssign, onOpen, onRequestCover, requesting }: CoverRowProps) {
+function CoverRow({ shift, role, people, editable, onAssign, onOpen, onRequestCover, requesting }: CoverRowProps) {
   const date = shift.date.slice(0, 10);
   const availability = useDayAvailability(date, { enabled: editable });
   const free = editable && availability.ready ? people.filter((p) => availability(p.id, shift, shift.id).tone === "ok") : [];
+  // People who do its role first
+  if (role) free.sort((a, b) => Number(canDo(b, role.id)) - Number(canDo(a, role.id)));
   const d = new Date(shift.date);
   const store = storeOf(shift);
   const shown = free.slice(0, 4);
@@ -188,6 +198,12 @@ function CoverRow({ shift, people, editable, onAssign, onOpen, onRequestCover, r
                 <span className="inline-flex items-center gap-1">
                   <MapPin className="h-3 w-3" />
                   {store}
+                </span>
+              )}
+              {role && (
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: role.color }} />
+                  {role.name}
                 </span>
               )}
               {shift.rota.name && <span>{shift.rota.name}</span>}

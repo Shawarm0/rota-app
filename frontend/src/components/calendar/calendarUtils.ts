@@ -6,13 +6,13 @@ import { shiftHours, toHours } from "../../lib/time";
 
 export type CalendarView = "month" | "week" | "day";
 
-// Staff without a category the viewer can see (including other stores' staff) show in the default iris
-export const DEFAULT_CAT_COLOR = "#5B5BD6";
+// The usual iris, for businesses without roles
+export const NO_ROLE_COLOR = "#5B5BD6";
+// Where there are roles, shifts without one are grey, so they can't be taken for a purple role
+export const BESIDE_ROLES_COLOR = "#7A8291";
 
-export function categoryOf(s: Shift): { name?: string; color?: string } | undefined {
-  // The team calendar includes each person's category; the Shift type doesn't declare it
-  return (s.user as unknown as { category?: { name?: string; color?: string } } | null)?.category;
-}
+// Everyone but you, on a staff member's calendar
+export const TEAMMATE_COLOR = "#9AA0AA";
 
 export const shiftStore = (s: Shift) => s.location ?? s.rota?.location?.name ?? "";
 export const personName = (s: Shift) => (s.user ? `${s.user.firstName} ${s.user.lastName}` : "Open shift");
@@ -49,6 +49,14 @@ export const workedHours = (shifts: Shift[]) =>
 export const peopleCount = (shifts: Shift[]) => new Set(shifts.filter((s) => !isOpen(s)).map((s) => s.userId)).size;
 
 export const shiftsOn = (shifts: Shift[] | undefined, day: Date) => (shifts ?? []).filter((s) => isSameDay(s.date, day)).sort(byStart);
+
+// The people someone's working with on a day: anyone at the store they're at, first in first. No one on a day off.
+export function workingWith(team: Shift[] | undefined, me: string | undefined, day: Date): Shift[] {
+  const on = shiftsOn(team, day);
+  const myStores = new Set(on.filter((s) => s.userId === me).map(shiftStore));
+  return on.filter((s) => s.userId !== me && !isOpen(s) && myStores.has(shiftStore(s)));
+}
+
 export const holidaysOn = (holidays: HolidayRequest[] | undefined, day: Date) => (holidays ?? []).filter((h) => isSameDay(h.date, day));
 
 function rgb(hex: string): [number, number, number] {
@@ -82,13 +90,13 @@ function luminance(hex: string) {
   return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
 }
 
-// White or ink, whichever reads better on a category colour
+// White or ink, whichever reads better on a role's colour
 export function readableOn(hex: string) {
   const l = luminance(hex);
   return (1.05 / (l + 0.05) >= (l + 0.05) / 0.0625) ? "#ffffff" : "#0f1115";
 }
 
-// How a shift block looks everywhere in the calendar. Colour is always the category.
+// How a shift block looks everywhere in the calendar. Colour is always the role.
 // Filled: assigned. Outlined: additional. Hatched: open. Dashed amber: waiting for another store's approval.
 export function blockLook(s: Shift, color: string): { className: string; style?: CSSProperties } {
   if (isOpen(s)) return { className: "hatch-open border border-line text-fg-2" };

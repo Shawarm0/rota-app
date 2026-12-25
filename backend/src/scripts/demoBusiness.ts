@@ -5,6 +5,7 @@
 //
 // It prints three logins (owner, store manager, staff member) sharing one password. That's random each
 // run unless DEMO_PASSWORD is set. This repo is public, so no password is ever written here.
+import { FEATURES } from "../lib/features.js";
 import crypto from "crypto";
 import prisma from "../lib/db.js";
 import { hashPassword } from "../lib/password.js";
@@ -36,18 +37,17 @@ async function main() {
   const existing = await prisma.business.findUnique({ where: { id: BUSINESS_ID } });
   if (existing) await deleteBusiness(BUSINESS_ID, existing.name);
 
-  const business = await prisma.business.create({ data: { id: BUSINESS_ID, name: BUSINESS_NAME, rotaWeeks: 2 } });
+  const business = await prisma.business.create({ data: { id: BUSINESS_ID, name: BUSINESS_NAME, rotaWeeks: 2, features: [...FEATURES] } });
   const market = await prisma.location.create({
     data: { name: "Market Street", businessId: business.id, staffTargets: [3, 3, 3, 3, 4, 5, 4], weeklyBudgetPence: 240_000 },
   });
   const river = await prisma.location.create({
     data: { name: "Riverside", businessId: business.id, staffTargets: [2, 2, 2, 2, 3, 4, 3], weeklyBudgetPence: 160_000 },
   });
-  const cat = async (name: string, color: string, locationId: string) => prisma.category.create({ data: { name, color, businessId: business.id, locationId } });
-  const marketBarista = await cat("Barista", "#6366F1", market.id);
-  const marketKitchen = await cat("Kitchen", "#F59E0B", market.id);
-  const riverBarista = await cat("Barista", "#6366F1", river.id);
-  const riverFloor = await cat("Floor", "#10B981", river.id);
+  const role = async (name: string, color: string) => prisma.category.create({ data: { name, color, businessId: business.id } });
+  const barista = await role("Barista", "#6366F1");
+  const kitchen = await role("Kitchen", "#F59E0B");
+  const floor = await role("Floor", "#10B981");
 
   for (const [name, startTime, endTime] of [
     ["Open", "07:00", "15:00"],
@@ -61,15 +61,15 @@ async function main() {
   const people: Person[] = [
     { first: "Sam", last: "Patel", email: "demo.owner@example.com", role: "OWNER", login: true },
     { first: "Olivia", last: "Hughes", email: "demo.manager@example.com", role: "MANAGER", loc: market.id, login: true, pence: 1450 },
-    { first: "Mia", last: "Clarke", email: "demo.staff@example.com", role: "EMPLOYEE", loc: market.id, catId: marketBarista.id, login: true, pence: 1221 },
-    { first: "Jordan", last: "Lee", email: "jordan.lee@example.com", role: "EMPLOYEE", loc: river.id, catId: riverBarista.id, assistant: true, pence: 1300 },
-    { first: "Noah", last: "Ahmed", email: "noah.ahmed@example.com", role: "EMPLOYEE", loc: market.id, catId: marketBarista.id, pence: 1221 },
-    { first: "Ella", last: "Wright", email: "ella.wright@example.com", role: "EMPLOYEE", loc: market.id, catId: marketKitchen.id, pence: 1250 },
-    { first: "Leo", last: "Murphy", email: "leo.murphy@example.com", role: "EMPLOYEE", loc: market.id, catId: marketKitchen.id, pence: 1221 },
-    { first: "Grace", last: "Evans", email: "grace.evans@example.com", role: "EMPLOYEE", loc: market.id, catId: marketBarista.id, pence: 1221 },
-    { first: "Harry", last: "Khan", email: "harry.khan@example.com", role: "EMPLOYEE", loc: river.id, catId: riverFloor.id, pence: 1221 },
-    { first: "Ava", last: "Robinson", email: "ava.robinson@example.com", role: "EMPLOYEE", loc: river.id, catId: riverBarista.id, pence: 1221 },
-    { first: "Oscar", last: "Bennett", email: "oscar.bennett@example.com", role: "EMPLOYEE", loc: river.id, catId: riverFloor.id, pence: 1221 },
+    { first: "Mia", last: "Clarke", email: "demo.staff@example.com", role: "EMPLOYEE", loc: market.id, catId: barista.id, login: true, pence: 1221 },
+    { first: "Jordan", last: "Lee", email: "jordan.lee@example.com", role: "EMPLOYEE", loc: river.id, catId: barista.id, assistant: true, pence: 1300 },
+    { first: "Noah", last: "Ahmed", email: "noah.ahmed@example.com", role: "EMPLOYEE", loc: market.id, catId: barista.id, pence: 1221 },
+    { first: "Ella", last: "Wright", email: "ella.wright@example.com", role: "EMPLOYEE", loc: market.id, catId: kitchen.id, pence: 1250 },
+    { first: "Leo", last: "Murphy", email: "leo.murphy@example.com", role: "EMPLOYEE", loc: market.id, catId: kitchen.id, pence: 1221 },
+    { first: "Grace", last: "Evans", email: "grace.evans@example.com", role: "EMPLOYEE", loc: market.id, catId: barista.id, pence: 1221 },
+    { first: "Harry", last: "Khan", email: "harry.khan@example.com", role: "EMPLOYEE", loc: river.id, catId: floor.id, pence: 1221 },
+    { first: "Ava", last: "Robinson", email: "ava.robinson@example.com", role: "EMPLOYEE", loc: river.id, catId: barista.id, pence: 1221 },
+    { first: "Oscar", last: "Bennett", email: "oscar.bennett@example.com", role: "EMPLOYEE", loc: river.id, catId: floor.id, pence: 1221 },
   ];
   const taken = await prisma.user.findFirst({ where: { email: { in: people.map((p) => p.email) } }, select: { email: true } });
   if (taken) throw new Error(`${taken.email} already belongs to someone outside the demo business`);

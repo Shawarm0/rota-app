@@ -47,6 +47,7 @@ export interface ShiftToCover {
   endTime: string;
   location: string | null;
   notes: string | null;
+  categoryId?: string | null;
   rota: { id: string; name: string | null; location: { name: string } | null };
 }
 

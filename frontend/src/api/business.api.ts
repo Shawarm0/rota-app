@@ -1,10 +1,17 @@
 import client from "./client";
 import type { ActivityEntry } from "../lib/activity";
+import type { BillingStatus } from "./admin.api";
 
 export interface BusinessSummary {
   id: string;
   name: string;
   createdAt: string;
+  // Set while no one in it can sign in
+  pausedAt: string | null;
+  plan: string | null;
+  billing: BillingStatus;
+  trialEndsOn: string | null;
+  paidUntil: string | null;
   locations: { id: string; name: string }[];
   users: { id: string; firstName: string; lastName: string; email: string; active: boolean }[];
   _count: { users: number };
@@ -17,6 +24,12 @@ export interface BusinessSummary {
 export interface CreateBusinessInput {
   name: string;
   owner: { email: string; password: string; firstName: string; lastName: string };
+  // The extras its plan includes
+  features: string[];
+  // Or a plan, which sets them
+  planId?: string | null;
+  trialEndsOn?: string | null;
+  closeAfterTrial?: boolean;
 }
 
 export async function listBusinesses(): Promise<BusinessSummary[]> {
@@ -29,12 +42,17 @@ export async function createBusiness(input: CreateBusinessInput) {
   return data;
 }
 
+export async function setFeatures(businessId: string, features: string[]) {
+  const { data } = await client.put<{ id: string; name: string; features: string[] }>(`/businesses/${businessId}/features`, { features });
+  return data;
+}
+
 export async function renameBusiness(businessId: string, name: string) {
   const { data } = await client.patch<{ id: string; name: string }>(`/businesses/${businessId}`, { name });
   return data;
 }
 
-// Permanently deletes the business and everything in it. The name must match, as a confirmation.
+// Puts the business and everyone in it in the bin. The name must match, as a confirmation.
 export async function deleteBusiness(businessId: string, name: string) {
   const { data } = await client.delete<{ name: string; people: number; stores: number; rotas: number }>(
     `/businesses/${businessId}`,

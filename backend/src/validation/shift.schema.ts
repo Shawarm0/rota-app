@@ -9,6 +9,8 @@ export const createShiftSchema = z.object({
   endTime: z.string().regex(timeRegex, "Must be HH:MM format"),
   location: z.string().optional().nullable(),
   notes: z.string().optional().nullable(),
+  // The role it's for; null for the person's main one, or none
+  categoryId: z.string().optional().nullable(),
   status: z.enum(["ASSIGNED", "ADDITIONAL", "AVAILABLE"]).optional(),
 });
 

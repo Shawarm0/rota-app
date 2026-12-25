@@ -1,3 +1,4 @@
+import { FEATURES } from "./lib/features.js";
 import prisma from "./lib/db.js";
 import { hashPassword } from "./lib/password.js";
 
@@ -10,6 +11,7 @@ async function main() {
     create: {
       id: "demo-business",
       name: "Demo Business",
+      features: [...FEATURES],
     },
   });
 

@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import * as businessApi from "../api/business.api";
+import type { AdminBusiness } from "../api/admin.api";
 import { toast } from "../components/ui/Toast";
 
 export function useBusinesses() {
@@ -16,12 +17,33 @@ export function useCreateBusiness() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["businesses"] });
       qc.invalidateQueries({ queryKey: ["users"] });
+      qc.invalidateQueries({ queryKey: ["admin"] });
       toast("Business created", "success");
     },
     onError: (err: any) => {
       const msg = err.response?.data?.error?.message || "Failed to create business";
       toast(msg, "error");
     },
+  });
+}
+
+// What a business's plan includes. The switch moves straight away and goes back if it can't be saved.
+export function useSetFeatures(businessId: string) {
+  const qc = useQueryClient();
+  const key = ["admin", "business", businessId];
+  return useMutation({
+    mutationFn: (features: string[]) => businessApi.setFeatures(businessId, features),
+    // One at a time, in the order they were switched, as each save sends them all
+    scope: { id: `features-${businessId}` },
+    onMutate: async (features) => {
+      await qc.cancelQueries({ queryKey: key });
+      qc.setQueryData<AdminBusiness>(key, (b) => b && { ...b, features });
+    },
+    onError: (err: any) => {
+      toast(err.response?.data?.error?.message || "Couldn't change their plan", "error");
+      qc.invalidateQueries({ queryKey: key });
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: ["admin", "activity"] }),
   });
 }
 
@@ -46,7 +68,8 @@ export function useDeleteBusiness() {
     onSuccess: ({ name }) => {
       qc.invalidateQueries({ queryKey: ["businesses"] });
       qc.invalidateQueries({ queryKey: ["users"] });
-      toast(`${name} deleted`, "success");
+      qc.invalidateQueries({ queryKey: ["admin"] });
+      toast(`${name} is in the bin for 30 days`, "success");
     },
     onError: (err: any) => {
       // Already deleted elsewhere, so the list is out of date

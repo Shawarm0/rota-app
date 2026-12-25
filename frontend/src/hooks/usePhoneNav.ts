@@ -1,6 +1,7 @@
 import { useLocation } from "react-router-dom";
 import { openedInside } from "../phone/nav";
 import { useAuthStore } from "../stores/authStore";
+import { useFeatures } from "./useFeatures";
 import { usePermissions } from "./usePermissions";
 import { useNavCounts } from "./useNavCounts";
 import { mobileTabs, type NavItem } from "../lib/navigation";
@@ -21,8 +22,9 @@ export function usePhoneNav() {
   const { isManager, isAssistantManager } = usePermissions();
   const isSystemAdmin = user?.role === "SYSTEM_ADMIN";
   const counts = useNavCounts();
+  const { has } = useFeatures();
   const { pathname, key } = useLocation();
-  const { tabs, more: allMore } = mobileTabs({ isOwner: user?.role === "OWNER", isManager, isAssistantManager, isSystemAdmin });
+  const { tabs, more: allMore } = mobileTabs({ isOwner: user?.role === "OWNER", isManager, isAssistantManager, isSystemAdmin, has });
   // Pages they've hidden from their sidebar are left out of More too (Settings always stays)
   const hidden = new Set(user?.navLayout?.hidden ?? []);
   const more = allMore.filter((i) => i.to === "/settings" || !hidden.has(i.to));

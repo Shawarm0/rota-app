@@ -6,13 +6,15 @@ import { AppTabBar } from "./AppTabBar";
 import { PushPrompt } from "./PushPrompt";
 import { useAuthStore } from "../../stores/authStore";
 import { syncPushSubscription } from "../../lib/push";
-import { inIosApp, linkIosApp, onIosAppNeedsLink } from "../../lib/iosApp";
+import { askApp, inIosApp, linkIosApp, onIosAppNeedsLink } from "../../lib/iosApp";
 import { getMe } from "../../api/auth.api";
 import { adoptPlaceWords, placeWordsOf } from "../../lib/terms";
 import { useSupportWidget } from "../../lib/support";
 import { useIsDesktop } from "../../hooks/useMediaQuery";
 import { usePermissions } from "../../hooks/usePermissions";
 import { PersonPanel } from "../people/PersonPanel";
+import { AdminSearch } from "../search/AdminSearch";
+import { TopBanners } from "./TopBanners";
 import { CommandPalette } from "../search/CommandPalette";
 import { useTheme } from "../../lib/theme";
 import { useOverlays } from "../../lib/overlays";
@@ -120,6 +122,8 @@ export function AppLayout() {
         setUser({ ...useAuthStore.getState().user!, ...me });
         // The business's word for its places (store, site...); reloads once if it changed
         adoptPlaceWords(placeWordsOf(me.business));
+        // Without clocking in on their plan, the iPhone app has nothing to remind them of
+        if (inIosApp() && me.business?.features && !me.business.features.includes("TIMESHEETS")) askApp("setReminders", { on: false }).catch(() => {});
       })
       .catch(() => {});
   }, [userId, setUser]);
@@ -168,6 +172,7 @@ export function AppLayout() {
         {/* The iPhone app asks for notifications itself when someone signs in */}
         {/* (on phones, only on Home, so it isn't on every page) */}
         {!isSystemAdmin && !signedInAs && !inIosApp() && isDesktop && <PushPrompt />}
+        <TopBanners />
         <div ref={page}>
           <Outlet key={themeVersion} />
         </div>
@@ -176,7 +181,7 @@ export function AppLayout() {
       {!isDesktop && <OfflineNote />}
       {!isDesktop && !inIosApp() && <PullToRefresh />}
       {signedInAs && <SignedInAsBanner />}
-      {!isSystemAdmin && <CommandPalette />}
+      {isSystemAdmin ? <AdminSearch /> : <CommandPalette />}
       {canManageStaff && <PersonPanel />}
       {canManageStaff && (
         <AdditionalShiftModal open={!!addShift} onClose={closeAddShift} defaultDate={addShift?.date} defaultUserId={addShift?.userId} preset={addShift ?? undefined} />

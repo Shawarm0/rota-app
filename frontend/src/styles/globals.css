@@ -391,6 +391,18 @@ html.dark {
   --shadow-float: 0 16px 32px -12px rgb(0 0 0 / 0.7);
 }
 
+/* The "Report a problem" panel (lib/supportTheme.ts): the surfaces that have no token of their own */
+#tickets-widget {
+  --panel-surface: #ffffff;
+  --panel-track: #e9ebef;
+  --panel-selected: #ffffff;
+}
+html.dark #tickets-widget {
+  --panel-surface: #16181d;
+  --panel-track: #22252d;
+  --panel-selected: #353a45;
+}
+
 html.dark .bg-white,
 html.dark .hover\:bg-white:hover {
   background-color: #16181d;

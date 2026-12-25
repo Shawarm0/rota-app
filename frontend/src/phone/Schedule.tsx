@@ -1,3 +1,5 @@
+import { roleOfShift } from "../lib/roles";
+import { useRoles } from "../hooks/useRoles";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -13,8 +15,8 @@ import { DayView } from "../components/calendar/DayView";
 import { EditShiftSheet } from "../components/shifts/EditShiftSheet";
 import { CantMakeIt } from "../components/shifts/CantMakeIt";
 import { StorePicker } from "../components/layout/StorePicker";
-import { DEFAULT_CAT_COLOR, categoryOf, shiftStore, shiftsOn, statusNote } from "../components/calendar/calendarUtils";
-import { useMyShifts } from "../hooks/useShifts";
+import { BESIDE_ROLES_COLOR, NO_ROLE_COLOR, shiftStore, shiftsOn, statusNote, workingWith } from "../components/calendar/calendarUtils";
+import { useMyShifts, useTeamShifts } from "../hooks/useShifts";
 import { useMyDaysOff, useApprovedHolidays } from "../hooks/useHolidays";
 import { useClockedShifts } from "../hooks/useTime";
 import { useLocations } from "../hooks/useLocations";
@@ -142,6 +144,7 @@ function MyWeek({ monday, shifts }: { monday: Date; shifts: Shift[] | undefined 
   const { data: locations } = useLocations();
   const [cantMake, setCantMake] = useState<Shift | null>(null);
   const booksHolidays = user?.role === "EMPLOYEE" || user?.role === "MANAGER";
+  const { data: team } = useTeamShifts(toDateString(monday), toDateString(addDays(monday, 6)));
   const todayKey = toDateString(new Date());
   if (!shifts) return <PhoneLoading rows={3} />;
   const days = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
@@ -160,6 +163,7 @@ function MyWeek({ monday, shifts }: { monday: Date; shifts: Shift[] | undefined 
         const key = toDateString(d);
         const on = week.filter((s) => s.date.slice(0, 10) === key).sort(byStart);
         const past = key < todayKey;
+        const mates = [...new Map(workingWith(team, user?.id, d).map((s) => [s.userId, s.user?.firstName ?? ""])).values()];
         return (
           <section key={key} id={`day-${key}`} className={clsx("scroll-mt-[120px]", past && "opacity-60")}>
             <h2 className={clsx("px-1 pb-1.5 pt-2 text-[15px] font-semibold", key === todayKey ? "text-iris" : "text-fg")}>{dayTitle(d)}</h2>
@@ -195,6 +199,14 @@ function MyWeek({ monday, shifts }: { monday: Date; shifts: Shift[] | undefined 
                               </>
                             )}
                           </span>
+                          {mates.length > 0 && (
+                            <span className="flex min-w-0 items-center gap-1 text-[13px] text-fg-3">
+                              <Users className="h-3 w-3 flex-shrink-0" />
+                              <span className="truncate">
+                                With {mates.length > 3 ? `${mates.slice(0, 2).join(", ")} and ${mates.length - 2} others` : new Intl.ListFormat("en-GB").format(mates)}
+                              </span>
+                            </span>
+                          )}
                         </span>
                         {started === "open" ? (
                           <Pill tone="ok">Clocked in</Pill>
@@ -258,7 +270,8 @@ function WhoIsOnDay({ day }: { day: Date }) {
 
 // Managers: the day's rota at the stores in view, each shift opening to change it
 function TeamDay({ day, monday, editId, onEdited }: { day: Date; monday: Date; editId: string | null; onEdited: () => void }) {
-  const { canEditStore, calendarStores, homeStore } = usePermissions();
+  const { canEditStore, calendarStores, homeStore, isManager } = usePermissions();
+  const { data: roles } = useRoles(isManager);
   const userId = useAuthStore((s) => s.user?.id);
   const { store: sharedStore, multi: sharedPicker, inScope, inScopeName } = useStoreView("calendar");
   // As on the calendar: assistant managers who also work at another store see one store at a time
@@ -310,7 +323,7 @@ function TeamDay({ day, monday, editId, onEdited }: { day: Date; monday: Date; e
           day={day}
           shifts={shiftsOn(shifts, day)}
           holidays={holidays.filter((h) => isSameDay(h.date, day))}
-          colorOf={(s) => categoryOf(s)?.color || DEFAULT_CAT_COLOR}
+          colorOf={(s) => roleOfShift(s)?.color || (roles?.length ? BESIDE_ROLES_COLOR : NO_ROLE_COLOR)}
           canEdit={canEdit}
           onEdit={(s) => canEdit(s) && setEditing(s)}
           onPick={setPick}
