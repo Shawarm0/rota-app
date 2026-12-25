@@ -1,6 +1,8 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import clsx from "clsx";
 import { Link } from "react-router-dom";
 import { Avatar } from "../ui/Avatar";
+import { Button } from "../ui/Button";
 import { describeActivity, formatActivityDate, formatActivityTime } from "../../lib/activity";
 import type { AdminActivityEntry } from "../../api/admin.api";
 
@@ -77,5 +79,31 @@ export function ActivityList({ items, showBusiness, empty = "Nothing yet." }: { 
         <ActivityRow key={e.id} entry={e} showBusiness={showBusiness} />
       ))}
     </ul>
+  );
+}
+
+// Free text about a business, with Save once it's been changed
+export function NotesField({ value, onSave, saving, phone }: { value: string; onSave: (notes: string) => void; saving?: boolean; phone?: boolean }) {
+  const [text, setText] = useState(value);
+  const dirty = text.trim() !== value;
+  return (
+    <div>
+      <textarea
+        aria-label="Notes"
+        value={text}
+        maxLength={4000}
+        rows={phone ? 3 : 2}
+        onChange={(e) => setText(e.target.value)}
+        placeholder="Who to call, what they pay, what you've agreed…"
+        // Grows with what's written, where the browser can
+        className={clsx("block max-h-80 w-full resize-none bg-transparent py-3 outline-none [field-sizing:content] placeholder:text-fg-3", phone ? "min-h-[84px] px-4 text-[16px]" : "min-h-[68px] px-4 text-sm sm:px-5")}
+      />
+      {dirty && (
+        <div className="flex justify-end gap-2 border-t border-line-soft px-4 py-2.5 sm:px-5">
+          <Button size="sm" variant="secondary" onClick={() => setText(value)}>Undo</Button>
+          <Button size="sm" loading={saving} onClick={() => onSave(text.trim())}>Save</Button>
+        </div>
+      )}
+    </div>
   );
 }

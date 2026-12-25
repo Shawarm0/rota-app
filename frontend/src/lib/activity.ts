@@ -89,6 +89,18 @@ export function describeActivity(log: ActivityEntry) {
   if (log.action === "UPDATE_ROLE" && name) {
     return { summary: `made ${name} ${roleWords[String(d?.role)] ?? "a new role"}`, detail: typeof d?.store === "string" ? d.store : null };
   }
+  if (log.action === "PAUSE") return { summary: `paused ${d?.business ?? "a business"}`, detail: "No one in it can sign in" };
+  if (log.action === "RESUME") return { summary: `resumed ${d?.business ?? "a business"}`, detail: null };
+  if (log.action === "SET_NOTES") return { summary: `changed the notes on ${d?.business ?? "a business"}`, detail: null };
+  if (log.action === "BULK") {
+    const count = Number(d?.count ?? 0);
+    const did = { deactivate: "deactivated", reactivate: "reactivated", "sign-out": "signed out" }[String(d?.what)] ?? "changed";
+    return { summary: `${did} ${count} ${count === 1 ? "person" : "people"}`, detail: Array.isArray(d?.names) ? d.names.join(", ") : null };
+  }
+  if (log.action === "MESSAGE") {
+    const count = Number(d?.count ?? 0);
+    return { summary: `sent a message to ${count} ${count === 1 ? "person" : "people"}`, detail: typeof d?.title === "string" ? d.title : null };
+  }
   if (log.action === "END_SESSION") return { summary: `ended one of ${name ?? "someone"}'s sign-ins`, detail: null };
   if (log.action === "ANNOUNCE") {
     const count = Number(d?.count ?? 0);

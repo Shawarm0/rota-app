@@ -11,9 +11,11 @@ import { Menu } from "../../components/ui/Menu";
 import { ListSkeleton } from "../../components/ui/Skeleton";
 import { compactFieldClass } from "../../components/ui/styles";
 import { confirmAction } from "../../lib/confirm";
-import { AddOwnerModal, DeleteBusinessModal, RenameBusinessModal } from "../../components/admin/AdminDialogs";
+import { DeleteBusinessModal, RenameBusinessModal } from "../../components/admin/AdminDialogs";
 import { usePersonActions } from "../../components/admin/usePersonActions";
-import { ActivityList, StatGrid, StatTile } from "../../components/admin/AdminParts";
+import { AddPersonModal } from "../../components/admin/PeopleDialogs";
+import { usePauseBusiness } from "../../components/admin/usePauseBusiness";
+import { ActivityList, NotesField, StatGrid, StatTile } from "../../components/admin/AdminParts";
 import { footerClass, roleBadge, roleText, whenText } from "../../lib/adminFormat";
 import {
   useAdminActivity,
@@ -22,11 +24,12 @@ import {
   useDeleteStore,
   useExportBusiness,
   useRenameStore,
+  useSetNotes,
   useSignOutBusiness,
 } from "../../hooks/useAdmin";
 import { useBusinesses, useSetFeatures } from "../../hooks/useBusinesses";
 import { FeatureSwitches } from "../../components/admin/FeatureSwitches";
-import { ArrowLeft, Download, Layers, LogIn, LogOut, MapPin, Pencil, Plus, Store, Trash2, Users, CalendarDays, History, UserPlus } from "lucide-react";
+import { ArrowLeft, CirclePause, Download, Layers, LogIn, LogOut, MapPin, NotebookPen, Pencil, Plus, Store, Trash2, Users, CalendarDays, History, UserPlus } from "lucide-react";
 import { term } from "../../lib/terms";
 import type { MenuItem } from "../../components/ui/Menu";
 import { useIsDesktop } from "../../hooks/useMediaQuery";
@@ -58,7 +61,9 @@ export function AdminBusinessPage() {
   const [storeDialog, setStoreDialog] = useState<{ id?: string; name: string } | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [addingOwner, setAddingOwner] = useState(false);
+  const [addingPerson, setAddingPerson] = useState(false);
+  const pause = usePauseBusiness();
+  const setNotes = useSetNotes();
   const goBack = useGoBack("/admin/businesses");
   const [search, setSearch] = useState("");
   const summary = summaries?.find((s) => s.id === id) ?? null;
@@ -94,6 +99,7 @@ export function AdminBusinessPage() {
     }).then((ok) => ok && signOutAll.mutate(b.id));
   const menu: MenuItem[] = [
     { label: "Rename", icon: Pencil, onSelect: () => setRenaming(true) },
+    pause.item(b),
     { label: "Download all its data", icon: Download, onSelect: () => exportData.mutate({ id: b.id, name: b.name }) },
     { label: "Sign everyone out", icon: LogOut, onSelect: signEveryoneOut },
     { label: "Delete business", icon: Trash2, onSelect: () => setDeleting(true), danger: true },
@@ -123,14 +129,31 @@ export function AdminBusinessPage() {
         }
       />
       <div className="flex max-w-[1000px] flex-col gap-4 px-4 pb-10 pt-3 md:gap-5 md:px-8 md:pt-0">
+        {b.pausedAt && (
+          <Card className="flex flex-wrap items-center justify-between gap-3 border-warn/40">
+            <div className="flex items-center gap-3">
+              <CirclePause className="h-5 w-5 flex-shrink-0 text-warn" />
+              <div>
+                <p className="text-sm font-medium">Paused since {whenText(b.pausedAt)}</p>
+                <p className="text-[13px] text-fg-3">No one in it can sign in. Everything is kept, and you can still open it as the owner.</p>
+              </div>
+            </div>
+            <Button size="sm" onClick={() => pause.toggle(b)}>Resume</Button>
+          </Card>
+        )}
         <StatGrid>
           <StatTile label={term.Stores} value={b.stores.length} />
           <StatTile label="People" value={b.people.length} hint={`${b.people.filter((p) => !p.active).length} deactivated`} />
-          <StatTile label="Upcoming shifts" value={b.counts.upcomingShifts} hint="On published rotas" />
-          <StatTile label="Open shifts" value={b.counts.openShifts} tone={b.counts.openShifts ? "warn" : undefined} />
-          <StatTile label="Holidays waiting" value={b.counts.pendingHolidays} tone={b.counts.pendingHolidays ? "warn" : undefined} />
+          <StatTile label="Upcoming shifts" value={b.counts.upcomingShifts} hint="See the statistics" to={`/admin/stats?business=${b.id}`} />
+          <StatTile label="Open shifts" value={b.counts.openShifts} tone={b.counts.openShifts ? "warn" : undefined} to={`/admin/waiting?show=shifts&business=${b.id}`} />
+          <StatTile label="Holidays waiting" value={b.counts.pendingHolidays} tone={b.counts.pendingHolidays ? "warn" : undefined} to={`/admin/waiting?show=holidays&business=${b.id}`} />
           <StatTile label="Templates" value={b.counts.templates} hint={`${b.counts.categories} roles`} />
         </StatGrid>
+
+        <Card padding={false} className="overflow-hidden">
+          <CardHeader title={<span className="flex items-center gap-2"><NotebookPen className="h-4 w-4 text-fg-3" /> Your notes</span>} subtitle="Only admins see these" divided />
+          <NotesField key={b.adminNotes ?? ""} value={b.adminNotes ?? ""} onSave={(notes) => setNotes.mutate({ id: b.id, notes })} saving={setNotes.isPending} />
+        </Card>
 
         <Card padding={false} className="overflow-hidden">
           <CardHeader
@@ -186,16 +209,21 @@ export function AdminBusinessPage() {
             title={<span className="flex items-center gap-2"><Users className="h-4 w-4 text-fg-3" /> People</span>}
             divided
             actions={
-              b.people.length > 6 && (
-                <input
-                  type="search"
-                  aria-label="Search people"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search people"
-                  className={`${compactFieldClass} w-[180px]`}
-                />
-              )
+              <>
+                {b.people.length > 6 && (
+                  <input
+                    type="search"
+                    aria-label="Search people"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Search people"
+                    className={`${compactFieldClass} w-[180px]`}
+                  />
+                )}
+                <Button size="sm" variant="secondary" onClick={() => setAddingPerson(true)}>
+                  <UserPlus className="h-4 w-4" /> Add someone
+                </Button>
+              </>
             }
           />
           {!people.length ? (
@@ -290,8 +318,10 @@ export function AdminBusinessPage() {
           onRenameStore={(s) => setStoreDialog({ id: s.id, name: s.name })}
           onDeleteStore={removeStore}
           onExport={() => exportData.mutate({ id: b.id, name: b.name })}
-          // Desktop adds owners from the list of businesses; a phone has no other tap to it
-          menu={[{ label: "Add owner", icon: UserPlus, onSelect: () => setAddingOwner(true) }, ...menu]}
+          onAddPerson={() => setAddingPerson(true)}
+          onResume={() => pause.toggle(b)}
+          onNotes={(notes) => setNotes.mutate({ id: b.id, notes })}
+          menu={menu}
         />
       )}
 
@@ -326,7 +356,7 @@ export function AdminBusinessPage() {
       </Modal>
       <RenameBusinessModal business={renaming ? summary : null} onClose={() => setRenaming(false)} />
       <DeleteBusinessModal business={deleting ? summary : null} onClose={() => setDeleting(false)} onDeleted={() => (isDesktop ? navigate("/admin/businesses", { replace: true }) : goBack())} />
-      <AddOwnerModal business={addingOwner ? b : null} onClose={() => setAddingOwner(false)} />
+      <AddPersonModal open={addingPerson} business={b} onClose={() => setAddingPerson(false)} />
       {actions.dialogs}
     </>
   );

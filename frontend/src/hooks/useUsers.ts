@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import * as userApi from "../api/user.api";
 import { toast } from "../components/ui/Toast";
+import { term } from "../lib/terms";
 
 export function useUsers(role?: string, enabled = true) {
   return useQuery({
@@ -17,7 +18,8 @@ export function useCreateUser() {
     onSuccess: (_user, input) => {
       qc.invalidateQueries({ queryKey: ["users"] });
       qc.invalidateQueries({ queryKey: ["businesses"] });
-      toast(input.role === "SYSTEM_ADMIN" ? "Admin added" : input.role === "OWNER" ? "Owner added" : "Employee added", "success");
+      qc.invalidateQueries({ queryKey: ["admin"] });
+      toast({ SYSTEM_ADMIN: "Admin added", OWNER: "Owner added", MANAGER: `${term.Store} manager added`, EMPLOYEE: "Employee added" }[input.role], "success");
     },
     onError: (err: any) => toast(err.response?.data?.error?.message || "Failed to create employee", "error"),
   });

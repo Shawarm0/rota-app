@@ -29,7 +29,68 @@ export interface AdminOverview {
   draftRotas: number;
   phones: number;
   recent: AdminActivityEntry[];
+  // Businesses that might want a phone call, and why
+  attention: { id: string; name: string; issues: string[] }[];
+  weeks: AdminWeek[];
 }
+
+// One week, from its Monday
+export interface AdminWeek {
+  start: string;
+  people: number;
+  newPeople: number;
+  shifts: number;
+  hours: number;
+  unfilled: number;
+  published: number;
+  holidays: number;
+  clockIns: number;
+}
+
+export interface AdminBusinessStats {
+  id: string;
+  name: string;
+  pausedAt: string | null;
+  stores: number;
+  people: number;
+  usedThisWeek: number;
+  lastUsed: string | null;
+  shiftsThisWeek: number;
+  hoursThisWeek: number;
+  openShifts: number;
+  holidaysWaiting: number;
+  scheduledUntil: string | null;
+  issues: string[];
+}
+
+export interface AdminStats {
+  weeks: AdminWeek[];
+  businesses: AdminBusinessStats[];
+  // How many businesses have each extra, and how many of those use it (null when that isn't recorded)
+  extras: { id: string; on: number; using: number | null }[];
+  reach: { people: number; last28Days: number; app: number; alerts: number; calendar: number; photo: number };
+}
+
+interface InBusiness {
+  id: string;
+  name: string;
+}
+
+export interface AdminWaiting {
+  holidays: {
+    id: string;
+    userId: string;
+    status: "PENDING";
+    date: string;
+    reason: string | null;
+    createdAt: string;
+    user: { id: string; firstName: string; lastName: string; location: { name: string } | null; business: InBusiness | null };
+  }[];
+  shifts: { id: string; date: string; startTime: string; endTime: string; location: string | null; rota: { location: { name: string } | null; business: InBusiness } }[];
+  rotas: { id: string; name: string | null; startDate: string; endDate: string; updatedAt: string; location: { name: string } | null; business: InBusiness; _count: { shifts: number } }[];
+}
+
+export type BulkAction = "deactivate" | "reactivate" | "sign-out";
 
 export interface AdminPersonRow {
   id: string;
@@ -51,6 +112,11 @@ export interface AdminBusiness {
   createdAt: string;
   // The extras its plan includes
   features: string[];
+  // No one in it can sign in until it's resumed
+  pausedAt: string | null;
+  sharedStaff: boolean;
+  // Only admins see these
+  adminNotes: string | null;
   stores: { id: string; name: string; createdAt: string; _count: { users: number; rotas: number } }[];
   people: AdminPersonRow[];
   rotas: {
@@ -122,10 +188,59 @@ export interface Audience {
   businessId?: string;
   locationId?: string;
   roles?: Role[];
+  // These people, rather than a group
+  userIds?: string[];
 }
 
 export async function getOverview() {
   const { data } = await client.get<AdminOverview>("/admin/overview");
+  return data;
+}
+
+export async function getStats(weeks: number, businessId?: string) {
+  const { data } = await client.get<AdminStats>("/admin/stats", { params: { weeks, businessId } });
+  return data;
+}
+
+export async function getWaiting() {
+  const { data } = await client.get<AdminWaiting>("/admin/waiting");
+  return data;
+}
+
+export async function decideHoliday(input: { ids: string[]; status: "APPROVED" | "REJECTED"; reason?: string }) {
+  const { data } = await client.post<{ count: number; workedShifts: number }>("/admin/holidays/decide", input);
+  return data;
+}
+
+export async function requestCover(shiftId: string) {
+  const { data } = await client.post<{ notified: number }>(`/admin/shifts/${shiftId}/request-cover`);
+  return data;
+}
+
+export async function setPaused(id: string, paused: boolean) {
+  const { data } = await client.put<{ id: string; name: string; pausedAt: string | null }>(`/admin/businesses/${id}/paused`, { paused });
+  return data;
+}
+
+export async function setNotes(id: string, notes: string) {
+  const { data } = await client.put<{ id: string; adminNotes: string | null }>(`/admin/businesses/${id}/notes`, { notes });
+  return data;
+}
+
+// The last day each person used Rota, by their id
+export async function getLastUsed() {
+  const { data } = await client.get<Record<string, string>>("/admin/people/last-used");
+  return data;
+}
+
+export async function bulkPeople(ids: string[], action: BulkAction) {
+  const { data } = await client.post<{ count: number }>("/admin/people/bulk", { ids, action });
+  return data;
+}
+
+// How many people have read each announcement, by its id
+export async function getAnnouncementReads() {
+  const { data } = await client.get<Record<string, number>>("/admin/announce/reads");
   return data;
 }
 

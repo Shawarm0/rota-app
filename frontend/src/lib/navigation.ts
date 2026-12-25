@@ -1,5 +1,6 @@
 import {
   Home,
+  Hourglass,
   Calendar,
   CalendarPlus,
   Clock,
@@ -82,6 +83,8 @@ const item = {
   admin: { to: "/admin", label: "Overview", icon: Shield, symbol: "shield", end: true },
   adminBusinesses: { to: "/admin/businesses", label: "Businesses", icon: Building2, symbol: "building.2" },
   adminPeople: { to: "/admin/people", label: "People", icon: Users, symbol: "person.2" },
+  adminStats: { to: "/admin/stats", label: "Statistics", icon: BarChart3, symbol: "chart.bar" },
+  adminWaiting: { to: "/admin/waiting", label: "Waiting", icon: Hourglass, symbol: "hourglass" },
   adminActivity: { to: "/admin/activity", label: "Activity", icon: History, symbol: "clock.arrow.circlepath" },
   adminAnnounce: { to: "/admin/announce", label: "Announcements", icon: Megaphone, symbol: "megaphone" },
   adminSystem: { to: "/admin/system", label: "System", icon: Server, symbol: "server.rack" },
@@ -99,8 +102,8 @@ function everyGroup({ isOwner, isManager, isAssistantManager, isSystemAdmin }: N
   if (isSystemAdmin) {
     return [
       { id: "top", items: [item.admin] },
-      { id: "manage", label: "Manage", items: [item.adminBusinesses, item.adminPeople] },
-      { id: "watch", label: "Watch", items: [item.adminActivity, item.adminAnnounce, item.adminSystem] },
+      { id: "manage", label: "Manage", items: [item.adminBusinesses, item.adminPeople, item.adminAnnounce] },
+      { id: "watch", label: "Watch", items: [item.adminStats, item.adminWaiting, item.adminActivity, item.adminSystem] },
     ];
   }
   if (isManager) {
@@ -132,7 +135,7 @@ export function mobileTabs(access: NavAccess): { tabs: NavItem[]; more: NavItem[
 
 function everyTab({ isOwner, isManager, isAssistantManager, isSystemAdmin }: NavAccess): { tabs: NavItem[]; more: NavItem[] } {
   if (isSystemAdmin) {
-    return { tabs: [item.admin, item.adminBusinesses, item.adminPeople, item.adminActivity], more: [item.adminAnnounce, item.adminSystem, item.settings] };
+    return { tabs: [item.admin, item.adminBusinesses, item.adminPeople, item.adminActivity], more: [item.adminStats, item.adminWaiting, item.adminAnnounce, item.adminSystem, item.settings] };
   }
   if (isManager) {
     return {

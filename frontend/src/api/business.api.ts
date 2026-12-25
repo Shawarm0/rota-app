@@ -5,6 +5,8 @@ export interface BusinessSummary {
   id: string;
   name: string;
   createdAt: string;
+  // Set while no one in it can sign in
+  pausedAt: string | null;
   locations: { id: string; name: string }[];
   users: { id: string; firstName: string; lastName: string; email: string; active: boolean }[];
   _count: { users: number };

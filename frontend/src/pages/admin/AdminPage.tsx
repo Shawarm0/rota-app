@@ -12,13 +12,14 @@ import { ListSkeleton } from "../../components/ui/Skeleton";
 import { OwnerFields, type OwnerForm } from "../../components/admin/AdminDialogs";
 import { usePersonActions } from "../../components/admin/usePersonActions";
 import { footerClass, whenText } from "../../lib/adminFormat";
+import { WeekChart } from "../../components/admin/WeekChart";
 import { ActivityList, StatGrid, StatTile } from "../../components/admin/AdminParts";
 import { useUsers, useCreateUser } from "../../hooks/useUsers";
 import { useBusinesses } from "../../hooks/useBusinesses";
 import { useNotifications, useMarkRead } from "../../hooks/useNotifications";
 import { useAdminOverview } from "../../hooks/useAdmin";
 import { useAuthStore } from "../../stores/authStore";
-import { KeyRound, ShieldCheck, UserPlus, History } from "lucide-react";
+import { ChevronRight, KeyRound, ShieldCheck, TriangleAlert, UserPlus, History } from "lucide-react";
 import type { User } from "../../types";
 import { useIsDesktop } from "../../hooks/useMediaQuery";
 import { PhoneAdminOverview } from "../../phone/Admin";
@@ -119,13 +120,51 @@ export function AdminPage() {
               hint={`${o.owners} owners · ${o.managers} managers · ${o.employees} staff${o.deactivated ? ` · ${o.deactivated} deactivated` : ""}`}
               to="/admin/people"
             />
-            <StatTile label="Used Rota today" value={o.usedToday} hint={`${o.usedThisWeek} this week`} />
-            <StatTile label="Shifts this week" value={o.shiftsThisWeek} hint="On published rotas" />
-            <StatTile label="Open shifts" value={o.openShifts} hint="From today, no one on them yet" tone={o.openShifts ? "warn" : undefined} />
-            <StatTile label="Holidays waiting" value={o.pendingHolidays} hint="Not yet approved or declined" tone={o.pendingHolidays ? "warn" : undefined} />
-            <StatTile label="Draft rotas" value={o.draftRotas} hint="Current or future, not yet published" />
+            <StatTile label="Used Rota today" value={o.usedToday} hint={`${o.usedThisWeek} this week`} to="/admin/stats" />
+            <StatTile label="Shifts this week" value={o.shiftsThisWeek} hint="On published rotas" to="/admin/stats" />
+            <StatTile label="Open shifts" value={o.openShifts} hint="From today, no one on them yet" tone={o.openShifts ? "warn" : undefined} to="/admin/waiting?show=shifts" />
+            <StatTile label="Holidays waiting" value={o.pendingHolidays} hint="Not yet approved or declined" tone={o.pendingHolidays ? "warn" : undefined} to="/admin/waiting?show=holidays" />
+            <StatTile label="Draft rotas" value={o.draftRotas} hint="Current or future, not yet published" to="/admin/waiting?show=rotas" />
             <StatTile label="Phones with alerts" value={o.phones} hint={`${o.admins} ${o.admins === 1 ? "admin" : "admins"}`} />
           </StatGrid>
+        )}
+
+        {!!o?.attention.length && (
+          <Card padding={false} className="overflow-hidden">
+            <CardHeader
+              title={<span className="flex items-center gap-2"><TriangleAlert className="h-4 w-4 text-warn" /> Might need a hand</span>}
+              subtitle="Businesses that have gone quiet, aren't set up, or have things piling up"
+              divided
+            />
+            <ul className="divide-y divide-line-soft">
+              {o.attention.map((b) => (
+                <li key={b.id}>
+                  <Link to={`/admin/businesses/${b.id}`} className="flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-canvas sm:px-5">
+                    <span className="min-w-0">
+                      <span className="block text-sm font-medium">{b.name}</span>
+                      <span className="block text-[13px] text-fg-2">{b.issues.join(" · ")}</span>
+                    </span>
+                    <ChevronRight className="h-4 w-4 flex-shrink-0 text-fg-3" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
+
+        {o && (
+          <section>
+            <div className="mb-2 flex items-baseline justify-between px-1">
+              <h2 className="text-[15px] font-semibold">Last 12 weeks</h2>
+              <Link to="/admin/stats" className="text-sm font-medium text-iris hover:underline">
+                All statistics
+              </Link>
+            </div>
+            <div className="grid gap-3 md:grid-cols-2">
+              <WeekChart metric="people" weeks={o.weeks} className="border border-line" />
+              <WeekChart metric="shifts" weeks={o.weeks} className="border border-line" />
+            </div>
+          </section>
         )}
 
         <Card padding={false} className="overflow-hidden">

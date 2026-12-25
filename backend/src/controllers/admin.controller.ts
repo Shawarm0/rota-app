@@ -1,5 +1,9 @@
 import { RequestHandler } from "express";
 import * as adminService from "../services/admin.service.js";
+import * as statsService from "../services/adminStats.service.js";
+import * as holidayService from "../services/holiday.service.js";
+import * as shiftService from "../services/shift.service.js";
+import { AppError } from "../lib/errors.js";
 import { writeAuditLog } from "../middleware/auditLog.js";
 import { param } from "../lib/params.js";
 
@@ -18,6 +22,58 @@ const log = (req: Parameters<RequestHandler>[0], action: string, entity: string,
 
 export const overview = handle(async (_req, res) => {
   res.json(await adminService.overview());
+});
+
+export const stats = handle(async (req, res) => {
+  const weeks = Number(req.query.weeks ?? 12);
+  if (![12, 26, 52].includes(weeks)) throw new AppError(400, "Choose 12, 26 or 52 weeks");
+  res.json(await statsService.stats(weeks, str(req.query.businessId)));
+});
+
+export const waiting = handle(async (_req, res) => {
+  res.json(await statsService.waiting());
+});
+
+export const lastUsed = handle(async (_req, res) => {
+  res.json(await statsService.lastUsed());
+});
+
+// Deciding a holiday or asking for cover on a business's behalf
+export const decideHoliday = handle(async (req, res) => {
+  const { ids, status, reason } = req.body;
+  const result = await holidayService.decideBooking(ids, status, reason, false);
+  log(req, status === "APPROVED" ? "APPROVE" : "REJECT", "HolidayRequest", ids[0], { days: result.count });
+  res.json(result);
+});
+
+export const requestCover = handle(async (req, res) => {
+  const id = param(req, "id");
+  const result = await shiftService.requestCover(id);
+  log(req, "REQUEST_COVER", "Shift", id, { ...(await shiftService.getShiftSnapshot(id)), notified: result.notified });
+  res.json(result);
+});
+
+export const setPaused = handle(async (req, res) => {
+  const business = await adminService.setPaused(param(req, "id"), req.body.paused);
+  log(req, req.body.paused ? "PAUSE" : "RESUME", "Business", business.id, { business: business.name });
+  res.json(business);
+});
+
+export const setNotes = handle(async (req, res) => {
+  const business = await adminService.setNotes(param(req, "id"), req.body.notes);
+  log(req, "SET_NOTES", "Business", business.id, { business: business.name });
+  res.json(business);
+});
+
+export const bulk = handle(async (req, res) => {
+  const { ids, action } = req.body;
+  const { count, names } = await adminService.bulk(ids, action);
+  if (count) log(req, "BULK", "User", undefined, { what: action, count, names: names.slice(0, 20) });
+  res.json({ count });
+});
+
+export const announcementReads = handle(async (_req, res) => {
+  res.json(await adminService.announcementReads());
 });
 
 export const activity = handle(async (req, res) => {
@@ -101,15 +157,16 @@ export const audienceSize = handle(async (req, res) => {
 
 export const announce = handle(async (req, res) => {
   const result = await adminService.announce(req.body);
-  const { title, body, businessId, locationId, roles } = req.body;
+  const { title, body, businessId, locationId, roles, userIds } = req.body;
   // Kept in the activity log, which is also where past announcements are listed
   writeAuditLog({
     userId: req.user!.userId,
-    action: "ANNOUNCE",
+    // A message to people picked by hand isn't listed with the announcements
+    action: userIds ? "MESSAGE" : "ANNOUNCE",
     entity: "Notification",
-    details: { title, body, businessId: businessId ?? null, locationId: locationId ?? null, roles: roles ?? [], count: result.count },
+    details: { title, body, businessId: businessId ?? null, locationId: locationId ?? null, roles: roles ?? [], count: result.count, announcementId: result.announcementId },
   });
-  res.json(result);
+  res.json({ count: result.count });
 });
 
 export const system = handle(async (_req, res) => {

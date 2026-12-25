@@ -6,6 +6,9 @@ import { AppError, ForbiddenError, NotFoundError } from "../lib/errors.js";
 import { SIGN_IN_AS_HOURS, signSignInAsToken } from "../lib/jwt.js";
 import { getAccess } from "../middleware/authorize.js";
 import { sendPush } from "./push.service.js";
+import { randomUUID } from "crypto";
+import { needsAttention, weekly } from "./adminStats.service.js";
+import * as userService from "./user.service.js";
 import * as locationService from "./location.service.js";
 import { term } from "../lib/terms.js";
 
@@ -45,23 +48,24 @@ const personSelect = {
 // ---------- Overview
 
 export async function overview() {
-  const now = new Date();
   const { start, end } = thisWeek();
-  const [businesses, stores, roles, deactivated, usedToday, usedThisWeek, shiftsThisWeek, openShifts, pendingHolidays, draftRotas, phones, recent] =
+  const [businesses, stores, roles, deactivated, usedToday, usedThisWeek, shiftsThisWeek, openShifts, pendingHolidays, draftRotas, phones, recent, attention, weeks] =
     await Promise.all([
       prisma.business.count(),
       prisma.location.count(),
       prisma.user.groupBy({ by: ["role"], _count: { _all: true } }),
       prisma.user.count({ where: { active: false, role: { not: "SYSTEM_ADMIN" } } }),
-      // A session refreshed in the last day ends more than 6 days from now
-      prisma.session.findMany({ where: { expiresAt: { gt: new Date(now.getTime() + (SESSION_DAYS - 1) * DAY) } }, distinct: ["userId"], select: { userId: true } }),
-      prisma.session.findMany({ where: { expiresAt: { gt: now } }, distinct: ["userId"], select: { userId: true } }),
+      prisma.dailyUse.count({ where: { date: today() } }),
+      // Since Monday, as the charts count it
+      prisma.dailyUse.findMany({ where: { date: { gte: start } }, distinct: ["userId"], select: { userId: true } }),
       prisma.shift.count({ where: { date: { gte: start, lt: end }, userId: { not: null }, rota: { status: "PUBLISHED" } } }),
       prisma.shift.count({ where: { date: { gte: today() }, status: "AVAILABLE", rota: { status: "PUBLISHED" } } }),
       prisma.holidayRequest.count({ where: { status: "PENDING" } }),
       prisma.rota.count({ where: { status: "DRAFT", endDate: { gte: today() } } }),
       prisma.pushToken.count(),
       activity({ limit: 8 }),
+      needsAttention(),
+      weekly(12),
     ]);
   const byRole = Object.fromEntries(roles.map((r) => [r.role, r._count._all])) as Partial<Record<Role, number>>;
   return {
@@ -73,7 +77,7 @@ export async function overview() {
     employees: byRole.EMPLOYEE ?? 0,
     admins: byRole.SYSTEM_ADMIN ?? 0,
     deactivated,
-    usedToday: usedToday.length,
+    usedToday,
     usedThisWeek: usedThisWeek.length,
     shiftsThisWeek,
     openShifts,
@@ -81,6 +85,8 @@ export async function overview() {
     draftRotas,
     phones,
     recent: recent.items,
+    attention,
+    weeks,
   };
 }
 
@@ -125,7 +131,7 @@ export async function activityActions() {
 // ---------- A business in full
 
 async function assertBusiness(id: string) {
-  const business = await prisma.business.findUnique({ where: { id }, select: { id: true, name: true, createdAt: true, features: true } });
+  const business = await prisma.business.findUnique({ where: { id }, select: { id: true, name: true, createdAt: true, features: true, pausedAt: true, sharedStaff: true, adminNotes: true } });
   if (!business) throw new NotFoundError("Business");
   return business;
 }
@@ -164,7 +170,8 @@ export async function businessDetail(id: string) {
 
 // Everything the business has, as one file (no passwords or secret links)
 export async function exportBusiness(id: string) {
-  const business = await assertBusiness(id);
+  // The admin's own notes stay out of a file that may be handed to the business
+  const { adminNotes: _notes, ...business } = await assertBusiness(id);
   const [stores, people, categories, templates, rotas, holidays] = await Promise.all([
     prisma.location.findMany({ where: { businessId: id }, orderBy: { name: "asc" } }),
     prisma.user.findMany({
@@ -211,6 +218,33 @@ export async function signOutBusiness(businessId: string) {
     prisma.appDevice.deleteMany({ where: { user: { businessId } } }),
   ]);
   return { sessions: count, devices: devices.count, business: business.name };
+}
+
+// Pausing keeps everything but stops everyone in the business signing in; it's checked on every request, so it
+// takes effect at once. Their sign-ins are kept, so resuming puts them back where they were.
+export async function setPaused(businessId: string, paused: boolean) {
+  await assertBusiness(businessId);
+  return prisma.business.update({ where: { id: businessId }, data: { pausedAt: paused ? new Date() : null }, select: { id: true, name: true, pausedAt: true } });
+}
+
+export async function setNotes(businessId: string, notes: string) {
+  await assertBusiness(businessId);
+  return prisma.business.update({ where: { id: businessId }, data: { adminNotes: notes || null }, select: { id: true, name: true, adminNotes: true } });
+}
+
+// ---------- Several people at once
+
+export type BulkAction = "deactivate" | "reactivate" | "sign-out";
+
+export async function bulk(ids: string[], action: BulkAction) {
+  // Admins are looked after one at a time, and those already as asked are left alone
+  const people = await prisma.user.findMany({
+    where: { id: { in: ids }, role: { not: "SYSTEM_ADMIN" }, ...(action === "deactivate" && { active: true }), ...(action === "reactivate" && { active: false }) },
+    select: { id: true, firstName: true, lastName: true },
+  });
+  const run = { deactivate: userService.disableUser, reactivate: userService.enableUser, "sign-out": userService.signOutEverywhere }[action];
+  for (const p of people) await run(p.id);
+  return { count: people.length, names: people.map((p) => `${p.firstName} ${p.lastName}`) };
 }
 
 // ---------- A person in full
@@ -329,14 +363,19 @@ export async function signInAs(adminId: string, targetId: string) {
 // ---------- Announcements
 
 export interface Audience {
+  // These people, rather than everyone who matches
+  userIds?: string[];
   businessId?: string;
   locationId?: string;
   roles?: ("OWNER" | "MANAGER" | "EMPLOYEE")[];
 }
 
 function audienceWhere(a: Audience): Prisma.UserWhereInput {
+  if (a.userIds) return { active: true, role: { not: "SYSTEM_ADMIN" }, id: { in: a.userIds } };
   return {
     active: true,
+    // No one at a paused business can read it
+    OR: [{ businessId: null }, { business: { pausedAt: null } }],
     role: a.roles?.length ? { in: a.roles } : { not: "SYSTEM_ADMIN" },
     ...(a.businessId && { businessId: a.businessId }),
     ...(a.locationId && { locationId: a.locationId }),
@@ -351,10 +390,20 @@ export async function audienceSize(a: Audience) {
 export async function announce(input: Audience & { title: string; body: string }) {
   const users = await prisma.user.findMany({ where: audienceWhere(input), select: { id: true } });
   if (!users.length) throw new AppError(400, "No one matches who you chose");
-  const data = { type: "ANNOUNCEMENT" };
+  // Marks each person's copy, so how many have read it can be counted
+  const announcementId = randomUUID();
+  const data = { type: "ANNOUNCEMENT", announcementId };
   await prisma.notification.createMany({ data: users.map((u) => ({ userId: u.id, title: input.title, body: input.body, data })) });
   sendPush(users.map((u) => ({ userId: u.id, title: input.title, body: input.body, data })));
-  return { count: users.length };
+  return { count: users.length, announcementId };
+}
+
+// How many people have read each announcement, by its id. Ones from before this was counted aren't here.
+export async function announcementReads(): Promise<Record<string, number>> {
+  const rows = await prisma.$queryRaw<{ id: string; read: number }[]>`
+    SELECT "data"->>'announcementId' AS id, COUNT(*) FILTER (WHERE "read")::int AS read FROM "Notification"
+    WHERE "data"->>'type' = 'ANNOUNCEMENT' AND "data"->>'announcementId' IS NOT NULL GROUP BY 1`;
+  return Object.fromEntries(rows.map((r) => [r.id, r.read]));
 }
 
 // ---------- System

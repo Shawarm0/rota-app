@@ -28,6 +28,8 @@ import { AdminBusinessesPage } from "./pages/admin/AdminBusinessesPage";
 import { AdminBusinessPage } from "./pages/admin/AdminBusinessPage";
 import { AdminPeoplePage } from "./pages/admin/AdminPeoplePage";
 import { AdminPersonPage } from "./pages/admin/AdminPersonPage";
+import { AdminStatsPage } from "./pages/admin/AdminStatsPage";
+import { AdminWaitingPage } from "./pages/admin/AdminWaitingPage";
 import { AdminActivityPage } from "./pages/admin/AdminActivityPage";
 import { AdminAnnouncePage } from "./pages/admin/AdminAnnouncePage";
 import { AdminSystemPage } from "./pages/admin/AdminSystemPage";
@@ -108,6 +110,8 @@ function AppRoutes() {
           <Route path="/admin/businesses/:id" element={<AdminBusinessPage />} />
           <Route path="/admin/people" element={<AdminPeoplePage />} />
           <Route path="/admin/people/:id" element={<AdminPersonPage />} />
+          <Route path="/admin/stats" element={<AdminStatsPage />} />
+          <Route path="/admin/waiting" element={<AdminWaitingPage />} />
           <Route path="/admin/activity" element={<AdminActivityPage />} />
           <Route path="/admin/announce" element={<AdminAnnouncePage />} />
           <Route path="/admin/system" element={<AdminSystemPage />} />

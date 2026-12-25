@@ -8,7 +8,8 @@ import { useBusinesses } from "../../hooks/useBusinesses";
 import { useSignInAs } from "../../hooks/useAdmin";
 import { usePhotoMap, useRemovePhotoFor } from "../../hooks/usePhotos";
 import { ChangeRoleModal, EditPersonModal, SetPasswordModal, type PersonBasics, type PersonLike } from "./AdminDialogs";
-import { Trash2, KeyRound, Pencil, LogOut, UserX, UserCheck, Eye, LogIn, BadgeCheck, ImageOff } from "lucide-react";
+import { MessageModal, type MessageTo } from "./PeopleDialogs";
+import { MessageSquare, Trash2, KeyRound, Pencil, LogOut, UserX, UserCheck, Eye, LogIn, BadgeCheck, ImageOff } from "lucide-react";
 import { term } from "../../lib/terms";
 
 // Everything an admin can do to a person, as menu items plus the dialogs they open.
@@ -27,6 +28,7 @@ export function usePersonActions() {
   const [passwordFor, setPasswordFor] = useState<PersonLike | null>(null);
   const [editing, setEditing] = useState<PersonLike | null>(null);
   const [roleFor, setRoleFor] = useState<PersonLike | null>(null);
+  const [message, setMessage] = useState<MessageTo | null>(null);
   const [onPasswordSet, setOnPasswordSet] = useState<{ fn?: (p: PersonBasics) => void }>({});
 
   const refresh = () => {
@@ -80,6 +82,7 @@ export function usePersonActions() {
     return [
       { label: "View everything", icon: Eye, onSelect: () => navigate(`/admin/people/${u.id}`), hidden: opts.view === false || admin },
       { label: "Sign in as them", icon: LogIn, onSelect: () => signInAs.mutate(u.id), hidden: admin || !active },
+      { label: "Send a message", icon: MessageSquare, onSelect: () => setMessage({ ids: [u.id], name: `${u.firstName} ${u.lastName}` }), hidden: admin || !active },
       { label: "Edit details", icon: Pencil, onSelect: () => setEditing(u), hidden: admin },
       { label: `Change role or ${term.store}`, icon: BadgeCheck, onSelect: () => setRoleFor(u), hidden: admin },
       { label: "Reset password", icon: KeyRound, onSelect: () => setPasswordFor(u) },
@@ -112,6 +115,7 @@ export function usePersonActions() {
           onPasswordSet.fn?.(p);
         }}
       />
+      <MessageModal to={message} onClose={() => setMessage(null)} />
       <EditPersonModal person={editing} onClose={() => setEditing(null)} />
       <ChangeRoleModal person={roleFor} stores={storesFor(roleFor)} onClose={() => setRoleFor(null)} />
     </>
