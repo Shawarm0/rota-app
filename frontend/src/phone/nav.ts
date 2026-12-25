@@ -6,12 +6,13 @@ import { useNavigate } from "react-router-dom";
 
 export type PageMove = "push" | "pop";
 
-let backPressed = false;
+// How far down the page being left was, when a back button in the app was pressed
+let backPressedAt: number | null = null;
 
-// Whether the navigation just made came from a back button in the app (read once)
+// Whether the navigation just made came from a back button in the app, and from how far down (read once)
 export function consumeBackPress() {
-  const was = backPressed;
-  backPressed = false;
+  const was = backPressedAt;
+  backPressedAt = null;
   return was;
 }
 
@@ -51,7 +52,7 @@ export function previousPageName() {
 export function useGoBack(fallback: string) {
   const navigate = useNavigate();
   return () => {
-    backPressed = true;
+    backPressedAt = window.scrollY;
     if (historyIndex() > 0) navigate(-1);
     else navigate(fallback, { replace: true });
   };

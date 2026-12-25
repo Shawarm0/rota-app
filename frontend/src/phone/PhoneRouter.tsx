@@ -16,10 +16,7 @@ if (typeof window !== "undefined") {
   window.addEventListener("popstate", (e) => (drawnByBrowser = (e as PopStateEvent & { hasUAVisualTransition?: boolean }).hasUAVisualTransition === true), { capture: true });
 }
 
-function moveFor(from: Place, to: Place): PageMove | null {
-  const pressed = consumeBackPress();
-  const swiped = drawnByBrowser;
-  drawnByBrowser = false;
+function moveFor(from: Place, to: Place, pressed: boolean, swiped: boolean): PageMove | null {
   if (window.innerWidth >= 768 || from.location.pathname === to.location.pathname) return null;
   // "/" has nothing on it: it sends each person on to their own first page
   if (to.location.pathname === "/") return null;
@@ -42,9 +39,10 @@ export function PhoneRouter({ children }: { children: ReactNode }) {
   const waiting = useRef(false);
 
   // On phones AppLayout puts each page back where it was. The browser doing it too would move the page
-  // being left before it slides away.
+  // being left before it slides away. iPhones have to be left to it though: swiping back shows a picture of
+  // the page behind, and without this it's blank unless both pages happen to be scrolled the same.
   useLayoutEffect(() => {
-    if (window.innerWidth < 768) window.history.scrollRestoration = "manual";
+    if (window.innerWidth < 768 && isAndroid) window.history.scrollRestoration = "manual";
   }, []);
 
   // Browsers give a page no touches while it's being slid. Touching the screen ends the slide, so a quick
@@ -59,17 +57,25 @@ export function PhoneRouter({ children }: { children: ReactNode }) {
     () =>
       history.listen(({ action, location }) => {
         const next = { action, location };
-        const move = moveFor(current.current, next);
+        const pressedAt = consumeBackPress();
+        // On an iPhone, going back without pressing anything in the app is a swipe (older ones don't say so)
+        const swiped = drawnByBrowser || (action === "POP" && pressedAt === null && !isAndroid && window.innerWidth < 768);
+        drawnByBrowser = false;
+        const move = moveFor(current.current, next, pressedAt !== null, swiped);
         current.current = next;
         // Moved on again before then (a redirect, say): that same slide shows wherever it ended up. Setting
         // the place here too would have the slide put the older one back afterwards.
         if (waiting.current) return;
+        // The browser takes its picture away as soon as anything is drawn, so the page has to be there by then
+        if (swiped) return flushSync(() => setPlace(next));
         const still = !move || reducedMotion() || document.visibilityState !== "visible";
         if (still || !document.startViewTransition) {
           setSimpleMove(still ? null : move);
           startTransition(() => setPlace(next));
           return;
         }
+        // iPhones have already scrolled to where the page behind was
+        if (move === "pop" && pressedAt !== null) window.scrollTo(0, pressedAt);
         const html = document.documentElement;
         html.dataset.move = move;
         waiting.current = true;

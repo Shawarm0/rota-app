@@ -32,7 +32,7 @@ export function TopBar({ title, subtitle, eyebrow, actions, home, phoneRight }: 
   const { data: unreadCount } = useUnreadCount(!isSystemAdmin);
   const setSearchOpen = useOverlays((s) => s.setSearchOpen);
   const isDesktop = useIsDesktop();
-  const { ref: titleRef, past } = useScrolledPast(!isDesktop);
+  const { ref: titleRef, past, still } = useScrolledPast(!isDesktop);
   // For the back button of a page opened from here
   usePageName(home ? "Home" : typeof title === "string" ? title : typeof eyebrow === "string" ? eyebrow : undefined);
 
@@ -40,7 +40,7 @@ export function TopBar({ title, subtitle, eyebrow, actions, home, phoneRight }: 
     const round = "flex h-9 w-9 items-center justify-center rounded-full bg-white text-fg";
     return (
       <>
-        <PhoneNavBar
+        <PhoneNavBar still={still}
           title={title}
           showTitle={past}
           right={
