@@ -4,6 +4,7 @@ import client from "../api/client";
 import { useAuthStore } from "../stores/authStore";
 import { roleLabel } from "./navigation";
 import { askApp, inIosApp, onAppAction } from "./appBridge";
+import { themeSupportPanel } from "./supportTheme";
 
 // "Report a problem": the Tickets widget, loaded only when the server has a Tickets site set
 // (TICKETS_URL and TICKETS_KEY). No floating button: it opens from the sidebar, the phone's More
@@ -122,7 +123,11 @@ export function useSupportWidget() {
     s.dataset.button = "none";
     s.dataset.color = "#5B5BD6";
     if (data.version) s.dataset.version = data.version;
-    window.addEventListener("tickets:ready", describe, { once: true });
+    const ready = () => {
+      themeSupportPanel();
+      describe();
+    };
+    window.addEventListener("tickets:ready", ready, { once: true });
     document.body.append(s);
   }, [data]);
   // Signed in as someone else (or details changed): keep it current
