@@ -69,6 +69,8 @@ app.use("/api/v1/photos", photoRoutes);
 app.use(errorHandler);
 
 const clientDist = path.join(__dirname, "..", "public");
+// Built files carry a hash of what's in them in their name, so a phone never needs to ask for one twice
+app.use("/assets", express.static(path.join(clientDist, "assets"), { immutable: true, maxAge: "1y", fallthrough: true }));
 app.use(express.static(clientDist));
 app.use((_req, res) => {
   res.sendFile(path.join(clientDist, "index.html"));

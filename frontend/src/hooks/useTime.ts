@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as timeApi from "../api/time.api";
 import { toast } from "../components/ui/Toast";
+import { askApp, inIosApp } from "../lib/appBridge";
 import { useFeatures } from "./useFeatures";
 import { usePermissions } from "./usePermissions";
 
@@ -166,6 +167,8 @@ function useClockAction<T>(fn: (arg: T) => Promise<timeApi.TimeEntry>, success: 
       qc.invalidateQueries({ queryKey: ["myClock"] });
       qc.invalidateQueries({ queryKey: ["timesheet"] });
       if (success) toast(success, "success");
+      // The iPhone app's Lock Screen timer and widget follow
+      if (inIosApp()) askApp("refresh").catch(() => {});
     },
     onError: (err) => {
       qc.invalidateQueries({ queryKey: ["myClock"] });

@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { User } from "../types";
+import { forgetOffline } from "../lib/offlineCache";
 import { endSignInAs, isSignedInAs, saveSignInAsUser, signedInAs } from "../lib/signInAs";
 
 interface AuthState {
@@ -57,6 +58,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   logout: () => {
     // Signing out of a "Sign in as" tab goes back to the admin; the admin's own sign-in is untouched
     if (isSignedInAs()) return endSignInAs();
+    forgetOffline();
     localStorage.removeItem("accessToken");
     localStorage.removeItem("refreshToken");
     localStorage.removeItem("user");

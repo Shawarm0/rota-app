@@ -17,6 +17,7 @@ import * as shiftApi from "../../api/shift.api";
 import { groupHolidays } from "../../lib/holidayGroups";
 import { addDays, formatDayRange, formatRange, getMonday, isSameDay, toDateString } from "../../lib/dateUtils";
 import { formatDuration, shiftHours } from "../../lib/time";
+import { dialable } from "../../lib/phone";
 import { roleLabel } from "../../lib/navigation";
 import { STAFF_ROLES } from "../../types";
 import { term } from "../../lib/terms";
@@ -83,7 +84,7 @@ export function PersonPanel() {
                 <span className="truncate">{person.email}</span>
               </a>
               {person.phone ? (
-                <a href={`tel:${person.phone.replace(/\s/g, "")}`} className="flex min-w-0 items-center gap-2 rounded-xl border border-line px-3 py-2.5 text-[13px] hover:bg-canvas">
+                <a href={`tel:${dialable(person.phone)}`} className="flex min-w-0 items-center gap-2 rounded-xl border border-line px-3 py-2.5 text-[13px] hover:bg-canvas">
                   <Phone className="h-4 w-4 flex-shrink-0 text-fg-3" />
                   <span className="tnum truncate">{person.phone}</span>
                 </a>

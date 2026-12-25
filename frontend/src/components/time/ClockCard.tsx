@@ -132,7 +132,7 @@ export function ClockCard() {
               {shift && <p className="text-xs text-fg-3">Shift {shift.startTime}–{shift.endTime}{open.breakMinutes > 0 && ` · ${durationText(open.breakMinutes)} break so far`}</p>}
             </div>
           </div>
-          <div className="flex gap-2">
+          <div className="flex gap-2 max-sm:w-full max-sm:[&>*]:min-h-[46px] max-sm:[&>*]:flex-1 max-sm:[&>*]:text-[16px]">
             {open.breakStartedAt ? (
               <Button variant="secondary" onClick={() => endBreak.mutate(undefined)} disabled={busy}>
                 <Coffee className="h-4 w-4" /> End break
@@ -219,7 +219,7 @@ export function ClockCard() {
               </p>
             )}
           </div>
-          <Button onClick={() => clockInFor(next)} loading={locating || clockIn.isPending}>
+          <Button onClick={() => clockInFor(next)} loading={locating || clockIn.isPending} className="max-sm:min-h-[46px] max-sm:w-full max-sm:text-[16px]">
             <LogIn className="h-4 w-4" /> {locating ? "Checking where you are…" : again ? "Clock in again" : "Clock in"}
           </Button>
         </div>

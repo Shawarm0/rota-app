@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { ReactNode } from "react";
+import { askApp, inIosApp } from "./appBridge";
 
 interface ConfirmOptions {
   title: string;
@@ -30,6 +31,10 @@ export const useConfirmStore = create<ConfirmState>((set, get) => ({
 
 // One look for "are you sure?" everywhere, instead of the browser's confirm box:
 // if (await confirmAction({ title: "Delete store?", tone: "danger" })) ...
-export function confirmAction(o: ConfirmOptions) {
-  return useConfirmStore.getState().ask(o);
+// In the iPhone app it's the phone's own alert; an app too old to show one gets the web's.
+export async function confirmAction(o: ConfirmOptions) {
+  const inPage = () => useConfirmStore.getState().ask(o);
+  if (!inIosApp() || (o.body && typeof o.body !== "string")) return inPage();
+  const { title, body, confirmLabel = "Confirm", cancelLabel = "Cancel", tone = "danger" } = o;
+  return askApp<boolean>("confirm", { title, body: body || undefined, confirmLabel, cancelLabel, danger: tone === "danger" }).catch(inPage);
 }

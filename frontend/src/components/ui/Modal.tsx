@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import clsx from "clsx";
 import { confirmAction } from "../../lib/confirm";
+import { useSheet } from "../../phone/sheet";
 
 interface ModalProps {
   open: boolean;
@@ -46,7 +47,6 @@ export function useOverlayLayer(open: boolean) {
 export function Modal({ open, onClose, title, description, children, className, variant = "dialog", footer, size = "md", dirty }: ModalProps) {
   const overlayRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ y: number; id: number; dy: number } | null>(null);
   const me = useRef(Symbol("modal"));
   useEffect(() => {
     if (!open) return;
@@ -95,43 +95,18 @@ export function Modal({ open, onClose, title, description, children, className, 
     }
   }, [open]);
 
+  // On phones the dialog is a sheet, and moves as the phone's own sheets do
+  useSheet({ open, overlay: overlayRef, sheet: sheetRef, onClose: requestClose, dirty, isSheet: () => window.innerWidth < 640 });
+
   if (!open) return null;
 
   const isPanel = variant === "panel";
-
-  // On phones the dialog is a sheet: dragging its top down closes it, as the phone's own sheets do
-  const setY = (y: number, animate: boolean) => {
-    const el = sheetRef.current;
-    if (!el) return;
-    el.style.transition = animate ? "transform 240ms cubic-bezier(.2,.8,.2,1)" : "none";
-    el.style.transform = y > 0 ? `translate3d(0,${y}px,0)` : "";
-  };
-  const dragHandlers = {
-    onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
-      if (window.innerWidth >= 640 || (e.target as HTMLElement).closest("button,a,input,select,textarea")) return;
-      drag.current = { y: e.clientY, id: e.pointerId, dy: 0 };
-      e.currentTarget.setPointerCapture(e.pointerId);
-    },
-    onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => {
-      const d = drag.current;
-      if (!d || d.id !== e.pointerId) return;
-      d.dy = Math.max(0, e.clientY - d.y);
-      setY(d.dy, false);
-    },
-    onPointerUp: (e: React.PointerEvent<HTMLDivElement>) => {
-      const d = drag.current;
-      drag.current = null;
-      if (!d || d.id !== e.pointerId) return;
-      setY(0, true);
-      if (d.dy > 100) requestClose();
-    },
-  };
 
   return createPortal(
     <div
       ref={overlayRef}
       className={clsx(
-        "fixed inset-0 z-50 flex bg-ink/40 backdrop-blur-[2px]",
+        "fixed inset-0 z-50 flex",
         "items-end justify-center sm:p-4",
         isPanel ? "sm:items-stretch sm:justify-end sm:p-3" : "sm:items-center",
       )}
@@ -139,6 +114,7 @@ export function Modal({ open, onClose, title, description, children, className, 
         if (e.target === overlayRef.current) requestClose();
       }}
     >
+      <div data-backdrop className="pointer-events-none absolute inset-0 bg-ink/40 backdrop-blur-[2px] max-sm:animate-backdrop-in" aria-hidden="true" />
       <div
         ref={sheetRef}
         role="dialog"
@@ -146,14 +122,14 @@ export function Modal({ open, onClose, title, description, children, className, 
         aria-label={title}
         className={clsx(
           "relative flex w-full flex-col bg-white shadow-pop overflow-hidden",
-          "max-h-[92dvh] rounded-t-sheet animate-sheet-in",
+          "max-h-[92dvh] rounded-t-sheet animate-sheet-in max-sm:animate-sheet-up",
           isPanel
             ? "sm:h-full sm:max-h-none sm:w-[420px] sm:rounded-card sm:border sm:border-line sm:animate-panel-in"
             : clsx(size === "xl" ? "sm:max-w-[880px]" : size === "lg" ? "sm:max-w-[640px]" : "sm:max-w-[480px]", "sm:rounded-card sm:border sm:border-line sm:animate-pop-in"),
           className,
         )}
       >
-        <div {...dragHandlers} className="flex-shrink-0 max-sm:[touch-action:none]">
+        <div data-sheet-handle className="flex-shrink-0 max-sm:[touch-action:none]">
         <div className="mx-auto mt-1.5 h-[5px] w-9 rounded-full bg-line-strong sm:hidden" aria-hidden="true" />
         {title && (
           <div className="flex items-start justify-between gap-3 px-[22px] pt-4 pb-3 max-sm:px-4 max-sm:pt-3 sm:pt-5">
@@ -174,7 +150,7 @@ export function Modal({ open, onClose, title, description, children, className, 
         </div>
         <div
           className={clsx(
-            "overflow-y-auto overflow-x-hidden px-[22px] max-sm:px-4",
+            "overflow-y-auto overflow-x-hidden px-[22px] max-sm:overscroll-contain max-sm:px-4",
             footer ? "pb-5" : "pb-[22px]",
             !title && "pt-[22px]",
             isPanel && "sm:flex-1",

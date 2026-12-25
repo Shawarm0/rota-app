@@ -32,6 +32,7 @@ A full-stack Progressive Web App for managing employee work rotas (schedules). B
 
 ### General
 - **PWA**: Installable on mobile devices with home screen icon support
+- **On phones** (iPhone and Android, in the browser or on the home screen): pages slide, sheets and weeks follow your finger, holding a shift or person shows quick actions, and the last rota seen opens with no signal. Android's Back closes what's open first
 - **Responsive Design**: Sliding sidebar on mobile, fixed sidebar on desktop
 - **Real-time Polling**: Automatic notification updates every 30 seconds
 - **Dark mode**: Light, dark or match the device, in Settings

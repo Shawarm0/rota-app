@@ -9,6 +9,7 @@ import { useAdminSearch } from "../../hooks/useAdminTools";
 import { roleText } from "../../lib/adminFormat";
 import { allNavItems } from "../../lib/navigation";
 import { useOverlays } from "../../lib/overlays";
+import { useBackToClose } from "../../phone/sheet";
 
 interface Hit {
   key: string;
@@ -45,6 +46,7 @@ function SearchBox({ onClose }: { onClose: () => void }) {
   const [at, setAt] = useState(0);
   const list = useRef<HTMLDivElement>(null);
   const isTop = useOverlayLayer(true);
+  useBackToClose(true, onClose);
   // Wait for a pause in typing
   useEffect(() => {
     const t = window.setTimeout(() => setQ(text.trim()), 150);

@@ -5,6 +5,7 @@ import clsx from "clsx";
 import { PhonePage, BarButton, Group, Row, SearchField, PhoneEmpty, PhoneLoading, Pill } from "./ui";
 import { Avatar } from "../components/ui/Avatar";
 import { StorePicker } from "../components/layout/StorePicker";
+import { HoldMenu } from "./HoldMenu";
 import { useOverlays } from "../lib/overlays";
 import { useFeatures } from "../hooks/useFeatures";
 import { useApprovedHolidays } from "../hooks/useHolidays";
@@ -15,6 +16,7 @@ import { WEEKDAYS } from "../lib/availabilityRules";
 import { poundsExact } from "../lib/money";
 import { addDays, formatDayRange, formatRange, getMonday, isSameDay, toDateString } from "../lib/dateUtils";
 import { formatDuration, shiftHours } from "../lib/time";
+import { dialable } from "../lib/phone";
 import { roleLabel } from "../lib/navigation";
 import { term } from "../lib/terms";
 import type { User } from "../types";
@@ -39,6 +41,7 @@ interface PhoneTeamProps {
 
 // The team as a list, like Contacts: search, then people by role, each opening their own page
 export function PhoneTeam({ groups, showHeadings, total, loading, filtering, search, onSearch, onAdd }: PhoneTeamProps) {
+  const openAddShift = useOverlays((o) => o.openAddShift);
   return (
     <PhonePage
       title="Team"
@@ -76,14 +79,24 @@ export function PhoneTeam({ groups, showHeadings, total, loading, filtering, sea
             }
           >
             {g.users.map((u) => (
-              <Row
+              <HoldMenu
                 key={u.id}
-                to={`/manager/employees/${u.id}`}
-                leading={<Avatar userId={u.id} firstName={u.firstName} lastName={u.lastName} size="lg" className={u.active === false ? "opacity-50" : undefined} />}
-                title={`${u.firstName} ${u.lastName}`}
-                subtitle={u.role === "MANAGER" ? `${term.Store} manager` : u.isAssistantManager ? "Assistant manager" : (u.location?.name ?? undefined)}
-                value={u.active === false ? <Pill tone="bad">Deactivated</Pill> : undefined}
-              />
+                label={`${u.firstName} ${u.lastName}`}
+                items={[
+                  { label: "Call", icon: Phone, hidden: !u.phone, onSelect: () => (window.location.href = `tel:${dialable(u.phone)}`) },
+                  { label: "Message", icon: MessageSquare, hidden: !u.phone, onSelect: () => (window.location.href = `sms:${dialable(u.phone)}`) },
+                  { label: "Email", icon: Mail, onSelect: () => (window.location.href = `mailto:${u.email}`) },
+                  { label: "Add a shift", icon: CalendarPlus, hidden: u.active === false, onSelect: () => openAddShift({ userId: u.id }) },
+                ]}
+              >
+                <Row
+                  to={`/manager/employees/${u.id}`}
+                  leading={<Avatar userId={u.id} firstName={u.firstName} lastName={u.lastName} size="lg" className={u.active === false ? "opacity-50" : undefined} />}
+                  title={`${u.firstName} ${u.lastName}`}
+                  subtitle={u.role === "MANAGER" ? `${term.Store} manager` : u.isAssistantManager ? "Assistant manager" : (u.location?.name ?? undefined)}
+                  value={u.active === false ? <Pill tone="bad">Deactivated</Pill> : undefined}
+                />
+              </HoldMenu>
             ))}
           </Group>
         ))
@@ -147,7 +160,7 @@ export function PhonePerson({ person, loading, canEdit, isOwner, canRemovePhoto,
   const weekly = (rules ?? []).filter((r) => r.userId === id && r.dayOfWeek !== null).sort((a, b) => a.dayOfWeek! - b.dayOfWeek!);
   const current = rates?.find((r) => r.userId === id)?.rates.find((r) => r.effectiveFrom.slice(0, 10) <= today);
   const pay = current ? (current.salaryPence != null && current.salaryPeriod ? `${poundsExact(current.salaryPence)} ${PERIOD[current.salaryPeriod]}` : `${poundsExact(current.pencePerHour ?? 0)} an hour`) : "Not set";
-  const tel = person.phone?.replace(/\s/g, "");
+  const tel = dialable(person.phone);
   const action = "flex flex-1 flex-col items-center gap-1 rounded-[12px] bg-white py-2.5 text-[12px] font-medium text-iris active:bg-line-soft";
   const disabledAction = "flex flex-1 flex-col items-center gap-1 rounded-[12px] bg-white py-2.5 text-[12px] font-medium text-fg-3/60";
 
