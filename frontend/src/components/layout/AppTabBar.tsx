@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLogout } from "../../hooks/useAuth";
@@ -29,6 +29,53 @@ function useCovered() {
     return () => watch.disconnect();
   }, []);
   return covered;
+}
+
+// The app only lets people swipe back where atRoot is false. iOS only takes the picture of a page it shows
+// under that swipe if swiping back is allowed as the page is left, so without this a tab's own page would
+// be blank until the swipe was over. So it's allowed from the moment something that may open a page is
+// touched. Touches near the edge are left out: they may be a swipe, and here there's nothing to go back to.
+const EDGE = 44;
+function useSwipeBackPicture(native: boolean, sent: string) {
+  const latest = useRef(sent);
+  useLayoutEffect(() => {
+    latest.current = sent;
+  }, [sent]);
+  const allow = useRef(() => Promise.resolve());
+  useEffect(() => {
+    if (!native) return;
+    let timer = 0;
+    const send = (tabs: object) => askApp("tabs", tabs).then(() => {}, () => {});
+    // Still on the tab's own page a moment later: nothing was opened
+    const putBack = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        timer = 0;
+        void send(JSON.parse(latest.current));
+      }, 700);
+    };
+    allow.current = () => {
+      const now = JSON.parse(latest.current);
+      if (!now.atRoot || now.covered) return Promise.resolve();
+      putBack();
+      return send({ ...now, atRoot: false });
+    };
+    const down = (e: TouchEvent) => {
+      if (e.touches[0].clientX > EDGE && (e.target as Element).closest?.("a[href], button")) void allow.current();
+    };
+    const up = () => {
+      if (timer) putBack();
+    };
+    document.addEventListener("touchstart", down, { passive: true });
+    document.addEventListener("touchend", up, { passive: true });
+    return () => {
+      window.clearTimeout(timer);
+      allow.current = () => Promise.resolve();
+      document.removeEventListener("touchstart", down);
+      document.removeEventListener("touchend", up);
+    };
+  }, [native]);
+  return allow;
 }
 
 // In the iPhone app, its own tab bar (SF Symbols, and Liquid Glass on newer iPhones) takes the web one's
@@ -87,6 +134,8 @@ export function AppTabBar() {
       });
   }, [sent, native]);
 
+  const allowSwipeBack = useSwipeBackPicture(native, sent);
+
   // Gone (signed out, or turned sideways to the sidebar): so is the app's bar
   useEffect(() => {
     if (!native) return;
@@ -100,7 +149,10 @@ export function AppTabBar() {
   useEffect(() => {
     if (!native) return;
     const stops = [
-      onAppAction("navigate", (path) => navigate(String(path), { state: TAB_STATE })),
+      onAppAction("navigate", async (path) => {
+        await allowSwipeBack.current();
+        navigate(String(path), { state: TAB_STATE });
+      }),
       // The tab already showing was tapped again
       onAppAction("top", () => window.scrollTo({ top: 0, behavior: "smooth" })),
       // Pulled down to refresh: what's on the page is fetched again, without reloading it
@@ -109,7 +161,7 @@ export function AppTabBar() {
       onAppAction("support", () => openSupport()),
     ];
     return () => stops.forEach((stop) => stop());
-  }, [native, navigate, queryClient, logOut]);
+  }, [native, navigate, queryClient, logOut, allowSwipeBack]);
 
   return native ? null : <BottomNav />;
 }

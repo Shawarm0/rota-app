@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import clsx from "clsx";
 import { haptic } from "../lib/appBridge";
@@ -18,149 +18,171 @@ interface WeekStripProps {
   label?: string;
 }
 
-// How far past the edges the next week starts, so the two don't touch while they move
+// Between one week and the next, so the two don't touch while they move
 const GAP = 16;
+// Weeks to swipe through either side of the one it opened on: two years
+const REACH = 104;
 
-// Seven days in a row, as at the top of the iPhone's Calendar: tap a day, or swipe for other weeks. The
-// weeks either side are really there, so they follow the finger and carry on when it lets go.
+// Rounded, as the clocks changing makes some weeks an hour longer or shorter
+const weeksBetween = (from: Date, to: Date) => Math.round((to.getTime() - from.getTime()) / (7 * 86_400_000));
+
+// Seven days in a row, as at the top of the iPhone's Calendar: tap a day, or swipe for other weeks.
+//
+// The weeks are side by side in a row the phone itself scrolls, stopping at each one. Moving them from here
+// as the finger moves can't keep up: a page's own code is slowed to 30 frames a second in Low Power Mode.
+// Only the weeks near the one showing have anything in them.
 export function WeekStrip({ monday, selected, onSelect, onWeek, mark, label = "Week" }: WeekStripProps) {
-  const track = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ x: number; y: number; id: number; dx: number; active: boolean; lastX: number; lastAt: number; speed: number } | null>(null);
-  const swallowClick = useRef(false);
-  const settling = useRef<{ step: number; timer: number } | null>(null);
+  const [middle, setMiddle] = useState(monday);
+  const offset = weeksBetween(middle, monday);
+  // Further than it reaches (a date picked elsewhere): starts again around there
+  if (Math.abs(offset) > REACH) setMiddle(monday);
+  const current = offset + REACH;
 
-  const place = (x: string, ms = 0) => {
-    const el = track.current;
-    if (!el) return;
-    el.style.transition = ms ? `transform ${ms}ms cubic-bezier(0.32, 0.72, 0, 1)` : "none";
-    el.style.transform = x;
-  };
+  const row = useRef<HTMLDivElement>(null);
+  // The week showing most while it moves
+  const [passing, setPassing] = useState(current);
+  const state = useRef({ week: current, touching: false, goingTo: null as number | null, own: false });
+  const settled = useRef(0);
+  const stopped = useRef(() => {});
+  const hold = useRef(() => {});
 
-  // A week still sliding in moves on from the week showing when it lands, not from when it was swiped
-  const latestOnWeek = useRef(onWeek);
+  const latest = useRef({ onWeek, current });
   useLayoutEffect(() => {
-    latestOnWeek.current = onWeek;
+    latest.current = { onWeek, current };
   });
 
-  const cancel = () => {
-    const s = settling.current;
-    settling.current = null;
-    window.clearTimeout(s?.timer);
-    return s;
+  const position = () => {
+    const el = row.current;
+    const pitch = (el?.firstElementChild?.clientWidth ?? 0) + GAP;
+    return el && pitch > GAP ? el.scrollLeft / pitch : state.current.week;
+  };
+  const scrollToWeek = useCallback((index: number, smooth = false) => {
+    const el = row.current;
+    if (!el) return;
+    state.current.goingTo = index;
+    const left = () => index * ((el.firstElementChild?.clientWidth ?? 0) + GAP);
+    el.scrollTo({ left: left(), behavior: smooth ? "smooth" : "instant" });
+    // A swipe still finishing can carry on over the top of this. It's put back as it moves, and once more
+    // when everything has stopped.
+    hold.current = () => {
+      if (!smooth && Math.abs(el.scrollLeft - left()) > 2) el.scrollTo({ left: left(), behavior: "instant" });
+    };
+    const check = () => {
+      if (state.current.goingTo !== index) return;
+      if (Math.abs(el.scrollLeft - left()) < 2) state.current.goingTo = null;
+      else scrollToWeek(index);
+    };
+    stopped.current = check;
+    window.clearTimeout(settled.current);
+    settled.current = window.setTimeout(check, 200);
+  }, []);
+
+  // Tells the page which week it's on now
+  const change = (index: number) => {
+    const by = index - latest.current.current;
+    if (!by) return;
+    state.current.week = index;
+    state.current.own = true;
+    // Straight away, so another swipe or press starts from the new week
+    flushSync(() => latest.current.onWeek(by));
+    state.current.own = false;
   };
 
-  // The week moved on: what slid in is now the middle one, so the track goes back without being seen to.
-  // If something else moved it (Today, say), that wins over a week still sliding in.
+  // The week or day was changed from outside (Today, say): that wins over a swipe still finishing
   const week = toDateString(monday);
-  useLayoutEffect(() => {
-    cancel();
-    place("");
-  }, [week]);
-  // The same for a day picked elsewhere in this week
   const day = selected && toDateString(selected);
   useLayoutEffect(() => {
-    if (cancel()) place("", 280);
-  }, [day]);
+    if (state.current.own) return;
+    state.current.week = current;
+    if (Math.abs(position() - current) > 0.01) scrollToWeek(current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [week, day, middle]);
 
-  const finish = () => {
-    const s = cancel();
-    // Straight away, so another step taken now starts from the new week
-    if (s) flushSync(() => latestOnWeek.current(s.step));
+  // Turned sideways, or resized: still on the same week
+  useEffect(() => {
+    const el = row.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => {
+      if (!state.current.touching && Math.abs(position() - state.current.week) > 0.01 && state.current.goingTo === null) scrollToWeek(state.current.week);
+    });
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      window.clearTimeout(settled.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const onScroll = () => {
+    const s = state.current;
+    const at = position();
+    const nearest = Math.min(Math.max(Math.round(at), 0), 2 * REACH);
+    setPassing(nearest);
+    window.clearTimeout(settled.current);
+    if (s.goingTo !== null) {
+      hold.current();
+      settled.current = window.setTimeout(stopped.current, 200);
+      return;
+    }
+    if (s.touching) return;
+    // Let go, and nearly there: the page changes now rather than once it has completely stopped
+    const arrive = () => {
+      if (nearest === s.week) return;
+      haptic("selection");
+      change(nearest);
+    };
+    if (Math.abs(at - nearest) < 0.3) arrive();
+    else settled.current = window.setTimeout(arrive, 150);
   };
-  const step = (n: number, ms = 300) => {
-    finish();
+
+  const step = (n: number) => {
+    const to = state.current.week + n;
+    if (to < 0 || to > 2 * REACH) return;
     haptic("selection");
-    if (reducedMotion()) return onWeek(n);
-    // Has the browser see where the track is now, so the slide starts from there
-    void track.current?.offsetWidth;
-    place(`translate3d(calc(${-n * 100}% - ${n * GAP}px), 0, 0)`, ms);
-    settling.current = { step: n, timer: window.setTimeout(finish, ms) };
+    change(to);
+    scrollToWeek(to, !reducedMotion());
   };
-  useLayoutEffect(() => () => void cancel(), []);
 
-  const release = (e: React.PointerEvent) => {
-    const d = drag.current;
-    if (!d || d.id !== e.pointerId) return;
-    drag.current = null;
-    if (!d.active) return;
-    const width = track.current?.clientWidth ?? 360;
-    const speed = e.timeStamp - d.lastAt > 80 ? 0 : d.speed;
-    const flung = Math.abs(speed) > 0.3 && Math.sign(speed) === Math.sign(d.dx);
-    if (e.type !== "pointercancel" && (flung || Math.abs(d.dx) > width / 2)) {
-      // Carries on at about the speed it was thrown
-      const ms = flung ? Math.min(Math.max((width - Math.abs(d.dx)) / Math.abs(speed), 180), 340) : 300;
-      step(d.dx < 0 ? 1 : -1, ms);
-    } else place("", 280);
+  const letGo = () => {
+    state.current.touching = false;
+    // Held still between two weeks and let go, or put back where it was
+    onScroll();
   };
 
   return (
-    <div
-      role="group"
-      aria-label={label}
-      className="relative -mx-4 select-none overflow-hidden px-4 [touch-action:pan-y]"
-      onPointerDown={(e) => {
-        finish();
-        swallowClick.current = false;
-        drag.current = { x: e.clientX, y: e.clientY, id: e.pointerId, dx: 0, active: false, lastX: e.clientX, lastAt: e.timeStamp, speed: 0 };
-      }}
-      onPointerMove={(e) => {
-        const d = drag.current;
-        if (!d || d.id !== e.pointerId) return;
-        const dx = e.clientX - d.x;
-        if (!d.active) {
-          if (Math.abs(dx) < 6) return;
-          if (Math.abs(e.clientY - d.y) > Math.abs(dx)) {
-            drag.current = null;
-            return;
-          }
-          d.active = true;
-          d.x = e.clientX;
-          swallowClick.current = true;
-          e.currentTarget.setPointerCapture(e.pointerId);
-          return;
-        }
-        const gap = e.timeStamp - d.lastAt;
-        if (gap > 0) d.speed = 0.6 * ((e.clientX - d.lastX) / gap) + 0.4 * d.speed;
-        d.lastX = e.clientX;
-        d.lastAt = e.timeStamp;
-        d.dx = e.clientX - d.x;
-        place(`translate3d(${d.dx}px, 0, 0)`);
-      }}
-      onPointerUp={release}
-      onPointerCancel={release}
-      onClickCapture={(e) => {
-        // The end of a swipe isn't a tap on a day
-        if (!swallowClick.current) return;
-        swallowClick.current = false;
-        e.stopPropagation();
-        e.preventDefault();
-      }}
-    >
+    <div role="group" aria-label={label} className="relative -mx-4 select-none">
       {/* For keyboards and screen readers: the swipe as buttons */}
       <button type="button" onClick={() => step(-1)} className="sr-only focus:not-sr-only focus:absolute focus:left-0 focus:top-0 focus:z-10 focus:rounded focus:bg-white focus:px-2 focus:text-sm">
         Previous week
       </button>
-      <div ref={track} className="relative">
-        {[-1, 0, 1].map((n) => {
-          const start = addDays(monday, n * 7);
+      <div
+        ref={row}
+        onScroll={onScroll}
+        onTouchStart={() => {
+          state.current.touching = true;
+          state.current.goingTo = null;
+        }}
+        onTouchEnd={letGo}
+        onTouchCancel={letGo}
+        className="flex snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain scroll-px-4 px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        style={{ gap: GAP }}
+      >
+        {Array.from({ length: 2 * REACH + 1 }, (_, i) => {
+          const near = Math.abs(i - passing) <= 2 || Math.abs(i - current) <= 1;
+          const start = near ? addDays(middle, (i - REACH) * 7) : null;
           return (
-            <div
-              key={toDateString(start)}
-              inert={n !== 0}
-              aria-hidden={n !== 0 || undefined}
-              className={clsx("tnum grid grid-cols-7 gap-1", n !== 0 && "absolute inset-0")}
-              style={n ? { transform: `translateX(calc(${n * 100}% + ${n * GAP}px))` } : undefined}
-            >
-              {Array.from({ length: 7 }, (_, i) => (
-                <Day
-                  key={i}
-                  day={addDays(start, i)}
-                  // The same weekday stays picked from week to week, so the ones either side show it too
-                  selected={!!selected && isSameDay(addDays(start, i), addDays(selected, n * 7))}
-                  mark={mark?.(addDays(start, i)) ?? null}
-                  onSelect={onSelect}
-                />
-              ))}
+            <div key={i} inert={i !== current} aria-hidden={i !== current || undefined} className="tnum grid w-full flex-shrink-0 snap-start snap-always grid-cols-7 gap-1">
+              {start &&
+                Array.from({ length: 7 }, (_, d) => (
+                  <Day
+                    key={d}
+                    day={addDays(start, d)}
+                    // The same weekday stays picked from week to week, so the ones either side show it too
+                    selected={!!selected && isSameDay(addDays(start, d), addDays(selected, (i - current) * 7))}
+                    mark={mark?.(addDays(start, d)) ?? null}
+                    onSelect={onSelect}
+                  />
+                ))}
             </div>
           );
         })}

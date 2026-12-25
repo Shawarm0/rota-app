@@ -16,18 +16,20 @@ export interface BackTo {
   label: string;
 }
 
-// Whether the element has scrolled up under the top bar
+// Whether the element has scrolled up under the top bar. `still` until it's first known, so a page gone
+// back to partway down has its title in the bar from the start, rather than fading in.
 export function useScrolledPast(enabled: boolean) {
   const ref = useRef<HTMLDivElement>(null);
-  const [past, setPast] = useState(false);
+  const [{ past, still }, set] = useState({ past: false, still: true });
   useEffect(() => {
     const el = ref.current;
     if (!enabled || !el) return;
-    const watch = new IntersectionObserver(([e]) => setPast(!e.isIntersecting), { rootMargin: "-56px 0px 0px 0px" });
+    set({ past: el.getBoundingClientRect().bottom <= 56, still: true });
+    const watch = new IntersectionObserver(([e]) => set({ past: !e.isIntersecting, still: false }), { rootMargin: "-56px 0px 0px 0px" });
     watch.observe(el);
     return () => watch.disconnect();
   }, [enabled]);
-  return { ref, past };
+  return { ref, past, still };
 }
 
 export function BackButton({ back }: { back: BackTo }) {
@@ -77,18 +79,19 @@ export function BarButton({
 
 // The bar across the top: back or another action on the left, the title once it's scrolled up, an
 // action on the right
-export function PhoneNavBar({ title, showTitle, left, right }: { title?: ReactNode; showTitle: boolean; left?: ReactNode; right?: ReactNode }) {
+export function PhoneNavBar({ title, showTitle, still, left, right }: { title?: ReactNode; showTitle: boolean; still?: boolean; left?: ReactNode; right?: ReactNode }) {
   return (
     <div
       className={clsx(
-        "sticky top-0 z-30 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center px-4 pt-[env(safe-area-inset-top)] transition-colors duration-150",
+        "sticky top-0 z-30 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center px-4 pt-[env(safe-area-inset-top)]",
+        !still && "transition-colors duration-150",
         showTitle ? "border-b border-line/70 bg-canvas/85 backdrop-blur-xl" : "border-b border-transparent",
       )}
     >
       <div className="flex min-h-11 min-w-0 items-center justify-start">{left}</div>
       <div
         // Hidden, it takes no room, so a long back label isn't cut short for nothing
-        className={clsx("truncate text-center text-[17px] font-semibold transition-opacity duration-150", showTitle ? "max-w-[60vw] px-2 opacity-100" : "w-0 opacity-0")}
+        className={clsx("truncate text-center text-[17px] font-semibold", !still && "transition-opacity duration-150", showTitle ? "max-w-[60vw] px-2 opacity-100" : "w-0 opacity-0")}
         aria-hidden={!showTitle}
       >
         {title}
@@ -133,10 +136,10 @@ interface PhonePageProps {
 export function PhonePage({ title, large: largeTitle = true, eyebrow, subtitle, back, left, right, header, hero, bottom, children, className }: PhonePageProps) {
   usePageName(title);
   const large = largeTitle && !hero;
-  const { ref, past } = useScrolledPast(large || !!hero);
+  const { ref, past, still } = useScrolledPast(large || !!hero);
   return (
     <div className="min-h-full">
-      <PhoneNavBar title={title} showTitle={large || hero ? past : true} left={back ? <BackButton back={back} /> : left} right={right} />
+      <PhoneNavBar title={title} showTitle={large || hero ? past : true} still={still} left={back ? <BackButton back={back} /> : left} right={right} />
       {large && <LargeTitle innerRef={ref} title={title} eyebrow={eyebrow} subtitle={subtitle} />}
       {hero && (
         <div ref={ref} className="px-4 pt-1">
