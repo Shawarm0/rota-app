@@ -95,3 +95,10 @@ export function formatDayRange(start: string | Date, end: string | Date): string
   if (a.getMonth() === b.getMonth() && a.getFullYear() === b.getFullYear()) return `${day(a)} – ${full(b)}`;
   return `${full(a)} – ${full(b)}`;
 }
+
+// A moment in words: "18:30" today, otherwise "Sat 26 Dec, 18:30"
+export function momentText(iso: string) {
+  const d = new Date(iso);
+  const time = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  return isSameDay(d, new Date()) ? time : `${d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}, ${time}`;
+}

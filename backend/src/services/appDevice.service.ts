@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import prisma from "../lib/db.js";
+import { CLOSED, CLOSED_TEXT, closedBecause } from "../lib/billing.js";
 import { UnauthorizedError } from "../lib/errors.js";
 import { addDays, londonParts, shiftMinutes, toMinutes } from "../lib/clock.js";
 import { fenceOf, storeOfShift } from "./time.service.js";
@@ -32,11 +33,12 @@ export async function authenticate(key: string) {
       id: true,
       createdAt: true,
       lastSeenAt: true,
-      user: { select: { id: true, firstName: true, businessId: true, active: true, signedOutAt: true, business: { select: { pausedAt: true } } } },
+      user: { select: { id: true, firstName: true, businessId: true, active: true, signedOutAt: true, business: { select: CLOSED } } },
     },
   });
   if (!device || !device.user.active) throw new UnauthorizedError("This phone is signed out. Open Rota to sign in.");
-  if (device.user.business?.pausedAt) throw new UnauthorizedError("Your business's Rota account is paused.");
+  const closed = closedBecause(device.user.business);
+  if (closed) throw new UnauthorizedError(CLOSED_TEXT[closed]);
   // Signed out of every device since this phone signed in
   if (device.user.signedOutAt && device.createdAt <= device.user.signedOutAt) {
     await prisma.appDevice.delete({ where: { id: device.id } }).catch(() => {});

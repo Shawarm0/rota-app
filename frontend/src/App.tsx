@@ -28,7 +28,10 @@ import { AdminBusinessesPage } from "./pages/admin/AdminBusinessesPage";
 import { AdminBusinessPage } from "./pages/admin/AdminBusinessPage";
 import { AdminPeoplePage } from "./pages/admin/AdminPeoplePage";
 import { AdminPersonPage } from "./pages/admin/AdminPersonPage";
-import { AdminStatsPage } from "./pages/admin/AdminStatsPage";
+import { AdminPlansPage } from "./pages/admin/AdminPlansPage";
+import { AdminBannersPage } from "./pages/admin/AdminBannersPage";
+import { AdminBinPage } from "./pages/admin/AdminBinPage";
+import { ClosedPage } from "./components/layout/ClosedPage";
 import { AdminWaitingPage } from "./pages/admin/AdminWaitingPage";
 import { AdminActivityPage } from "./pages/admin/AdminActivityPage";
 import { AdminAnnouncePage } from "./pages/admin/AdminAnnouncePage";
@@ -110,7 +113,9 @@ function AppRoutes() {
           <Route path="/admin/businesses/:id" element={<AdminBusinessPage />} />
           <Route path="/admin/people" element={<AdminPeoplePage />} />
           <Route path="/admin/people/:id" element={<AdminPersonPage />} />
-          <Route path="/admin/stats" element={<AdminStatsPage />} />
+          <Route path="/admin/plans" element={<AdminPlansPage />} />
+          <Route path="/admin/banners" element={<AdminBannersPage />} />
+          <Route path="/admin/bin" element={<AdminBinPage />} />
           <Route path="/admin/waiting" element={<AdminWaitingPage />} />
           <Route path="/admin/activity" element={<AdminActivityPage />} />
           <Route path="/admin/announce" element={<AdminAnnouncePage />} />
@@ -127,6 +132,7 @@ export default function App() {
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <AppRoutes />
+        <ClosedPage />
         <ToastContainer />
         <ConfirmHost />
       </BrowserRouter>

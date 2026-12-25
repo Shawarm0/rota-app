@@ -3,6 +3,7 @@ import crypto from "crypto";
 import { Role } from "@prisma/client";
 import prisma from "../lib/db.js";
 import { assertEmailFree } from "../lib/email.js";
+import { assertRoom } from "./plan.service.js";
 import { notFinished, ukNow } from "../lib/ukTime.js";
 import { teamAtStores } from "../lib/storeScope.js";
 import { hashPassword, verifyPassword } from "../lib/password.js";
@@ -51,6 +52,7 @@ export async function createUser(input: CreateUserInput, creatorRole: Role, crea
   if (businessId) await assertBelongsToBusiness(businessId, input.locationId, input.categoryId);
   if (input.role === "MANAGER") await assertStoreHasNoManager(input.locationId);
 
+  await assertRoom(businessId);
   await assertEmailFree(input.email);
 
   const passwordHash = await hashPassword(input.password);
@@ -270,6 +272,8 @@ export async function disableUser(id: string) {
 }
 
 export async function enableUser(id: string) {
+  const user = await prisma.user.findUnique({ where: { id }, select: { businessId: true, active: true } });
+  if (user && !user.active) await assertRoom(user.businessId);
   return prisma.user.update({
     where: { id },
     data: { active: true },
@@ -277,18 +281,8 @@ export async function enableUser(id: string) {
   });
 }
 
-export async function deleteUser(id: string, callerRole: Role) {
-  const user = await prisma.user.findUnique({ where: { id } });
-  if (!user) throw new NotFoundError("User");
-  if (callerRole !== "SYSTEM_ADMIN") {
-    throw new ForbiddenError("Only system admins can delete users");
-  }
-  if (user.role === "SYSTEM_ADMIN") {
-    throw new ForbiddenError("Cannot delete a system admin");
-  }
-
-  await prisma.$transaction((tx) => removeUser(tx, id));
-}
+// Past undoing: for someone already in the bin
+export const removeForGood = (id: string) => prisma.$transaction((tx) => removeUser(tx, id));
 
 // Everything that's theirs goes (photo, availability, pay rates and clocked hours with them); their
 // shifts stay on the rota as open shifts

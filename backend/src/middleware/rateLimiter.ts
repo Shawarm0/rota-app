@@ -1,6 +1,7 @@
 import { Request } from "express";
 import rateLimit from "express-rate-limit";
 import { env } from "../config/env.js";
+import { deviceName, noteTooMany } from "../services/signIn.service.js";
 
 // Every request reaches the app through Railway's proxy, so req.ip would be the proxy's address and everyone would
 // share one limit. Railway puts the visitor's own address in X-Real-IP. Anywhere else that header can't be trusted.
@@ -24,7 +25,10 @@ export const loginLimiter = rateLimit({
   keyGenerator: clientIp,
   standardHeaders: "draft-7",
   legacyHeaders: false,
-  message: { error: { message: "Too many login attempts, please try again later", code: "RATE_LIMIT" } },
+  handler: (req, res) => {
+    void noteTooMany((req.body as { email?: unknown })?.email, deviceName(req.get("user-agent")));
+    res.status(429).json({ error: { message: "Too many login attempts, please try again later", code: "RATE_LIMIT" } });
+  },
 });
 
 export const forgotPasswordLimiter = rateLimit({

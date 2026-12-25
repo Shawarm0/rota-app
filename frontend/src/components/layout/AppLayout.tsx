@@ -13,6 +13,8 @@ import { useSupportWidget } from "../../lib/support";
 import { useIsDesktop } from "../../hooks/useMediaQuery";
 import { usePermissions } from "../../hooks/usePermissions";
 import { PersonPanel } from "../people/PersonPanel";
+import { AdminSearch } from "../search/AdminSearch";
+import { TopBanners } from "./TopBanners";
 import { CommandPalette } from "../search/CommandPalette";
 import { useTheme } from "../../lib/theme";
 import { useOverlays } from "../../lib/overlays";
@@ -166,13 +168,14 @@ export function AppLayout() {
         {/* The iPhone app asks for notifications itself when someone signs in */}
         {/* (on phones, only on Home, so it isn't on every page) */}
         {!isSystemAdmin && !signedInAs && !inIosApp() && isDesktop && <PushPrompt />}
+        <TopBanners />
         <div ref={page}>
           <Outlet key={themeVersion} />
         </div>
       </main>
       {!isDesktop && (inIosApp() ? <AppTabBar /> : <BottomNav />)}
       {signedInAs && <SignedInAsBanner />}
-      {!isSystemAdmin && <CommandPalette />}
+      {isSystemAdmin ? <AdminSearch /> : <CommandPalette />}
       {canManageStaff && <PersonPanel />}
       {canManageStaff && (
         <AdditionalShiftModal open={!!addShift} onClose={closeAddShift} defaultDate={addShift?.date} defaultUserId={addShift?.userId} preset={addShift ?? undefined} />

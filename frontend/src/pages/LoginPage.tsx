@@ -38,13 +38,15 @@ export function LoginPage() {
     formState: { errors },
   } = useForm<LoginForm>();
   const [forgotOpen, setForgotOpen] = useState(false);
+  // Their password was right, and two-step sign-in is on: their code comes next
+  const [ticket, setTicket] = useState<string | null>(null);
 
   if (isAuthenticated) {
     return <Navigate to="/" replace />;
   }
 
   const onSubmit = (data: LoginForm) => {
-    loginMutation.mutate(data);
+    loginMutation.mutate(data, { onSuccess: (r) => "needsCode" in r && setTicket(r.ticket) });
   };
 
   return (
@@ -74,6 +76,10 @@ export function LoginPage() {
             <BrandMark className="h-9 w-9" />
             <span className="text-lg font-semibold">Rota</span>
           </div>
+          {ticket ? (
+            <CodeStep ticket={ticket} login={loginMutation} onBack={() => setTicket(null)} />
+          ) : (
+          <>
           <h1 className="text-[28px] font-semibold leading-[34px] tracking-[-0.03em]">Welcome back</h1>
           <p className="mt-1.5 text-[15px] text-fg-3">Sign in to see your rota.</p>
 
@@ -102,6 +108,8 @@ export function LoginPage() {
               Sign in
             </Button>
           </form>
+          </>
+          )}
           <p className="mt-10 text-center text-[13px] text-fg-3">
             <Link to="/support" className="hover:text-fg">Help</Link>
             <span className="mx-2" aria-hidden="true">·</span>
@@ -111,6 +119,55 @@ export function LoginPage() {
       </main>
       <ForgotPasswordModal open={forgotOpen} onClose={() => setForgotOpen(false)} initialEmail={forgotOpen ? getValues("email") : ""} />
     </div>
+  );
+}
+
+// The six digits from their authenticator app, or one of the recovery codes they saved
+function CodeStep({ ticket, login, onBack }: { ticket: string; login: ReturnType<typeof useLogin>; onBack: () => void }) {
+  const [code, setCode] = useState("");
+  const [recovery, setRecovery] = useState(false);
+  const ready = recovery ? code.replace(/[^a-z0-9]/gi, "").length === 10 : /^\d{6}$/.test(code.replace(/\s/g, ""));
+  return (
+    <>
+      <h1 className="text-[28px] font-semibold leading-[34px] tracking-[-0.03em]">One more step</h1>
+      <p className="mt-1.5 text-[15px] text-fg-3">{recovery ? "Type one of the recovery codes you saved. Each works once." : "Type the 6 digits your authenticator app shows for Rota."}</p>
+      <form
+        className="mt-8 space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (ready) login.mutate({ ticket, code }, { onError: () => setCode("") });
+        }}
+      >
+        <Input
+          key={String(recovery)}
+          id="code"
+          label={recovery ? "Recovery code" : "Code"}
+          autoFocus
+          autoComplete={recovery ? "off" : "one-time-code"}
+          inputMode={recovery ? "text" : "numeric"}
+          maxLength={recovery ? 14 : 7}
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
+          className="tnum text-lg tracking-[0.12em]"
+        />
+        <Button type="submit" size="lg" className="w-full" disabled={!ready} loading={login.isPending}>
+          Sign in
+        </Button>
+      </form>
+      <div className="mt-4 flex justify-between text-[13px] font-medium">
+        <button type="button" className="text-iris hover:text-iris-hover" onClick={onBack}>Back</button>
+        <button
+          type="button"
+          className="text-iris hover:text-iris-hover"
+          onClick={() => {
+            setCode("");
+            setRecovery(!recovery);
+          }}
+        >
+          {recovery ? "Use my app instead" : "I don't have my phone"}
+        </button>
+      </div>
+    </>
   );
 }
 

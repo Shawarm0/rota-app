@@ -5,6 +5,7 @@ import { PhonePage, Group, Row } from "./ui";
 import { Avatar } from "../components/ui/Avatar";
 import { Switch } from "../components/ui/Switch";
 import { IphoneAppCard } from "../components/settings/IphoneAppCard";
+import { PhoneTwoStep } from "../components/settings/TwoStep";
 import { ALERTS } from "../pages/SettingsPage";
 import { PhoneBusiness, PhoneCalendarFeed, PhonePassword, PhoneProfile, PhoneRotaLength } from "./SettingsSections";
 import { PhoneDeleteAccount } from "../components/settings/DeleteAccount";
@@ -74,6 +75,7 @@ export function PhoneSettings() {
       <Group>
         <Row icon={Moon} to="/settings/appearance" title="Appearance" value={THEMES.find((t) => t.value === theme)?.label} />
         <Row icon={KeyRound} to="/settings/password" title="Password" />
+        {isSystemAdmin && <Row icon={Smartphone} to="/settings/two-step" title="Two-step sign-in" value={user?.twoStep?.on ? "On" : "Off"} />}
       </Group>
       <Group>
         {support?.enabled && <Row icon={LifeBuoy} title="Report a problem" onClick={openSupport} chevron />}
@@ -101,6 +103,7 @@ const TITLES: Record<string, string> = {
   rotas: "Rota length",
   appearance: "Appearance",
   password: "Password",
+  "two-step": "Two-step sign-in",
   "delete-account": "Delete account",
 };
 
@@ -112,11 +115,13 @@ export function PhoneSettingsSection() {
     section in TITLES &&
     !(isSystemAdmin && (section === "notifications" || section === "calendar" || section === "iphone" || section === "delete-account")) &&
     (section !== "business" || isOwner) &&
+    (section !== "two-step" || isSystemAdmin) &&
     (section !== "rotas" || setsRotas) &&
     (section !== "iphone" || inIosApp());
   const back = { to: "/settings", label: "Settings" };
   // Pages with their own Save or layout
   if (allowed && section === "profile") return <PhoneProfile back={back} />;
+  if (allowed && section === "two-step") return <PhoneTwoStep back={back} />;
   if (allowed && section === "password") return <PhonePassword back={back} />;
   if (allowed && section === "calendar") return <PhoneCalendarFeed back={back} />;
   if (allowed && section === "business") return <PhoneBusiness back={back} />;

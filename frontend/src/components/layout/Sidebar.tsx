@@ -111,17 +111,15 @@ export function Sidebar() {
         </div>
       )}
 
-      {!isSystemAdmin && (
-        <button
-          type="button"
-          onClick={() => setSearchOpen(true)}
-          className="mb-1 flex h-[34px] items-center gap-2.5 rounded-lg border border-ink-3 bg-ink-2/60 px-2.5 text-sm text-sidebar-fg transition-colors hover:bg-ink-2 hover:text-white"
-        >
-          <Search className="h-4 w-4" strokeWidth={1.9} />
-          <span className="flex-1 text-left">Search</span>
-          <kbd className="rounded border border-ink-3 px-1 text-[11px] text-sidebar-label">{isMac ? "⌘K" : "Ctrl K"}</kbd>
-        </button>
-      )}
+      <button
+        type="button"
+        onClick={() => setSearchOpen(true)}
+        className="mb-1 flex h-[34px] items-center gap-2.5 rounded-lg border border-ink-3 bg-ink-2/60 px-2.5 text-sm text-sidebar-fg transition-colors hover:bg-ink-2 hover:text-white"
+      >
+        <Search className="h-4 w-4" strokeWidth={1.9} />
+        <span className="flex-1 text-left">Search</span>
+        <kbd className="rounded border border-ink-3 px-1 text-[11px] text-sidebar-label">{isMac ? "⌘K" : "Ctrl K"}</kbd>
+      </button>
 
       <nav aria-label="Main" className="flex-1 space-y-0.5 overflow-y-auto">
         {customising ? (

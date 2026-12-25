@@ -5,11 +5,12 @@ import { toast } from "../ui/Toast";
 import { confirmAction } from "../../lib/confirm";
 import { useDeleteUser, useDisableUser, useEnableUser, useSignOutEverywhere } from "../../hooks/useUsers";
 import { useBusinesses } from "../../hooks/useBusinesses";
+import { useRestore, useTurnOffTwoStepFor } from "../../hooks/useAdminTools";
 import { useSignInAs } from "../../hooks/useAdmin";
 import { usePhotoMap, useRemovePhotoFor } from "../../hooks/usePhotos";
 import { ChangeRoleModal, EditPersonModal, SetPasswordModal, type PersonBasics, type PersonLike } from "./AdminDialogs";
 import { MessageModal, type MessageTo } from "./PeopleDialogs";
-import { MessageSquare, Trash2, KeyRound, Pencil, LogOut, UserX, UserCheck, Eye, LogIn, BadgeCheck, ImageOff } from "lucide-react";
+import { MessageSquare, Trash2, KeyRound, Pencil, LogOut, UserX, UserCheck, Eye, LogIn, BadgeCheck, ImageOff, ShieldOff } from "lucide-react";
 import { term } from "../../lib/terms";
 
 // Everything an admin can do to a person, as menu items plus the dialogs they open.
@@ -22,6 +23,8 @@ export function usePersonActions() {
   const disableUser = useDisableUser();
   const enableUser = useEnableUser();
   const signOut = useSignOutEverywhere();
+  const restore = useRestore();
+  const twoStepOff = useTurnOffTwoStepFor();
   const signInAs = useSignInAs();
   const photos = usePhotoMap();
   const removePhoto = useRemovePhotoFor();
@@ -62,8 +65,8 @@ export function usePersonActions() {
     );
   const remove = (u: PersonLike, after?: () => void) =>
     confirmAction({
-      title: `Delete ${u.firstName} ${u.lastName} for good?`,
-      body: "Their holidays and notifications are removed and their shifts become open. This can't be undone.",
+      title: `Delete ${u.firstName} ${u.lastName}?`,
+      body: "They're signed out and their coming shifts open up for others. They stay in the bin for 30 days in case you change your mind.",
       confirmLabel: "Delete",
     }).then(
       (ok) =>
@@ -71,6 +74,7 @@ export function usePersonActions() {
         deleteUser.mutate(u.id, {
           onSuccess: () => {
             refresh();
+            toast(`${u.firstName} ${u.lastName} is in the bin for 30 days`, "info", { action: { label: "Undo", onClick: () => restore.mutate({ kind: "people", id: u.id }) } });
             after?.();
           },
         }),
@@ -86,6 +90,17 @@ export function usePersonActions() {
       { label: "Edit details", icon: Pencil, onSelect: () => setEditing(u), hidden: admin },
       { label: `Change role or ${term.store}`, icon: BadgeCheck, onSelect: () => setRoleFor(u), hidden: admin },
       { label: "Reset password", icon: KeyRound, onSelect: () => setPasswordFor(u) },
+      {
+        label: "Turn off two-step sign-in",
+        icon: ShieldOff,
+        hidden: !admin,
+        onSelect: () =>
+          confirmAction({
+            title: `Turn off two-step sign-in for ${u.firstName}?`,
+            body: "For when they've lost their phone and their recovery codes. Make sure it's really them asking.",
+            confirmLabel: "Turn off",
+          }).then((ok) => ok && twoStepOff.mutate(u.id)),
+      },
       { label: "Sign out of every device", icon: LogOut, onSelect: () => signOutEverywhere(u) },
       {
         label: "Remove profile picture",
@@ -100,7 +115,7 @@ export function usePersonActions() {
       },
       { label: "Deactivate", icon: UserX, onSelect: () => deactivate(u), danger: true, hidden: !active },
       { label: "Reactivate", icon: UserCheck, onSelect: () => reactivate(u), hidden: active },
-      { label: "Delete for good", icon: Trash2, onSelect: () => remove(u, opts.afterDelete), danger: true, hidden: admin },
+      { label: "Delete", icon: Trash2, onSelect: () => remove(u, opts.afterDelete), danger: true, hidden: admin },
     ];
   };
 

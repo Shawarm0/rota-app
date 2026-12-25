@@ -14,6 +14,7 @@ import { confirmAction } from "../../lib/confirm";
 import { DeleteBusinessModal, RenameBusinessModal } from "../../components/admin/AdminDialogs";
 import { usePersonActions } from "../../components/admin/usePersonActions";
 import { AddPersonModal } from "../../components/admin/PeopleDialogs";
+import { BillingSection, SetupSection } from "../../components/admin/BusinessSections";
 import { usePauseBusiness } from "../../components/admin/usePauseBusiness";
 import { ActivityList, NotesField, StatGrid, StatTile } from "../../components/admin/AdminParts";
 import { footerClass, roleBadge, roleText, whenText } from "../../lib/adminFormat";
@@ -144,11 +145,14 @@ export function AdminBusinessPage() {
         <StatGrid>
           <StatTile label={term.Stores} value={b.stores.length} />
           <StatTile label="People" value={b.people.length} hint={`${b.people.filter((p) => !p.active).length} deactivated`} />
-          <StatTile label="Upcoming shifts" value={b.counts.upcomingShifts} hint="See the statistics" to={`/admin/stats?business=${b.id}`} />
+          <StatTile label="Upcoming shifts" value={b.counts.upcomingShifts} hint="On published rotas" />
           <StatTile label="Open shifts" value={b.counts.openShifts} tone={b.counts.openShifts ? "warn" : undefined} to={`/admin/waiting?show=shifts&business=${b.id}`} />
           <StatTile label="Holidays waiting" value={b.counts.pendingHolidays} tone={b.counts.pendingHolidays ? "warn" : undefined} to={`/admin/waiting?show=holidays&business=${b.id}`} />
           <StatTile label="Templates" value={b.counts.templates} hint={`${b.counts.categories} roles`} />
         </StatGrid>
+
+        <SetupSection b={b} />
+        <BillingSection b={b} />
 
         <Card padding={false} className="overflow-hidden">
           <CardHeader title={<span className="flex items-center gap-2"><NotebookPen className="h-4 w-4 text-fg-3" /> Your notes</span>} subtitle="Only admins see these" divided />
@@ -158,11 +162,11 @@ export function AdminBusinessPage() {
         <Card padding={false} className="overflow-hidden">
           <CardHeader
             title={<span className="flex items-center gap-2"><Layers className="h-4 w-4 text-fg-3" /> Extras on their plan</span>}
-            subtitle="Turning one off hides it but keeps its data, so it's all there if you turn it back on. People see changes next time they open Rota."
+            subtitle={`${b.billing.plan ? `Add extras beyond ${b.billing.plan.name}. ` : ""}Turning one off hides it but keeps its data, so it's all there if you turn it back on. People see changes next time they open Rota.`}
             divided
           />
           <div className="px-4 py-1 sm:px-5">
-            <FeatureSwitches value={b.features} onChange={(f) => setFeatures.mutate(f)} />
+            <FeatureSwitches value={b.features} onChange={(f) => setFeatures.mutate(f)} planned={b.billing.plan ?? undefined} />
           </div>
         </Card>
 

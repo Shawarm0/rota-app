@@ -55,7 +55,6 @@ router.post(
 router.delete(
   "/:id",
   authorize("SYSTEM_ADMIN"),
-  auditLog("DELETE", "User"),
   userController.deleteUser,
 );
 

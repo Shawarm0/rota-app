@@ -7,7 +7,9 @@ import { SIGN_IN_AS_HOURS, signSignInAsToken } from "../lib/jwt.js";
 import { getAccess } from "../middleware/authorize.js";
 import { sendPush } from "./push.service.js";
 import { randomUUID } from "crypto";
-import { needsAttention, weekly } from "./adminStats.service.js";
+import { needsAttention, setups, SETUP_STEPS } from "./usage.service.js";
+import { havingTrouble, signInsOf } from "./signIn.service.js";
+import { businessBilling, money } from "./plan.service.js";
 import * as userService from "./user.service.js";
 import * as locationService from "./location.service.js";
 import { term } from "../lib/terms.js";
@@ -48,26 +50,25 @@ const personSelect = {
 // ---------- Overview
 
 export async function overview() {
-  const { start, end } = thisWeek();
-  const [businesses, stores, roles, deactivated, usedToday, usedThisWeek, shiftsThisWeek, openShifts, pendingHolidays, draftRotas, phones, recent, attention, weeks] =
-    await Promise.all([
-      prisma.business.count(),
-      prisma.location.count(),
-      prisma.user.groupBy({ by: ["role"], _count: { _all: true } }),
-      prisma.user.count({ where: { active: false, role: { not: "SYSTEM_ADMIN" } } }),
-      prisma.dailyUse.count({ where: { date: today() } }),
-      // Since Monday, as the charts count it
-      prisma.dailyUse.findMany({ where: { date: { gte: start } }, distinct: ["userId"], select: { userId: true } }),
-      prisma.shift.count({ where: { date: { gte: start, lt: end }, userId: { not: null }, rota: { status: "PUBLISHED" } } }),
-      prisma.shift.count({ where: { date: { gte: today() }, status: "AVAILABLE", rota: { status: "PUBLISHED" } } }),
-      prisma.holidayRequest.count({ where: { status: "PENDING" } }),
-      prisma.rota.count({ where: { status: "DRAFT", endDate: { gte: today() } } }),
-      prisma.pushToken.count(),
-      activity({ limit: 8 }),
-      needsAttention(),
-      weekly(12),
-    ]);
+  const { start } = thisWeek();
+  const live = { business: { deletedAt: null } };
+  const [businesses, stores, roles, usedToday, usedThisWeek, openShifts, pendingHolidays, draftRotas, recent, attention, setup, trouble, coming] = await Promise.all([
+    prisma.business.count(),
+    prisma.location.count({ where: live }),
+    prisma.user.groupBy({ by: ["role"], _count: { _all: true } }),
+    prisma.dailyUse.count({ where: { date: today() } }),
+    prisma.dailyUse.findMany({ where: { date: { gte: start } }, distinct: ["userId"], select: { userId: true } }),
+    prisma.shift.count({ where: { date: { gte: today() }, status: "AVAILABLE", rota: { status: "PUBLISHED", ...live } } }),
+    prisma.holidayRequest.count({ where: { status: "PENDING" } }),
+    prisma.rota.count({ where: { status: "DRAFT", endDate: { gte: today() }, ...live } }),
+    activity({ limit: 8 }),
+    needsAttention(),
+    setups(),
+    havingTrouble(),
+    money(),
+  ]);
   const byRole = Object.fromEntries(roles.map((r) => [r.role, r._count._all])) as Partial<Record<Role, number>>;
+  const { businesses: bills, ...totals } = coming;
   return {
     businesses,
     stores,
@@ -75,19 +76,45 @@ export async function overview() {
     owners: byRole.OWNER ?? 0,
     managers: byRole.MANAGER ?? 0,
     employees: byRole.EMPLOYEE ?? 0,
-    admins: byRole.SYSTEM_ADMIN ?? 0,
-    deactivated,
     usedToday,
     usedThisWeek: usedThisWeek.length,
-    shiftsThisWeek,
     openShifts,
     pendingHolidays,
     draftRotas,
-    phones,
     recent: recent.items,
     attention,
-    weeks,
+    setup: setup.filter((s) => s.done < SETUP_STEPS.length && !s.pausedAt),
+    trouble,
+    money: totals,
+    // Late, or their trial is over or nearly
+    chase: bills.filter((b) => !b.pausedAt && (b.status === "OVERDUE" || b.status === "TRIAL_ENDED" || b.status === "UNPAID" || (b.status === "TRIAL" && b.trialEndsOn!.getTime() - today().getTime() <= 7 * DAY))),
   };
+}
+
+// ---------- Search everything
+
+export async function search(q: string) {
+  const words = q.trim().split(/\s+/).filter(Boolean).slice(0, 5);
+  if (!words.length) return { people: [], businesses: [], stores: [], bin: [] };
+  const like = (w: string) => ({ contains: w, mode: "insensitive" as const });
+  const byName: Prisma.UserWhereInput = { AND: words.map((w) => ({ OR: [{ firstName: like(w) }, { lastName: like(w) }, { email: like(w) }, { business: { name: like(w) } }, { location: { name: like(w) } }] })) };
+  // Numbers are found however they were typed: 07700 900123, +447700900123
+  const digits = q.replace(/\D/g, "").replace(/^(44|0)/, "");
+  const phoneIds = digits.length >= 4 && !/[a-z@]/i.test(q) ? await prisma.$queryRaw<{ id: string }[]>`SELECT "id" FROM "User" WHERE regexp_replace("phone", '\\D', '', 'g') LIKE ${`%${digits}%`} LIMIT 20` : [];
+  const [people, businesses, stores, bin] = await Promise.all([
+    prisma.user.findMany({
+      where: { OR: [byName, { id: { in: phoneIds.map((p) => p.id) } }], role: { not: "SYSTEM_ADMIN" } },
+      orderBy: [{ firstName: "asc" }, { lastName: "asc" }],
+      take: 30,
+      select: { ...personSelect, business: { select: { name: true } } },
+    }),
+    prisma.business.findMany({ where: { AND: words.map((w) => ({ name: like(w) })) }, orderBy: { name: "asc" }, take: 6, select: { id: true, name: true, pausedAt: true, _count: { select: { users: { where: { deletedAt: null } } } } } }),
+    prisma.location.findMany({ where: { business: { deletedAt: null }, AND: words.map((w) => ({ OR: [{ name: like(w) }, { business: { name: like(w) } }], })), OR: words.map((w) => ({ name: like(w) })) }, orderBy: { name: "asc" }, take: 6, select: { id: true, name: true, business: { select: { id: true, name: true } } } }),
+    prisma.user.findMany({ where: { ...byName, deletedAt: { not: null } }, take: 4, select: { id: true, firstName: true, lastName: true, business: { select: { name: true } } } }),
+  ]);
+  // People whose own name or email matches come before those found by where they work
+  const direct = (p: (typeof people)[number]) => words.every((w) => `${p.firstName} ${p.lastName} ${p.email} ${p.phone ?? ""}`.toLowerCase().includes(w.toLowerCase()));
+  return { people: people.sort((a, b) => Number(direct(b)) - Number(direct(a))).slice(0, 8), businesses, stores, bin };
 }
 
 // ---------- Activity everywhere
@@ -139,11 +166,11 @@ async function assertBusiness(id: string) {
 export async function businessDetail(id: string) {
   const business = await assertBusiness(id);
   const now = new Date();
-  const [stores, people, rotas, sessions, pendingHolidays, openShifts, upcomingShifts, templates, categories] = await Promise.all([
+  const [stores, people, rotas, sessions, pendingHolidays, openShifts, upcomingShifts, templates, categories, billing, setup] = await Promise.all([
     prisma.location.findMany({
       where: { businessId: id },
       orderBy: { name: "asc" },
-      select: { id: true, name: true, createdAt: true, _count: { select: { users: true, rotas: true } } },
+      select: { id: true, name: true, createdAt: true, _count: { select: { users: { where: { deletedAt: null } }, rotas: true } } },
     }),
     prisma.user.findMany({ where: { businessId: id }, orderBy: [{ firstName: "asc" }, { lastName: "asc" }], select: personSelect }),
     prisma.rota.findMany({
@@ -158,9 +185,13 @@ export async function businessDetail(id: string) {
     prisma.shift.count({ where: { date: { gte: today() }, userId: { not: null }, rota: { businessId: id, status: "PUBLISHED" } } }),
     prisma.shiftTemplate.count({ where: { businessId: id } }),
     prisma.category.count({ where: { businessId: id } }),
+    businessBilling(id),
+    setups(id),
   ]);
   return {
     ...business,
+    billing,
+    setup: setup[0]?.steps ?? null,
     stores,
     people: people.map((p) => ({ ...p, lastActiveAt: lastUsed(sessions.find((s) => s.userId === p.id)?._max.expiresAt) })),
     rotas,
@@ -258,6 +289,7 @@ export async function personDetail(id: string) {
       createdAt: true,
       mutedAlerts: true,
       calendarToken: true,
+      twoStepOnAt: true,
       business: { select: { id: true, name: true } },
       category: { select: { id: true, name: true, color: true } },
       workStores: { select: { location: { select: { id: true, name: true } } } },
@@ -277,9 +309,11 @@ export async function personDetail(id: string) {
     prisma.holidayRequest.findMany({ where: { userId: id }, orderBy: { date: "desc" }, take: 10, select: { id: true, date: true, status: true, reason: true } }),
     activity({ userId: id, limit: 15 }),
   ]);
-  const { calendarToken, ...rest } = user;
+  const { calendarToken, twoStepOnAt, ...rest } = user;
   return {
     ...rest,
+    twoStep: !!twoStepOnAt,
+    signIns: await signInsOf(id),
     hasCalendarFeed: !!calendarToken,
     lastActiveAt: lastUsed(sessions[0]?.expiresAt),
     sessions: sessions.map((s) => ({ id: s.id, signedInAt: s.createdAt, lastUsedAt: lastUsed(s.expiresAt) })),

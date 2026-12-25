@@ -2,7 +2,6 @@ import { useState, type ReactNode } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import clsx from "clsx";
 import {
-  BarChart3,
   Building2,
   CalendarDays,
   Check,
@@ -22,7 +21,6 @@ import {
   TriangleAlert,
   UserPlus,
   Users,
-  X,
 } from "lucide-react";
 import { Avatar } from "../components/ui/Avatar";
 import { Switch } from "../components/ui/Switch";
@@ -32,9 +30,11 @@ import { SwipeRow } from "./SwipeRow";
 import { ActionSheet } from "./ActionSheet";
 import { describeActivity, formatActivityDate, formatActivityTime } from "../lib/activity";
 import { dayWords, isQuiet, roleText, whenText } from "../lib/adminFormat";
-import { WeekChart } from "../components/admin/WeekChart";
+import { BillingSection, SetupSection } from "../components/admin/BusinessSections";
+import { SignInSection } from "../components/admin/SignInSection";
 import { NotesField } from "../components/admin/AdminParts";
 import { useBulkActions } from "../components/admin/useBulkActions";
+import { billingTag } from "../lib/billing";
 import { FeatureSwitches } from "../components/admin/FeatureSwitches";
 import { term } from "../lib/terms";
 import { useUsers } from "../hooks/useUsers";
@@ -43,9 +43,8 @@ import { useActivityActions, useAdminActivity, useAdminLastUsed, useAdminSystem 
 import { ACTION_NAMES } from "../pages/admin/AdminActivityPage";
 import { ROLES, readText, type Announcement } from "../pages/admin/AdminAnnouncePage";
 import { uptimeText, useHousekeeping } from "../pages/admin/AdminSystemPage";
-import type { AdminActivityEntry, AdminBusiness, AdminOverview, AdminPerson, AdminPersonRow } from "../api/admin.api";
+import type { AdminActivityEntry, AdminBusiness, AdminPerson, AdminPersonRow } from "../api/admin.api";
 import type { BusinessSummary } from "../api/business.api";
-import type { User } from "../types";
 
 // The system admin's screens on a phone: lists whose rows open a page for each business and person,
 // "…" as a sheet from the bottom, and the same dialogs as on desktop for changing anything.
@@ -159,139 +158,12 @@ const actionCls = "flex flex-1 flex-col items-center gap-1 rounded-[12px] bg-whi
 
 // --- Overview ---
 
-export interface PasswordRequest {
-  person: User;
-  ids: string[];
-  at: string;
-}
-
-export function PhoneAdminOverview({
-  overview: o,
-  requests,
-  admins,
-  me,
-  usersLoading,
-  businessName,
-  onDismiss,
-  onReset,
-  onAddAdmin,
-  itemsFor,
-}: {
-  overview?: AdminOverview;
-  requests: PasswordRequest[];
-  admins: User[];
-  me?: string;
-  usersLoading: boolean;
-  businessName: (id: string | null) => string;
-  onDismiss: (ids: string[]) => void;
-  onReset: (person: User) => void;
-  onAddAdmin: () => void;
-  itemsFor: (u: User) => MenuItem[];
-}) {
-  const [options, setOptions] = useState<User | null>(null);
-  const [request, setRequest] = useState<PasswordRequest | null>(null);
+export function PhoneLatestActivity({ items }: { items?: AdminActivityEntry[] }) {
   return (
-    <div className="px-4 pb-6">
-      {requests.length > 0 && (
-        <Group header={<span className="text-warn">Can't sign in</span>} footer="Tap to set a new password or dismiss it. Swipe left to dismiss.">
-          {requests.map(({ person, ids, at }) => (
-            <SwipeRow key={person.id} trailing={{ label: "Dismiss", tone: "gray", onAction: () => onDismiss(ids) }}>
-              <Row
-                leading={<PersonLeading p={person} />}
-                title={`${person.firstName} ${person.lastName}`}
-                subtitle={`${businessName(person.businessId)} · asked ${whenText(at)}`}
-                value={<KeyRound className="h-4 w-4 text-warn" />}
-                onClick={() => setRequest({ person, ids, at })}
-                chevron
-              />
-            </SwipeRow>
-          ))}
-        </Group>
-      )}
-      <ActionSheet
-        open={!!request}
-        onClose={() => setRequest(null)}
-        title={request ? `${request.person.firstName} ${request.person.lastName} can't sign in` : undefined}
-        items={
-          request
-            ? [
-                { label: "Set a new password", icon: KeyRound, onSelect: () => onReset(request.person) },
-                { label: "Dismiss", icon: X, onSelect: () => onDismiss(request.ids) },
-              ]
-            : []
-        }
-      />
-
-      {!o ? (
-        <PhoneLoading rows={2} />
-      ) : (
-        <StatGrid>
-          <Stat label="Businesses" value={o.businesses} hint={`${o.stores} ${o.stores === 1 ? "store" : "stores"}`} to="/admin/businesses" />
-          <Stat label="People" value={o.people} hint={`${o.owners} owners · ${o.managers} managers · ${o.employees} staff`} to="/admin/people" />
-          <Stat label="Used Rota today" value={o.usedToday} hint={`${o.usedThisWeek} this week`} to="/admin/stats" />
-          <Stat label="Shifts this week" value={o.shiftsThisWeek} hint="On published rotas" to="/admin/stats" />
-          <Stat label="Open shifts" value={o.openShifts} hint="From today, no one on them" tone={o.openShifts ? "warn" : undefined} to="/admin/waiting?show=shifts" />
-          <Stat label="Holidays waiting" value={o.pendingHolidays} hint="Not yet decided" tone={o.pendingHolidays ? "warn" : undefined} to="/admin/waiting?show=holidays" />
-          <Stat label="Draft rotas" value={o.draftRotas} hint="Not yet published" to="/admin/waiting?show=rotas" />
-          <Stat label="Phones with alerts" value={o.phones} hint={`${o.admins} ${o.admins === 1 ? "admin" : "admins"}${o.deactivated ? ` · ${o.deactivated} deactivated` : ""}`} />
-        </StatGrid>
-      )}
-
-      {!!o?.attention.length && (
-        <Group header="Might need a hand">
-          {o.attention.map((b) => (
-            <Row key={b.id} icon={TriangleAlert} to={`/admin/businesses/${b.id}`} state={{ backLabel: "Overview" } satisfies BackState} title={b.name} subtitle={b.issues.join(" · ")} />
-          ))}
-        </Group>
-      )}
-
-      {o && (
-        <section className="mb-6">
-          <h2 className="px-4 pb-1.5 text-[13px] font-medium text-fg-3">Last 12 weeks</h2>
-          <div className="flex flex-col gap-2.5">
-            <WeekChart metric="people" weeks={o.weeks} />
-            <div className="overflow-hidden rounded-card bg-white">
-              <Row title="All statistics" to="/admin/stats" tone="accent" />
-            </div>
-          </div>
-        </section>
-      )}
-
-      <Group header="Latest activity">
-        {!o ? (
-          <PhoneLoading rows={3} />
-        ) : o.recent.length ? (
-          o.recent.slice(0, 5).map((e) => <ActivityItem key={e.id} entry={e} showBusiness />)
-        ) : (
-          <Row title="Nothing yet" />
-        )}
-        <Row title="See all activity" to="/admin/activity" tone="accent" />
-      </Group>
-
-      <Group
-        header="Admins"
-        footer={!usersLoading && admins.length < 2 ? "You're the only admin. If you forget your password no one can reset it, so consider adding a second admin." : "Can see and change everything, and help anyone who's locked out."}
-      >
-        {usersLoading ? (
-          <PhoneLoading rows={1} />
-        ) : (
-          admins.map((u) => (
-            <Row
-              key={u.id}
-              leading={<PersonLeading p={u} />}
-              title={`${u.firstName} ${u.lastName}`}
-              subtitle={u.email}
-              value={u.id === me ? <Pill tone="iris">You</Pill> : !u.active ? <Pill tone="bad">Deactivated</Pill> : undefined}
-              // Your own password is changed in Settings
-              onClick={u.id === me ? undefined : () => setOptions(u)}
-              chevron={u.id !== me}
-            />
-          ))
-        )}
-        <Row icon={UserPlus} title="Add admin" tone="accent" onClick={onAddAdmin} chevron={false} />
-      </Group>
-      <ActionSheet open={!!options} onClose={() => setOptions(null)} title={options ? `${options.firstName} ${options.lastName}` : undefined} items={options ? itemsFor(options) : []} />
-    </div>
+    <Group header="Latest activity">
+      {!items ? <PhoneLoading rows={3} /> : items.length ? items.slice(0, 5).map((e) => <ActivityItem key={e.id} entry={e} showBusiness />) : <Row title="Nothing yet" />}
+      <Row title="See all activity" to="/admin/activity" tone="accent" />
+    </Group>
   );
 }
 
@@ -337,6 +209,7 @@ export function PhoneAdminBusinesses({ businesses, loading, onNew, itemsFor }: {
                   <>
                     {b.users.length ? b.users.map((o) => `${o.firstName} ${o.lastName}`).join(", ") : "No owner"} · {b._count.users} {b._count.users === 1 ? "person" : "people"}
                     <br />
+                    {b.plan && `${b.plan}, ${billingTag({ status: b.billing }).label.toLowerCase()} · `}
                     {b.pausedAt ? "Paused" : b.lastActiveAt ? `Last used ${whenText(b.lastActiveAt)}` : "No one signed in"}
                   </>
                 }
@@ -448,16 +321,15 @@ export function PhoneAdminBusiness({
         <Stat label="Templates" value={b.counts.templates} hint={`${b.counts.categories} roles`} />
       </StatGrid>
 
-      <Group>
-        <Row icon={BarChart3} title="Statistics, week by week" to={`/admin/stats?business=${b.id}`} />
-      </Group>
+      <SetupSection b={b} />
+      <BillingSection b={b} />
 
       <Group header="Your notes" footer="Only admins see these.">
         <NotesField phone key={b.adminNotes ?? ""} value={b.adminNotes ?? ""} onSave={onNotes} />
       </Group>
 
       <Group header="Extras on their plan" footer="Turning one off hides it but keeps its data. People see changes next time they open Rota.">
-        <FeatureSwitches phone value={b.features} onChange={onFeatures} />
+        <FeatureSwitches phone value={b.features} onChange={onFeatures} planned={b.billing.plan ?? undefined} />
       </Group>
 
       <Group header={term.Stores} footer={b.stores.length ? `Tap to rename or delete. Swipe left to delete.` : undefined}>
@@ -776,6 +648,8 @@ export function PhoneAdminPerson({
         />
         <Row title="Calendar feed" value={p.hasCalendarFeed ? "On" : "Off"} />
       </Group>
+
+      {p.role !== "SYSTEM_ADMIN" && <SignInSection p={p} menu={items} onReset={onReset} />}
 
       <Group header="Signed in on" footer={p.sessions.length ? "Swipe left, or tap, to sign them out on that device. It goes back to the sign-in page." : undefined}>
         {p.sessions.length ? (
