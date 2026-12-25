@@ -316,8 +316,6 @@ export function PhoneAdminBusiness({
         <Stat label={term.Stores} value={b.stores.length} />
         <Stat label="People" value={b.people.length} hint={deactivated ? `${deactivated} deactivated` : undefined} />
         <Stat label="Upcoming shifts" value={b.counts.upcomingShifts} hint="On published rotas" />
-        <Stat label="Open shifts" value={b.counts.openShifts} tone={b.counts.openShifts ? "warn" : undefined} to={`/admin/waiting?show=shifts&business=${b.id}`} />
-        <Stat label="Holidays waiting" value={b.counts.pendingHolidays} tone={b.counts.pendingHolidays ? "warn" : undefined} to={`/admin/waiting?show=holidays&business=${b.id}`} />
         <Stat label="Templates" value={b.counts.templates} hint={`${b.counts.categories} roles`} />
       </StatGrid>
 

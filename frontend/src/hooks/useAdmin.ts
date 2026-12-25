@@ -21,41 +21,12 @@ export function useAdminOverview() {
   return useQuery({ queryKey: ["admin", "overview"], queryFn: adminApi.getOverview, refetchInterval: 60_000 });
 }
 
-export function useAdminWaiting() {
-  return useQuery({ queryKey: ["admin", "waiting"], queryFn: adminApi.getWaiting, refetchInterval: 60_000 });
-}
-
 export function useAdminLastUsed() {
   return useQuery({ queryKey: ["admin", "last-used"], queryFn: adminApi.getLastUsed });
 }
 
 export function useAnnouncementReads() {
   return useQuery({ queryKey: ["admin", "announcement-reads"], queryFn: adminApi.getAnnouncementReads });
-}
-
-export function useAdminDecideHoliday() {
-  const refresh = useRefresh();
-  return useMutation({
-    mutationFn: adminApi.decideHoliday,
-    onSuccess: ({ workedShifts }, { status }) => {
-      refresh();
-      const said = status === "APPROVED" ? "Holiday approved" : "Holiday declined";
-      toast(workedShifts ? `${said}. ${workedShifts} ${workedShifts === 1 ? "shift" : "shifts"} opened for others.` : said, "success");
-    },
-    onError: (err) => toast(errorText(err, "Couldn't save that"), "error"),
-  });
-}
-
-export function useAdminRequestCover() {
-  const refresh = useRefresh();
-  return useMutation({
-    mutationFn: adminApi.requestCover,
-    onSuccess: ({ notified }) => {
-      refresh();
-      toast(`Asked ${notified} ${notified === 1 ? "person" : "people"} to cover it`, "success");
-    },
-    onError: (err) => toast(errorText(err, "Couldn't ask for cover"), "error"),
-  });
 }
 
 export function useSetPaused() {

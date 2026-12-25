@@ -32,7 +32,6 @@ import { AdminPlansPage } from "./pages/admin/AdminPlansPage";
 import { AdminBannersPage } from "./pages/admin/AdminBannersPage";
 import { AdminBinPage } from "./pages/admin/AdminBinPage";
 import { ClosedPage } from "./components/layout/ClosedPage";
-import { AdminWaitingPage } from "./pages/admin/AdminWaitingPage";
 import { AdminActivityPage } from "./pages/admin/AdminActivityPage";
 import { AdminAnnouncePage } from "./pages/admin/AdminAnnouncePage";
 import { AdminSystemPage } from "./pages/admin/AdminSystemPage";
@@ -116,7 +115,6 @@ function AppRoutes() {
           <Route path="/admin/plans" element={<AdminPlansPage />} />
           <Route path="/admin/banners" element={<AdminBannersPage />} />
           <Route path="/admin/bin" element={<AdminBinPage />} />
-          <Route path="/admin/waiting" element={<AdminWaitingPage />} />
           <Route path="/admin/activity" element={<AdminActivityPage />} />
           <Route path="/admin/announce" element={<AdminAnnouncePage />} />
           <Route path="/admin/system" element={<AdminSystemPage />} />
