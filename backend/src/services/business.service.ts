@@ -14,6 +14,7 @@ export async function listBusinesses() {
       id: true,
       name: true,
       createdAt: true,
+      pausedAt: true,
       locations: { select: { id: true, name: true }, orderBy: { name: "asc" } },
       users: {
         where: { role: "OWNER" },

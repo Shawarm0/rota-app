@@ -1,14 +1,17 @@
 import prisma from "../lib/db.js";
 import { hashPassword, verifyNoAccount, verifyPassword } from "../lib/password.js";
 import { signAccessToken, signRefreshToken, verifyRefreshToken, TokenPayload } from "../lib/jwt.js";
-import { UnauthorizedError } from "../lib/errors.js";
+import { AppError, UnauthorizedError } from "../lib/errors.js";
 import { findStoreManagerIds } from "./recipients.service.js";
 import { sendPush } from "./push.service.js";
+import { noteUse } from "./adminStats.service.js";
+
+const PAUSED = "Your business's Rota account is paused, so no one can sign in for now. Nothing has been deleted.";
 
 export async function login(email: string, password: string) {
   const include = {
     location: { select: { id: true, name: true } },
-    business: { select: { id: true, name: true, placeWord: true, placeWordPlural: true, sharedStaff: true, rotaWeeks: true, features: true } },
+    business: { select: { id: true, name: true, placeWord: true, placeWordPlural: true, sharedStaff: true, rotaWeeks: true, features: true, pausedAt: true } },
   };
   // As typed first, then ignoring capitals (phones like to add one)
   const user =
@@ -23,6 +26,9 @@ export async function login(email: string, password: string) {
   if (!valid) {
     throw new UnauthorizedError("Invalid email or password");
   }
+
+  // Only said once the password is right, so it can't be used to find accounts
+  if (user.business?.pausedAt) throw new AppError(403, PAUSED, "PAUSED");
 
   const payload: TokenPayload = {
     userId: user.id,
@@ -43,7 +49,9 @@ export async function login(email: string, password: string) {
       expiresAt,
     },
   });
+  noteUse(user);
 
+  const { pausedAt: _pausedAt, ...business } = user.business ?? {};
   return {
     accessToken,
     refreshToken,
@@ -58,7 +66,7 @@ export async function login(email: string, password: string) {
       locationId: user.locationId,
       location: user.location,
       // What their plan includes, so the first screen already has the right pages
-      business: user.business,
+      business: user.business && business,
     },
   };
 }
@@ -79,10 +87,11 @@ export async function refresh(refreshToken: string) {
     throw new UnauthorizedError("Refresh token expired or revoked");
   }
 
-  const user = await prisma.user.findUnique({ where: { id: payload.userId } });
+  const user = await prisma.user.findUnique({ where: { id: payload.userId }, include: { business: { select: { pausedAt: true } } } });
   if (!user || !user.active) {
     throw new UnauthorizedError("User not found or disabled");
   }
+  if (user.business?.pausedAt) throw new UnauthorizedError(PAUSED);
 
   const newPayload: TokenPayload = {
     userId: user.id,
@@ -102,6 +111,7 @@ export async function refresh(refreshToken: string) {
     data: { refreshToken: newRefreshToken, expiresAt },
   });
   if (!count) throw new UnauthorizedError("Refresh token expired or revoked");
+  noteUse(user);
 
   return {
     accessToken: newAccessToken,

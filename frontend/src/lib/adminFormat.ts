@@ -15,6 +15,19 @@ export function whenText(iso: string) {
   return day === "Today" || day === "Yesterday" ? `${day.toLowerCase()} ${formatActivityTime(iso)}` : day;
 }
 
+// The same for a day alone, "2026-12-03": "today", "yesterday", "3 Dec"
+export function dayWords(date: string) {
+  const day = formatActivityDate(`${date}T12:00:00`);
+  return day === "Today" || day === "Yesterday" ? day.toLowerCase() : day;
+}
+
+// Active, but no sign of them using Rota in the last two weeks (or at all). Not known until the days have loaded.
+export function isQuiet(p: { id: string; active?: boolean }, lastUsed: Record<string, string> | undefined) {
+  if (!p.active || !lastUsed) return false;
+  const last = lastUsed[p.id];
+  return !last || Date.now() - new Date(`${last}T12:00:00`).getTime() > 14 * 86_400_000;
+}
+
 // "Owner", "Store manager", "Assistant manager", "Employee"
 export function roleText(p: { role: string; isAssistantManager?: boolean }) {
   if (p.role === "OWNER") return "Owner";

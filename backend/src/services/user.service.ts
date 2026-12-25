@@ -31,9 +31,6 @@ export async function createUser(input: CreateUserInput, creatorRole: Role, crea
   if (input.role === "MANAGER" && creatorRole !== "OWNER" && creatorRole !== "SYSTEM_ADMIN") {
     throw new ForbiddenError(`Only the owner can add ${term.store} managers`);
   }
-  if (input.role === "EMPLOYEE" && creatorRole === "SYSTEM_ADMIN") {
-    throw new ForbiddenError("Only managers can create employees");
-  }
   // Another system admin: no business or store
   const isAdmin = input.role === "SYSTEM_ADMIN";
   if (isAdmin && creatorRole !== "SYSTEM_ADMIN") {
@@ -43,6 +40,13 @@ export async function createUser(input: CreateUserInput, creatorRole: Role, crea
   const businessId = isAdmin ? null : creatorRole === "SYSTEM_ADMIN" ? input.businessId : creatorBusinessId;
   if (!businessId && !isAdmin) {
     throw new AppError(400, "Business ID is required");
+  }
+  // The system admin picks the business, so what a manager's own store settles is checked here
+  if (creatorRole === "SYSTEM_ADMIN" && businessId) {
+    const business = await prisma.business.findUnique({ where: { id: businessId }, select: { sharedStaff: true } });
+    if (!business) throw new NotFoundError("Business");
+    if (input.role === "EMPLOYEE" && business.sharedStaff) input = { ...input, locationId: undefined };
+    else if ((input.role === "MANAGER" || input.role === "EMPLOYEE") && !input.locationId) throw new AppError(400, `Choose their ${term.store}`);
   }
   if (businessId) await assertBelongsToBusiness(businessId, input.locationId, input.categoryId);
   if (input.role === "MANAGER") await assertStoreHasNoManager(input.locationId);

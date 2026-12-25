@@ -7,7 +7,7 @@ import { ListSkeleton } from "../../components/ui/Skeleton";
 import { compactFieldClass } from "../../components/ui/styles";
 import { confirmAction } from "../../lib/confirm";
 import { formatActivityDate, formatActivityTime } from "../../lib/activity";
-import { useAdminActivity, useAnnounce, useAudienceSize } from "../../hooks/useAdmin";
+import { useAdminActivity, useAnnounce, useAnnouncementReads, useAudienceSize } from "../../hooks/useAdmin";
 import { useBusinesses } from "../../hooks/useBusinesses";
 import { Megaphone, Send } from "lucide-react";
 import { term } from "../../lib/terms";
@@ -21,11 +21,21 @@ export const ROLES: { value: Role; label: string }[] = [
   { value: "EMPLOYEE", label: "Employees" },
 ];
 
+// "12 people, 5 have read it"; just the people for ones sent before reading was counted
+export function readText(d: { count?: number; announcementId?: string }, reads: Record<string, number> | undefined) {
+  const count = d.count ?? 0;
+  const people = `${count} ${count === 1 ? "person" : "people"}`;
+  if (!d.announcementId || !reads) return people;
+  const read = reads[d.announcementId] ?? 0;
+  return `${people}, ${read ? `${read} ${read === 1 ? "has" : "have"} read it` : "no one has read it yet"}`;
+}
+
 // Who an announcement goes to, what it says, and sending it. Shared by the desktop and phone pages.
 export function useAnnouncement() {
   const { data: businesses } = useBusinesses();
   const announce = useAnnounce();
   const history = useAdminActivity({ action: "ANNOUNCE" });
+  const { data: reads } = useAnnouncementReads();
   const [businessId, setBusinessId] = useState("");
   const [locationId, setLocationId] = useState("");
   const [roles, setRoles] = useState<Role[]>(["OWNER", "MANAGER", "EMPLOYEE"]);
@@ -93,6 +103,7 @@ export function useAnnouncement() {
     send,
     sending: announce.isPending,
     past,
+    reads,
     historyLoading: history.isLoading,
   };
 }
@@ -180,13 +191,13 @@ function AnnounceDesktop({ a }: { a: Announcement }) {
           ) : (
             <ul className="divide-y divide-line-soft">
               {past.map((e) => {
-                const d = (e.details ?? {}) as { title?: string; body?: string; count?: number };
+                const d = (e.details ?? {}) as { title?: string; body?: string; count?: number; announcementId?: string };
                 return (
                   <li key={e.id} className="px-4 py-3 sm:px-5">
                     <p className="text-sm font-medium">{d.title}</p>
                     {d.body && <p className="whitespace-pre-line text-[13px] text-fg-2">{d.body}</p>}
                     <p className="mt-0.5 text-xs text-fg-3">
-                      {formatActivityDate(e.createdAt)} {formatActivityTime(e.createdAt)} · {d.count ?? 0} people · by {e.user.firstName} {e.user.lastName}
+                      {formatActivityDate(e.createdAt)} {formatActivityTime(e.createdAt)} · {readText(d, a.reads)} · by {e.user.firstName} {e.user.lastName}
                     </p>
                   </li>
                 );

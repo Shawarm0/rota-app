@@ -2,8 +2,10 @@ import { useState, type ReactNode } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import clsx from "clsx";
 import {
+  BarChart3,
   Building2,
   CalendarDays,
+  Check,
   ChevronsUpDown,
   Eraser,
   Download,
@@ -17,6 +19,7 @@ import {
   Plus,
   Sun,
   Trash2,
+  TriangleAlert,
   UserPlus,
   Users,
   X,
@@ -28,14 +31,17 @@ import { PhonePage, BarButton, Group, Row, SearchField, PhoneEmpty, PhoneLoading
 import { SwipeRow } from "./SwipeRow";
 import { ActionSheet } from "./ActionSheet";
 import { describeActivity, formatActivityDate, formatActivityTime } from "../lib/activity";
-import { roleText, whenText } from "../lib/adminFormat";
+import { dayWords, isQuiet, roleText, whenText } from "../lib/adminFormat";
+import { WeekChart } from "../components/admin/WeekChart";
+import { NotesField } from "../components/admin/AdminParts";
+import { useBulkActions } from "../components/admin/useBulkActions";
 import { FeatureSwitches } from "../components/admin/FeatureSwitches";
 import { term } from "../lib/terms";
 import { useUsers } from "../hooks/useUsers";
 import { useBusinesses } from "../hooks/useBusinesses";
-import { useActivityActions, useAdminActivity, useAdminSystem } from "../hooks/useAdmin";
+import { useActivityActions, useAdminActivity, useAdminLastUsed, useAdminSystem } from "../hooks/useAdmin";
 import { ACTION_NAMES } from "../pages/admin/AdminActivityPage";
-import { ROLES, type Announcement } from "../pages/admin/AdminAnnouncePage";
+import { ROLES, readText, type Announcement } from "../pages/admin/AdminAnnouncePage";
 import { uptimeText, useHousekeeping } from "../pages/admin/AdminSystemPage";
 import type { AdminActivityEntry, AdminBusiness, AdminOverview, AdminPerson, AdminPersonRow } from "../api/admin.api";
 import type { BusinessSummary } from "../api/business.api";
@@ -71,7 +77,7 @@ function Stat({ label, value, hint, to, tone }: { label: string; value: ReactNod
 }
 
 // A row whose value is picked from the phone's own list (the wheel on an iPhone)
-function SelectRow({ label, value, options, onChange }: { label: string; value: string; options: { value: string; label: string }[]; onChange: (v: string) => void }) {
+export function SelectRow({ label, value, options, onChange }: { label: string; value: string; options: { value: string; label: string }[]; onChange: (v: string) => void }) {
   const current = options.find((o) => o.value === value)?.label ?? options[0]?.label;
   return (
     <label className="relative flex min-h-[50px] items-center gap-3 px-4 py-2.5 active:bg-line-soft">
@@ -222,13 +228,33 @@ export function PhoneAdminOverview({
         <StatGrid>
           <Stat label="Businesses" value={o.businesses} hint={`${o.stores} ${o.stores === 1 ? "store" : "stores"}`} to="/admin/businesses" />
           <Stat label="People" value={o.people} hint={`${o.owners} owners · ${o.managers} managers · ${o.employees} staff`} to="/admin/people" />
-          <Stat label="Used Rota today" value={o.usedToday} hint={`${o.usedThisWeek} this week`} />
-          <Stat label="Shifts this week" value={o.shiftsThisWeek} hint="On published rotas" />
-          <Stat label="Open shifts" value={o.openShifts} hint="From today, no one on them" tone={o.openShifts ? "warn" : undefined} />
-          <Stat label="Holidays waiting" value={o.pendingHolidays} hint="Not yet decided" tone={o.pendingHolidays ? "warn" : undefined} />
-          <Stat label="Draft rotas" value={o.draftRotas} hint="Not yet published" />
+          <Stat label="Used Rota today" value={o.usedToday} hint={`${o.usedThisWeek} this week`} to="/admin/stats" />
+          <Stat label="Shifts this week" value={o.shiftsThisWeek} hint="On published rotas" to="/admin/stats" />
+          <Stat label="Open shifts" value={o.openShifts} hint="From today, no one on them" tone={o.openShifts ? "warn" : undefined} to="/admin/waiting?show=shifts" />
+          <Stat label="Holidays waiting" value={o.pendingHolidays} hint="Not yet decided" tone={o.pendingHolidays ? "warn" : undefined} to="/admin/waiting?show=holidays" />
+          <Stat label="Draft rotas" value={o.draftRotas} hint="Not yet published" to="/admin/waiting?show=rotas" />
           <Stat label="Phones with alerts" value={o.phones} hint={`${o.admins} ${o.admins === 1 ? "admin" : "admins"}${o.deactivated ? ` · ${o.deactivated} deactivated` : ""}`} />
         </StatGrid>
+      )}
+
+      {!!o?.attention.length && (
+        <Group header="Might need a hand">
+          {o.attention.map((b) => (
+            <Row key={b.id} icon={TriangleAlert} to={`/admin/businesses/${b.id}`} state={{ backLabel: "Overview" } satisfies BackState} title={b.name} subtitle={b.issues.join(" · ")} />
+          ))}
+        </Group>
+      )}
+
+      {o && (
+        <section className="mb-6">
+          <h2 className="px-4 pb-1.5 text-[13px] font-medium text-fg-3">Last 12 weeks</h2>
+          <div className="flex flex-col gap-2.5">
+            <WeekChart metric="people" weeks={o.weeks} />
+            <div className="overflow-hidden rounded-card bg-white">
+              <Row title="All statistics" to="/admin/stats" tone="accent" />
+            </div>
+          </div>
+        </section>
       )}
 
       <Group header="Latest activity">
@@ -311,7 +337,7 @@ export function PhoneAdminBusinesses({ businesses, loading, onNew, itemsFor }: {
                   <>
                     {b.users.length ? b.users.map((o) => `${o.firstName} ${o.lastName}`).join(", ") : "No owner"} · {b._count.users} {b._count.users === 1 ? "person" : "people"}
                     <br />
-                    {b.lastActiveAt ? `Last used ${whenText(b.lastActiveAt)}` : "No one signed in"}
+                    {b.pausedAt ? "Paused" : b.lastActiveAt ? `Last used ${whenText(b.lastActiveAt)}` : "No one signed in"}
                   </>
                 }
               />
@@ -353,9 +379,12 @@ export function PhoneAdminBusiness({
   signingIn,
   onFeatures,
   onAddStore,
+  onAddPerson,
   onRenameStore,
   onDeleteStore,
   onExport,
+  onResume,
+  onNotes,
   menu,
 }: {
   b: AdminBusiness;
@@ -365,9 +394,12 @@ export function PhoneAdminBusiness({
   signingIn: boolean;
   onFeatures: (features: string[]) => void;
   onAddStore: () => void;
+  onAddPerson: () => void;
   onRenameStore: (s: AdminBusiness["stores"][number]) => void;
   onDeleteStore: (s: AdminBusiness["stores"][number]) => void;
   onExport: () => void;
+  onResume: () => void;
+  onNotes: (notes: string) => void;
   menu: MenuItem[];
 }) {
   const [search, setSearch] = useState("");
@@ -389,6 +421,11 @@ export function PhoneAdminBusiness({
         </div>
       }
     >
+      {b.pausedAt && (
+        <Group footer="No one in it can sign in. You can still open it as the owner.">
+          <Row icon={TriangleAlert} title="Paused" subtitle={`Since ${whenText(b.pausedAt)}`} value={<span className="font-semibold text-iris">Resume</span>} onClick={onResume} chevron={false} />
+        </Group>
+      )}
 
       <div className="mb-6 flex gap-2">
         <button type="button" className={actionCls} onClick={onOpenAs} disabled={!owner || signingIn}>
@@ -406,10 +443,18 @@ export function PhoneAdminBusiness({
         <Stat label={term.Stores} value={b.stores.length} />
         <Stat label="People" value={b.people.length} hint={deactivated ? `${deactivated} deactivated` : undefined} />
         <Stat label="Upcoming shifts" value={b.counts.upcomingShifts} hint="On published rotas" />
-        <Stat label="Open shifts" value={b.counts.openShifts} tone={b.counts.openShifts ? "warn" : undefined} />
-        <Stat label="Holidays waiting" value={b.counts.pendingHolidays} tone={b.counts.pendingHolidays ? "warn" : undefined} />
+        <Stat label="Open shifts" value={b.counts.openShifts} tone={b.counts.openShifts ? "warn" : undefined} to={`/admin/waiting?show=shifts&business=${b.id}`} />
+        <Stat label="Holidays waiting" value={b.counts.pendingHolidays} tone={b.counts.pendingHolidays ? "warn" : undefined} to={`/admin/waiting?show=holidays&business=${b.id}`} />
         <Stat label="Templates" value={b.counts.templates} hint={`${b.counts.categories} roles`} />
       </StatGrid>
+
+      <Group>
+        <Row icon={BarChart3} title="Statistics, week by week" to={`/admin/stats?business=${b.id}`} />
+      </Group>
+
+      <Group header="Your notes" footer="Only admins see these.">
+        <NotesField phone key={b.adminNotes ?? ""} value={b.adminNotes ?? ""} onSave={onNotes} />
+      </Group>
 
       <Group header="Extras on their plan" footer="Turning one off hides it but keeps its data. People see changes next time they open Rota.">
         <FeatureSwitches phone value={b.features} onChange={onFeatures} />
@@ -464,6 +509,7 @@ export function PhoneAdminBusiness({
         ) : (
           <Row title="No people found" />
         )}
+        <Row icon={UserPlus} title="Add someone" tone="accent" onClick={onAddPerson} chevron={false} />
       </Group>
 
       <Group header="Recent rotas" footer={owner ? `To change a rota, open the business as ${owner.firstName} and use the rota builder.` : undefined}>
@@ -511,24 +557,41 @@ const ROLE_FILTERS = [
 export function PhoneAdminPeople() {
   const { data: users, isLoading } = useUsers();
   const { data: businesses } = useBusinesses();
+  const { data: lastUsed } = useAdminLastUsed();
   const [business, setBusiness] = useState("");
   const [role, setRole] = useState("");
   const [status, setStatus] = useState("");
   const [search, setSearch] = useState("");
+  // Ticking people, to message or change several at once
+  const [selecting, setSelecting] = useState(false);
+  const [more, setMore] = useState(false);
 
   const businessName = (id: string | null) => businesses?.find((b) => b.id === id)?.name ?? "—";
   const everyone = (users ?? []).filter((u) => u.role !== "SYSTEM_ADMIN");
+  const bulk = useBulkActions(everyone);
+  const stopSelecting = () => {
+    setSelecting(false);
+    bulk.clear();
+  };
   // The same filters as on desktop
   const people = everyone
     .filter((u) => !business || !businesses?.some((b) => b.id === business) || u.businessId === business)
     .filter((u) => !role || (role === "ASSISTANT" ? u.role === "EMPLOYEE" && u.isAssistantManager : u.role === role))
-    .filter((u) => !status || (status === "active" ? u.active : !u.active))
+    .filter((u) => !status || (status === "quiet" ? isQuiet(u, lastUsed) : status === "active" ? u.active : !u.active))
     .filter((u) => `${u.firstName} ${u.lastName} ${u.email} ${u.phone ?? ""}`.toLowerCase().includes(search.toLowerCase()));
 
   return (
     <PhonePage
       title="People"
-      subtitle={users ? `${people.length} of ${everyone.length}` : undefined}
+      subtitle={selecting ? (bulk.picked.length ? `${bulk.picked.length} picked` : "Tap people to pick them") : users ? `${people.length} of ${everyone.length}` : undefined}
+      right={people.length > 0 && <BarButton onClick={() => (selecting ? stopSelecting() : setSelecting(true))} strong={selecting}>{selecting ? "Done" : "Select"}</BarButton>}
+      bottom={
+        selecting && (
+          <BigButton tone="iris" disabled={!bulk.picked.length} loading={bulk.busy} onClick={() => setMore(true)}>
+            {bulk.picked.length ? `Actions for ${bulk.picked.length} ${bulk.picked.length === 1 ? "person" : "people"}` : "Pick some people"}
+          </BigButton>
+        )
+      }
       header={
         <div className="flex flex-col gap-3">
           <SearchField value={search} onChange={setSearch} placeholder="Name, email or phone" label="Search people" />
@@ -559,9 +622,11 @@ export function PhoneAdminPeople() {
           options={[
             { value: "", label: "Everyone" },
             { value: "active", label: "Active" },
+            { value: "quiet", label: "Not used in 2 weeks" },
             { value: "deactivated", label: "Deactivated" },
           ]}
         />
+        {selecting && people.length > 0 && <Row title={people.every((p) => bulk.has(p.id)) ? "Pick no one" : `Pick all ${people.length}`} tone="accent" onClick={() => bulk.toggleAll(people)} chevron={false} />}
       </Group>
       {isLoading ? (
         <PhoneLoading rows={6} />
@@ -572,16 +637,29 @@ export function PhoneAdminPeople() {
           {people.map((u) => (
             <Row
               key={u.id}
-              to={`/admin/people/${u.id}`}
+              to={selecting ? undefined : `/admin/people/${u.id}`}
               state={{ backLabel: "People" } satisfies BackState}
-              leading={<PersonLeading p={u} />}
+              onClick={selecting ? () => bulk.toggle(u.id) : undefined}
+              label={selecting ? `${bulk.has(u.id) ? "Unpick" : "Pick"} ${u.firstName} ${u.lastName}` : undefined}
+              leading={
+                <>
+                  {selecting && (
+                    <span className={clsx("flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full border-[1.5px]", bulk.has(u.id) ? "border-iris bg-iris text-white" : "border-line-strong")}>
+                      {bulk.has(u.id) && <Check className="h-4 w-4" strokeWidth={3} />}
+                    </span>
+                  )}
+                  <PersonLeading p={u} />
+                </>
+              }
               title={`${u.firstName} ${u.lastName}`}
-              subtitle={[businessName(u.businessId), u.location?.name].filter(Boolean).join(" · ")}
+              subtitle={[businessName(u.businessId), u.location?.name, lastUsed && (lastUsed[u.id] ? `used ${dayWords(lastUsed[u.id])}` : "not used yet")].filter(Boolean).join(" · ")}
               value={rolePill(u)}
             />
           ))}
         </Group>
       )}
+      <ActionSheet open={more} onClose={() => setMore(false)} title={`${bulk.picked.length} ${bulk.picked.length === 1 ? "person" : "people"}`} items={bulk.items} />
+      {bulk.dialogs}
     </PhonePage>
   );
 }
@@ -882,13 +960,13 @@ export function PhoneAdminAnnounce({ a }: { a: Announcement }) {
           <PhoneLoading rows={2} />
         ) : a.past.length ? (
           a.past.map((e) => {
-            const d = (e.details ?? {}) as { title?: string; body?: string; count?: number };
+            const d = (e.details ?? {}) as { title?: string; body?: string; count?: number; announcementId?: string };
             return (
               <div key={e.id} className="px-4 py-3">
                 <p className="text-[15px] font-semibold">{d.title}</p>
                 {d.body && <p className="mt-0.5 whitespace-pre-line text-[14px] text-fg-2">{d.body}</p>}
                 <p className="mt-1 text-[12px] text-fg-3">
-                  {formatActivityDate(e.createdAt)} {formatActivityTime(e.createdAt)} · {d.count ?? 0} people · by {e.user.firstName} {e.user.lastName}
+                  {formatActivityDate(e.createdAt)} {formatActivityTime(e.createdAt)} · {readText(d, a.reads)} · by {e.user.firstName} {e.user.lastName}
                 </p>
               </div>
             );

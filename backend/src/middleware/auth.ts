@@ -25,7 +25,7 @@ export const authenticate: RequestHandler = (req, _res, next) => {
   Promise.all([
     prisma.user.findUnique({
       where: { id: userId },
-      select: { role: true, businessId: true, active: true, signedOutAt: true, business: { select: { placeWord: true, placeWordPlural: true, features: true } } },
+      select: { role: true, businessId: true, active: true, signedOutAt: true, business: { select: { placeWord: true, placeWordPlural: true, features: true, pausedAt: true } } },
     }),
     imp ? prisma.user.findUnique({ where: { id: imp }, select: { role: true, active: true } }) : null,
   ])
@@ -35,6 +35,8 @@ export const authenticate: RequestHandler = (req, _res, next) => {
       if (user.signedOutAt && (issuedAt ?? 0) <= Math.floor(user.signedOutAt.getTime() / 1000)) {
         return next(new UnauthorizedError("You've been signed out. Sign in again."));
       }
+      // The admin can still look in while it's paused
+      if (user.business?.pausedAt && !imp) return next(new UnauthorizedError("Your business's Rota account is paused"));
       if (imp && (!admin || !admin.active || admin.role !== "SYSTEM_ADMIN")) return next(new UnauthorizedError("Signed in as someone else by an admin who no longer can"));
       req.user = { userId, role: user.role, businessId: user.businessId, features: user.business?.features ?? [], ...(imp && { impersonatorId: imp }) };
       // The rest of the request speaks the business's word for its places (store, site...)

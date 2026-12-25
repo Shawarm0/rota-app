@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as adminApi from "../api/admin.api";
 import { toast } from "../components/ui/Toast";
 import { openSignInAs } from "../lib/openSignInAs";
@@ -19,6 +19,90 @@ function useRefresh() {
 
 export function useAdminOverview() {
   return useQuery({ queryKey: ["admin", "overview"], queryFn: adminApi.getOverview, refetchInterval: 60_000 });
+}
+
+export function useAdminStats(weeks: number, businessId?: string) {
+  return useQuery({
+    queryKey: ["admin", "stats", weeks, businessId ?? ""],
+    queryFn: () => adminApi.getStats(weeks, businessId),
+    // The old charts stay up while others load
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useAdminWaiting() {
+  return useQuery({ queryKey: ["admin", "waiting"], queryFn: adminApi.getWaiting, refetchInterval: 60_000 });
+}
+
+export function useAdminLastUsed() {
+  return useQuery({ queryKey: ["admin", "last-used"], queryFn: adminApi.getLastUsed });
+}
+
+export function useAnnouncementReads() {
+  return useQuery({ queryKey: ["admin", "announcement-reads"], queryFn: adminApi.getAnnouncementReads });
+}
+
+export function useAdminDecideHoliday() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: adminApi.decideHoliday,
+    onSuccess: ({ workedShifts }, { status }) => {
+      refresh();
+      const said = status === "APPROVED" ? "Holiday approved" : "Holiday declined";
+      toast(workedShifts ? `${said}. ${workedShifts} ${workedShifts === 1 ? "shift" : "shifts"} opened for others.` : said, "success");
+    },
+    onError: (err) => toast(errorText(err, "Couldn't save that"), "error"),
+  });
+}
+
+export function useAdminRequestCover() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: adminApi.requestCover,
+    onSuccess: ({ notified }) => {
+      refresh();
+      toast(`Asked ${notified} ${notified === 1 ? "person" : "people"} to cover it`, "success");
+    },
+    onError: (err) => toast(errorText(err, "Couldn't ask for cover"), "error"),
+  });
+}
+
+export function useSetPaused() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: ({ id, paused }: { id: string; paused: boolean }) => adminApi.setPaused(id, paused),
+    onSuccess: (b) => {
+      refresh();
+      toast(b.pausedAt ? `${b.name} is paused` : `${b.name} is back on`, "success");
+    },
+    onError: (err) => toast(errorText(err, "Couldn't change that"), "error"),
+  });
+}
+
+export function useSetNotes() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: ({ id, notes }: { id: string; notes: string }) => adminApi.setNotes(id, notes),
+    onSuccess: () => {
+      refresh();
+      toast("Notes saved", "success");
+    },
+    onError: (err) => toast(errorText(err, "Couldn't save the notes"), "error"),
+  });
+}
+
+const BULK_DONE: Record<adminApi.BulkAction, string> = { deactivate: "deactivated", reactivate: "reactivated", "sign-out": "signed out" };
+
+export function useBulkPeople() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: ({ ids, action }: { ids: string[]; action: adminApi.BulkAction }) => adminApi.bulkPeople(ids, action),
+    onSuccess: ({ count }, { action }) => {
+      refresh();
+      toast(count ? `${count} ${count === 1 ? "person" : "people"} ${BULK_DONE[action]}` : "There was no one to change", "success");
+    },
+    onError: (err) => toast(errorText(err, "Couldn't change them"), "error"),
+  });
 }
 
 export function useAdminActivity(filters: { businessId?: string; userId?: string; action?: string }) {

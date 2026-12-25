@@ -60,6 +60,10 @@ model Business {
   rotaWeeks       Int     @default(2)
   // The extras its plan includes (see lib/features.ts)
   features        String[] @default([])
+  // Paused by the system admin: no one in it can sign in until it's resumed. Nothing is deleted.
+  pausedAt        DateTime?
+  // The system admin's own notes; no one in the business sees them
+  adminNotes      String?
   createdAt  DateTime   @default(now())
   updatedAt  DateTime   @updatedAt
   users      User[]
@@ -195,6 +199,7 @@ model User {
   availability     Availability[]
   payRates         PayRate[]
   timeEntries      TimeEntry[]
+  dailyUse         DailyUse[]
 
   @@index([businessId])
   @@index([locationId])
@@ -211,6 +216,16 @@ model Session {
   createdAt    DateTime @default(now())
 
   @@index([userId])
+}
+
+// A day someone used Rota, for the system admin's statistics
+model DailyUse {
+  userId String
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date   DateTime @db.Date
+
+  @@id([userId, date])
+  @@index([date])
 }
 
 model Rota {

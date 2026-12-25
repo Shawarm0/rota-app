@@ -21,6 +21,8 @@ import { FeatureSwitches } from "../../components/admin/FeatureSwitches";
 import { FEATURES } from "../../lib/features";
 import { footerClass, whenText } from "../../lib/adminFormat";
 import { useBusinesses, useCreateBusiness } from "../../hooks/useBusinesses";
+import { usePauseBusiness } from "../../components/admin/usePauseBusiness";
+import { Badge } from "../../components/ui/Badge";
 import { useSignInAs } from "../../hooks/useAdmin";
 import type { BusinessSummary } from "../../api/business.api";
 import { Plus, MapPin, UserPlus, History, Pencil, Trash2, LogIn, Search, ArrowRight } from "lucide-react";
@@ -34,6 +36,7 @@ export function AdminBusinessesPage() {
   const { data: businesses, isLoading } = useBusinesses();
   const createBusiness = useCreateBusiness();
   const signInAs = useSignInAs();
+  const pause = usePauseBusiness();
   const [search, setSearch] = useState("");
   const [showNew, setShowNew] = useState(false);
   const [ownerFor, setOwnerFor] = useState<BusinessSummary | null>(null);
@@ -59,6 +62,7 @@ export function AdminBusinessesPage() {
       { label: "Add owner", icon: UserPlus, onSelect: () => setOwnerFor(b) },
       { label: "Activity", icon: History, onSelect: () => setActivityFor(b) },
       { label: "Rename", icon: Pencil, onSelect: () => setRenaming(b) },
+      pause.item(b),
       { label: "Delete business", icon: Trash2, onSelect: () => setDeleting(b), danger: true },
     ];
   };
@@ -108,6 +112,7 @@ export function AdminBusinessesPage() {
                         <Link to={`/admin/businesses/${b.id}`} className="text-[15px] font-semibold hover:underline">
                           {b.name}
                         </Link>
+                        {b.pausedAt && <Badge variant="yellow" className="ml-2">Paused</Badge>}
                         <p className="text-[13px] text-fg-3">
                           Owner: {b.users.length ? b.users.map((o) => `${o.firstName} ${o.lastName}`).join(", ") : "none"}
                           {" · "}
