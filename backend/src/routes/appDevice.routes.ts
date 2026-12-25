@@ -4,6 +4,7 @@ import { authenticate } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
 import { ForbiddenError, UnauthorizedError } from "../lib/errors.js";
 import * as devices from "../services/appDevice.service.js";
+import { endBreak, startBreak } from "../services/time.service.js";
 
 // The Rota iOS app on someone's phone
 
@@ -47,6 +48,25 @@ router.get(
   deviceAuth,
   handle(async (_req, res) => {
     res.set("Cache-Control", "no-store").json(await devices.summary(deviceOf(res)));
+  }),
+);
+
+// "Start break" and "End break" on the Lock Screen, while clocked in. The rest of clocking needs the web
+// app: where the phone is, or a way to undo it.
+router.post(
+  "/me/break/start",
+  deviceAuth,
+  handle(async (_req, res) => {
+    await startBreak(deviceOf(res).user.id);
+    res.status(204).end();
+  }),
+);
+router.post(
+  "/me/break/end",
+  deviceAuth,
+  handle(async (_req, res) => {
+    await endBreak(deviceOf(res).user.id);
+    res.status(204).end();
   }),
 );
 

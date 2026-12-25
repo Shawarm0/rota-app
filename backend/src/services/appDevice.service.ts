@@ -2,6 +2,7 @@ import crypto from "crypto";
 import prisma from "../lib/db.js";
 import { UnauthorizedError } from "../lib/errors.js";
 import { addDays, londonParts, shiftMinutes, toMinutes } from "../lib/clock.js";
+import { getUnreadCount } from "./notification.service.js";
 import { fenceOf, storeOfShift } from "./time.service.js";
 import type { ApnsEnv } from "../lib/apns.js";
 
@@ -82,7 +83,7 @@ export function londonInstant(date: string, minutes: number) {
 export async function summary(device: Device) {
   const { user } = device;
   const today = londonParts(new Date()).date;
-  const [shifts, open] = await Promise.all([
+  const [shifts, open, unread] = await Promise.all([
     prisma.shift.findMany({
       where: {
         userId: user.id,
@@ -105,8 +106,9 @@ export async function summary(device: Device) {
     }),
     prisma.timeEntry.findFirst({
       where: { userId: user.id, status: "OPEN" },
-      select: { clockIn: true, breakStartedAt: true, shiftId: true, location: { select: { name: true } } },
+      select: { clockIn: true, breakStartedAt: true, breakMinutes: true, shiftId: true, location: { select: { name: true } } },
     }),
+    getUnreadCount(user.id),
   ]);
 
   const now = Date.now();
@@ -137,7 +139,7 @@ export async function summary(device: Device) {
     person: { firstName: user.firstName },
     generatedAt: new Date().toISOString(),
     clockedIn: open
-      ? { since: open.clockIn.toISOString(), onBreakSince: open.breakStartedAt?.toISOString() ?? null, shiftId: open.shiftId, store: open.location?.name ?? null }
+      ? { since: open.clockIn.toISOString(), onBreakSince: open.breakStartedAt?.toISOString() ?? null, breakMinutes: open.breakMinutes, shiftId: open.shiftId, store: open.location?.name ?? null }
       : null,
     shifts: withStores.map((s) => ({
       id: s.id,
@@ -151,5 +153,7 @@ export async function summary(device: Device) {
       notes: s.notes,
     })),
     stores,
+    // For the number on the app's icon
+    unread,
   };
 }

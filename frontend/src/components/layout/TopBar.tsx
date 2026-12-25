@@ -9,6 +9,7 @@ import { PushPrompt } from "./PushPrompt";
 import { signedInAs } from "../../lib/signInAs";
 import { inIosApp } from "../../lib/appBridge";
 import { LargeTitle, PhoneNavBar, useScrolledPast } from "../../phone/ui";
+import { usePageName } from "../../phone/nav";
 
 interface TopBarProps {
   title: React.ReactNode;
@@ -32,6 +33,8 @@ export function TopBar({ title, subtitle, eyebrow, actions, home, phoneRight }: 
   const setSearchOpen = useOverlays((s) => s.setSearchOpen);
   const isDesktop = useIsDesktop();
   const { ref: titleRef, past } = useScrolledPast(!isDesktop);
+  // For the back button of a page opened from here
+  usePageName(home ? "Home" : typeof title === "string" ? title : typeof eyebrow === "string" ? eyebrow : undefined);
 
   if (!isDesktop) {
     const round = "flex h-9 w-9 items-center justify-center rounded-full bg-white text-fg";

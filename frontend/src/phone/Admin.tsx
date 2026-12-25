@@ -29,6 +29,7 @@ import { SwipeRow } from "./SwipeRow";
 import { ActionSheet } from "./ActionSheet";
 import { describeActivity, formatActivityDate, formatActivityTime } from "../lib/activity";
 import { roleText, whenText } from "../lib/adminFormat";
+import { dialable } from "../lib/phone";
 import { term } from "../lib/terms";
 import { useUsers } from "../hooks/useUsers";
 import { useBusinesses } from "../hooks/useBusinesses";
@@ -615,7 +616,7 @@ export function PhoneAdminPerson({
 }) {
   const backLabel = useBackLabel(p.business?.name ?? "People");
   const back = { to: p.business ? `/admin/businesses/${p.business.id}` : "/admin/people", label: backLabel };
-  const tel = p.phone?.replace(/\s/g, "");
+  const tel = dialable(p.phone);
   const canSignIn = p.active && p.role !== "SYSTEM_ADMIN";
   // Sign in as, and Reset password, have their own buttons at the top
   const rest = items.filter((i) => i.label !== "Sign in as them" && i.label !== "Reset password");

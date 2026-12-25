@@ -73,6 +73,10 @@ export function PrivacyPage() {
           in. This happens on your phone, and your location isn't sent anywhere.
         </li>
         <li>
+          <strong>On your own phone or computer:</strong> a copy of your recent shifts, days off, open shifts and notifications, so you can see them with
+          no signal. If you can see when your colleagues are working or off, that's in it too, but not why they're off. Signing out removes it.
+        </li>
+        <li>
           <strong>Notifications:</strong> the notifications Rota sends you, and a code for each phone or browser you let receive them.
         </li>
         <li>

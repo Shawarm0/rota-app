@@ -1,5 +1,7 @@
-// The message bridge the Rota iOS app adds to the page, kept free of other imports so any part of the
-// web app can use it. In a browser none of this exists and nothing here runs.
+import { isAndroid } from "./platform";
+
+// The message bridge the Rota iOS app adds to the page, kept free of the app's own imports so any part
+// of the web app can use it. In a browser none of this exists and nothing here runs.
 
 interface Bridge {
   postMessage: (message: unknown) => void;
@@ -93,7 +95,12 @@ export function appTabBarCover(): number {
 
 export type HapticStyle = "success" | "error" | "warning" | "selection" | "light";
 
-// A tap of the phone's haptics, as a native control would give. Does nothing outside the app.
+// The nearest an Android phone's motor gets to each, in milliseconds on (and off, and on)
+const BUZZ: Record<HapticStyle, number | number[]> = { success: [10, 60, 14], error: [18, 50, 18, 50, 18], warning: [14, 70, 14], selection: 5, light: 9 };
+
+// A tap of the phone's haptics, as a native control would give. Does nothing where there's no touch.
 export function haptic(style: HapticStyle) {
   if (inIosApp()) askApp("haptic", { style }).catch(() => {});
+  // Browsers refuse, with a warning, until the page has been touched
+  else if (isAndroid && navigator.userActivation?.hasBeenActive) navigator.vibrate?.(BUZZ[style]);
 }

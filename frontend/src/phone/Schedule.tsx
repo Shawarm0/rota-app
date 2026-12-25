@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarDays, ChevronRight, MapPin, Plus, Users } from "lucide-react";
+import { CalendarDays, CalendarX, ChevronRight, MapPin, Navigation, Plus, Share, Users } from "lucide-react";
 import clsx from "clsx";
 import { PhonePage, BarButton, Pill, PhoneLoading } from "./ui";
 import { WeekStrip } from "./WeekStrip";
+import { HoldMenu } from "./HoldMenu";
 import { Segmented } from "../components/ui/Segmented";
 import { Avatar } from "../components/ui/Avatar";
 import { Modal } from "../components/ui/Modal";
 import { DayView } from "../components/calendar/DayView";
 import { EditShiftSheet } from "../components/shifts/EditShiftSheet";
+import { CantMakeIt } from "../components/shifts/CantMakeIt";
 import { StorePicker } from "../components/layout/StorePicker";
 import { DEFAULT_CAT_COLOR, categoryOf, shiftStore, shiftsOn, statusNote } from "../components/calendar/calendarUtils";
 import { useMyShifts } from "../hooks/useShifts";
@@ -24,6 +26,8 @@ import * as shiftApi from "../api/shift.api";
 import * as userApi from "../api/user.api";
 import { addDays, fromDateString, getMonday, isSameDay, toDateString } from "../lib/dateUtils";
 import { formatHours, shiftHours, toHours } from "../lib/time";
+import { openMap, placeOf } from "../lib/maps";
+import { canShare, shareShift } from "../lib/share";
 import { STAFF_ROLES, type HolidayRequest, type Shift } from "../types";
 
 type Mode = "mine" | "everyone";
@@ -135,6 +139,9 @@ function MyWeek({ monday, shifts }: { monday: Date; shifts: Shift[] | undefined 
   const user = useAuthStore((s) => s.user);
   const daysOff = useMyDaysOff(user?.id);
   const clocked = useClockedShifts();
+  const { data: locations } = useLocations();
+  const [cantMake, setCantMake] = useState<Shift | null>(null);
+  const booksHolidays = user?.role === "EMPLOYEE" || user?.role === "MANAGER";
   const todayKey = toDateString(new Date());
   if (!shifts) return <PhoneLoading rows={3} />;
   const days = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
@@ -162,32 +169,43 @@ function MyWeek({ monday, shifts }: { monday: Date; shifts: Shift[] | undefined 
                   const off = daysOff.get(key);
                   const started = clocked.get(s.id);
                   const store = s.location ?? s.rota?.location?.name;
+                  const place = placeOf(locations, store);
                   return (
-                    <Link key={s.id} to={`/my-shifts/${s.id}`} className="flex items-center gap-3 px-4 py-3 active:bg-line-soft">
-                      <span className="min-w-0 flex-1">
-                        <span className="tnum block text-[17px] font-semibold">
-                          {s.startTime} – {s.endTime}
+                    <HoldMenu
+                      key={s.id}
+                      label={`${s.startTime} to ${s.endTime}`}
+                      items={[
+                        { label: "Directions", icon: Navigation, hidden: !place, onSelect: () => place && openMap(place) },
+                        { label: "Share", icon: Share, hidden: !canShare(), onSelect: () => shareShift(s) },
+                        { label: "Can't make it", icon: CalendarX, danger: true, hidden: !booksHolidays || past || !!off || !!started, onSelect: () => setCantMake(s) },
+                      ]}
+                    >
+                      <Link to={`/my-shifts/${s.id}`} className="flex items-center gap-3 px-4 py-3 active:bg-line-soft">
+                        <span className="min-w-0 flex-1">
+                          <span className="tnum block text-[17px] font-semibold">
+                            {s.startTime} – {s.endTime}
+                          </span>
+                          <span className="flex items-center gap-1 text-[13px] text-fg-3">
+                            {formatHours(shiftHours(s.startTime, s.endTime))}
+                            {store && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <MapPin className="h-3 w-3" />
+                                {store}
+                              </>
+                            )}
+                          </span>
                         </span>
-                        <span className="flex items-center gap-1 text-[13px] text-fg-3">
-                          {formatHours(shiftHours(s.startTime, s.endTime))}
-                          {store && (
-                            <>
-                              <span aria-hidden="true">·</span>
-                              <MapPin className="h-3 w-3" />
-                              {store}
-                            </>
-                          )}
-                        </span>
-                      </span>
-                      {started === "open" ? (
-                        <Pill tone="ok">Clocked in</Pill>
-                      ) : off ? (
-                        <Pill tone={off === "APPROVED" ? "gray" : "warn"}>{off === "APPROVED" ? "Day off" : "Day off asked"}</Pill>
-                      ) : s.status === "ADDITIONAL" ? (
-                        <Pill tone="ok">Extra</Pill>
-                      ) : null}
-                      <ChevronRight className="h-[18px] w-[18px] flex-shrink-0 text-fg-3/70" strokeWidth={2.2} />
-                    </Link>
+                        {started === "open" ? (
+                          <Pill tone="ok">Clocked in</Pill>
+                        ) : off ? (
+                          <Pill tone={off === "APPROVED" ? "gray" : "warn"}>{off === "APPROVED" ? "Day off" : "Day off asked"}</Pill>
+                        ) : s.status === "ADDITIONAL" ? (
+                          <Pill tone="ok">Extra</Pill>
+                        ) : null}
+                        <ChevronRight className="h-[18px] w-[18px] flex-shrink-0 text-fg-3/70" strokeWidth={2.2} />
+                      </Link>
+                    </HoldMenu>
                   );
                 })}
               </div>
@@ -197,6 +215,7 @@ function MyWeek({ monday, shifts }: { monday: Date; shifts: Shift[] | undefined 
           </section>
         );
       })}
+      <CantMakeIt shift={cantMake} onClose={() => setCantMake(null)} />
     </div>
   );
 }

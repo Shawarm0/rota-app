@@ -17,9 +17,6 @@ interface AppTab {
   badge: number;
 }
 
-// A page belongs to a tab as the website's links decide it
-const isOn = (pathname: string, item: NavItem) => pathname === item.to || (!item.end && pathname.startsWith(`${item.to}/`));
-
 // A sheet or dialog is open over the page. Native sheets cover the tab bar, so the app's bar steps
 // aside for these too, rather than sit over their buttons.
 function useCovered() {
@@ -40,7 +37,7 @@ function useCovered() {
 // keeps the web one.
 export function AppTabBar() {
   const [native, setNative] = useState(true);
-  const { user, isAssistantManager, counts, pathname, tabs, more, support } = usePhoneNav();
+  const { user, isAssistantManager, counts, pathname: page, tabs, more, activeTab, moreActive, support } = usePhoneNav();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { mutate: logOut } = useLogout();
@@ -52,8 +49,6 @@ export function AppTabBar() {
     symbol: item.symbol,
     badge: item.badge ? counts[item.badge] : 0,
   });
-  const page = pathname.replace(/(.)\/$/, "$1");
-  const tabIndex = tabs.findIndex((t) => isOn(page, t));
   const sent = JSON.stringify({
     tabs: tabs.map(toTab),
     more: more.map(toTab),
@@ -68,9 +63,9 @@ export function AppTabBar() {
       : null,
     support: !!support?.enabled,
     // The tab this page is under; tabs.length for More, null for none
-    selected: tabIndex >= 0 ? tabIndex : more.some((i) => isOn(page, i)) ? tabs.length : null,
-    // A tab's own page has nothing to swipe back to
-    atRoot: [...tabs, ...more].some((i) => i.to === page),
+    selected: activeTab ? tabs.findIndex((t) => t.to === activeTab) : moreActive ? tabs.length : null,
+    // A tab's own page has nothing to swipe back to, and nor does a page under an open sheet
+    atRoot: covered || [...tabs, ...more].some((i) => i.to === page),
     // The rota builder saves as it goes, and has its own gestures
     refreshable: !page.startsWith("/manager/rota-builder"),
     covered,

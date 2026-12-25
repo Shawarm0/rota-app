@@ -162,12 +162,12 @@
   from { transform: translateX(24px); opacity: 0; }
   to { transform: translateX(0); opacity: 1; }
 }
-.animate-sheet-in { animation: sheet-in 180ms ease-out; }
+@utility animate-sheet-in { animation: sheet-in 180ms ease-out; }
 .animate-pop-in { animation: pop-in 160ms ease-out; }
 .animate-panel-in { animation: panel-in 180ms ease-out; }
 
 /* The phone's own screens (src/phone): sheets rise from the bottom, pages slide in from the side as an
-   app's do, and the week strip slides when swiped. None of these run on desktop. */
+   app's do. None of these run on desktop. */
 @keyframes sheet-up {
   from { transform: translateY(100%); }
   to { transform: translateY(0); }
@@ -180,27 +180,87 @@
   from { transform: translateX(-24%); opacity: 0; }
   to { transform: translateX(0); opacity: 1; }
 }
-@keyframes week-next {
-  from { transform: translateX(18%); opacity: 0.3; }
-  to { transform: translateX(0); opacity: 1; }
+@keyframes backdrop-in {
+  from { opacity: 0; }
 }
-@keyframes week-prev {
-  from { transform: translateX(-18%); opacity: 0.3; }
-  to { transform: translateX(0); opacity: 1; }
+/* Messages drop in from the top on phones, where they sit; on desktop as before */
+@keyframes toast-drop {
+  from { transform: translateY(-140%); }
 }
-.animate-sheet-up { animation: sheet-up 320ms cubic-bezier(0.2, 0.8, 0.2, 1); }
-.animate-week-next { animation: week-next 220ms ease-out; }
-.animate-week-prev { animation: week-prev 220ms ease-out; }
+@utility animate-toast-in {
+  animation: sheet-in 180ms ease-out;
+  @media (max-width: 767px) {
+    animation: toast-drop 340ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+}
+/* Utilities, so max-sm: can choose them over each other */
+@utility animate-sheet-up { animation: sheet-up 380ms cubic-bezier(0.32, 0.72, 0, 1); }
+@utility animate-backdrop-in { animation: backdrop-in 240ms ease-out; }
 @media (max-width: 767px) {
   .page-push { animation: page-push 300ms cubic-bezier(0.2, 0.8, 0.2, 1); }
   .page-pop { animation: page-pop 260ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 }
+
+/* One page sliding over another (PhoneRouter). iPhone: the new page comes in from the right over the
+   old one, which drifts left and dims; going back is the reverse. Android: both fade as they shift a
+   little, as its own apps do. The web tab bar and messages keep their place throughout. */
+@keyframes move-in-over { from { transform: translateX(100%); } }
+@keyframes move-out-under { to { transform: translateX(-30%); filter: brightness(0.9); } }
+@keyframes move-in-under { from { transform: translateX(-30%); filter: brightness(0.9); } }
+@keyframes move-out-over { to { transform: translateX(100%); } }
+@keyframes shift-in-next { from { transform: translateX(56px); opacity: 0; } }
+@keyframes shift-out-next { to { transform: translateX(-56px); opacity: 0; } }
+@keyframes shift-in-back { from { transform: translateX(-56px); opacity: 0; } }
+@keyframes shift-out-back { to { transform: translateX(56px); opacity: 0; } }
+
+html[data-move]::view-transition {
+  background-color: var(--color-canvas);
+}
+html[data-move]::view-transition-image-pair(root) {
+  isolation: auto;
+}
+html[data-move]::view-transition-old(root),
+html[data-move]::view-transition-new(root) {
+  mix-blend-mode: normal;
+  /* Written out in full: with no name in it, the build's minifier turns `animation: …` into `none` */
+  animation-duration: 400ms;
+  animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+  animation-fill-mode: both;
+}
+html[data-move="push"]::view-transition-old(root) { animation-name: move-out-under; }
+html[data-move="push"]::view-transition-new(root) { animation-name: move-in-over; box-shadow: 0 0 24px rgb(0 0 0 / 0.14); }
+html[data-move="pop"]::view-transition-old(root) { animation-name: move-out-over; z-index: 1; box-shadow: 0 0 24px rgb(0 0 0 / 0.14); }
+html[data-move="pop"]::view-transition-new(root) { animation-name: move-in-under; }
+
+html.android[data-move]::view-transition-old(root) { animation-duration: 120ms; animation-timing-function: cubic-bezier(0.3, 0, 1, 1); box-shadow: none; }
+html.android[data-move]::view-transition-new(root) { animation-duration: 280ms; animation-delay: 60ms; animation-timing-function: cubic-bezier(0, 0, 0, 1); box-shadow: none; }
+html.android[data-move="push"]::view-transition-old(root) { animation-name: shift-out-next; }
+html.android[data-move="push"]::view-transition-new(root) { animation-name: shift-in-next; }
+html.android[data-move="pop"]::view-transition-old(root) { animation-name: shift-out-back; }
+html.android[data-move="pop"]::view-transition-new(root) { animation-name: shift-in-back; }
+
+@media (max-width: 767px) {
+  .stays-put-tabs { view-transition-name: tabs; }
+  .stays-put-toasts { view-transition-name: toasts; }
+}
+html[data-move]::view-transition-group(tabs),
+html[data-move]::view-transition-group(toasts) {
+  animation: none;
+}
+html[data-move]::view-transition-old(tabs),
+html[data-move]::view-transition-old(toasts) {
+  display: none;
+}
+html[data-move]::view-transition-new(tabs),
+html[data-move]::view-transition-new(toasts) {
+  animation: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .page-push,
   .page-pop,
-  .animate-sheet-up,
-  .animate-week-next,
-  .animate-week-prev {
+  [data-backdrop],
+  [role="dialog"] {
     animation: none;
   }
 }
@@ -395,4 +455,55 @@ html.ios-app :is(input, textarea, select, [contenteditable="true"]) {
 /* Buttons and links dim while pressed, as native ones do */
 html.ios-app :is(button, a[href], [role="button"]):not(:disabled, [role="switch"]):active {
   opacity: 0.6;
+}
+
+/*
+ * On Android phones (lib/platform.ts adds .android), including the home-screen app: its own font, a
+ * ripple-like press instead of a grey flash, and the pill its apps put behind the tab that's showing.
+ */
+@custom-variant android (&:where(.android, .android *));
+
+@media (max-width: 767px) {
+  html.android {
+    --font-sans: Roboto, system-ui, sans-serif;
+  }
+
+  /* Pulling down refreshes what's on the page (PullToRefresh), not the whole app */
+  html.android,
+  html.installed {
+    overscroll-behavior-y: contain;
+  }
+
+  html.android .tab-icon {
+    display: flex;
+    justify-content: center;
+    width: 56px;
+    margin-block: -2px 1px;
+    padding-block: 4px;
+    border-radius: 999px;
+    transition: background-color 200ms cubic-bezier(0.2, 0, 0, 1);
+  }
+  html.android .tab-icon-on {
+    background-color: var(--color-iris-tint);
+  }
+
+  @keyframes press-spread {
+    from { background-size: 0% 0%; }
+    to { background-size: 260% 260%; }
+  }
+  /* A tab's stays inside the pill round its icon */
+  html.android :is(button, a[href]):active .tab-icon,
+  html.android :is(button, a[href], [role="button"]):not(:disabled, [role="switch"], [role="radio"], :has(.tab-icon)):active {
+    background-image: radial-gradient(circle closest-side, color-mix(in srgb, currentColor 14%, transparent) 99%, transparent);
+    background-repeat: no-repeat;
+    background-position: center;
+    animation: press-spread 320ms cubic-bezier(0.2, 0, 0, 1) forwards;
+  }
+}
+
+/* Home-screen web apps: no web-style selecting or link menus on what's pressed and held */
+html.installed :is(button, a[href], [role="button"]) {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
 }

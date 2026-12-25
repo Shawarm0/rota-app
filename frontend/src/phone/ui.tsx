@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { ChevronLeft, ChevronRight, ChevronsUpDown, Eye, EyeOff, Search, X } from "lucide-react";
 import clsx from "clsx";
-import { useGoBack } from "./nav";
+import { previousPageName, useGoBack, usePageName } from "./nav";
 
 // The phone's own screens: a large title that tucks into the top bar as the page scrolls, grouped
 // lists whose rows open pages, and actions in the top corner or a bar at the bottom. The desktop
@@ -12,7 +12,7 @@ import { useGoBack } from "./nav";
 export interface BackTo {
   // Where back goes when the page was opened directly (a link or a notification)
   to: string;
-  // The page it goes back to, beside the arrow
+  // That page's name, beside the arrow. Opened from another page, the arrow names that one instead.
   label: string;
 }
 
@@ -32,10 +32,12 @@ export function useScrolledPast(enabled: boolean) {
 
 export function BackButton({ back }: { back: BackTo }) {
   const goBack = useGoBack(back.to);
+  // Read once: the page behind doesn't change while this one is open
+  const [label] = useState(() => previousPageName() ?? back.label);
   return (
-    <button type="button" onClick={goBack} className="-ml-2 flex h-11 min-w-11 items-center gap-0.5 pr-2 text-[17px] text-iris" aria-label={`Back to ${back.label}`}>
+    <button type="button" onClick={goBack} className="-ml-2 flex h-11 min-w-11 items-center gap-0.5 pr-2 text-[17px] text-iris" aria-label={`Back to ${label}`}>
       <ChevronLeft className="h-[26px] w-[26px] flex-shrink-0" strokeWidth={2.2} />
-      <span className="max-w-[9rem] truncate">{back.label}</span>
+      <span className="max-w-[9rem] truncate">{label}</span>
     </button>
   );
 }
@@ -129,6 +131,7 @@ interface PhonePageProps {
 }
 
 export function PhonePage({ title, large: largeTitle = true, eyebrow, subtitle, back, left, right, header, hero, bottom, children, className }: PhonePageProps) {
+  usePageName(title);
   const large = largeTitle && !hero;
   const { ref, past } = useScrolledPast(large || !!hero);
   return (

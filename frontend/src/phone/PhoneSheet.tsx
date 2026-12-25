@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useOverlayLayer } from "../components/ui/Modal";
 import { confirmAction } from "../lib/confirm";
+import { useSheet } from "./sheet";
 
 interface PhoneSheetProps {
   open: boolean;
@@ -17,11 +18,11 @@ interface PhoneSheetProps {
 }
 
 // A sheet that rises over the whole screen with Cancel and Save across its top, as iPhone apps use
-// for making or changing one thing. Dragging the top down closes it.
+// for making or changing one thing. Pulling it down closes it (sheet.ts).
 export function PhoneSheet({ open, onClose, title, left, right, children, dirty, label }: PhoneSheetProps) {
   const isTop = useOverlayLayer(open);
   const sheet = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ y: number; id: number; dy: number } | null>(null);
+  const overlay = useRef<HTMLDivElement>(null);
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
 
@@ -47,17 +48,13 @@ export function PhoneSheet({ open, onClose, title, left, right, children, dirty,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
+  useSheet({ open, overlay, sheet, onClose: requestClose, dirty });
+
   if (!open) return null;
 
-  const setY = (y: number, animate: boolean) => {
-    const el = sheet.current;
-    if (!el) return;
-    el.style.transition = animate ? "transform 240ms cubic-bezier(.2,.8,.2,1)" : "none";
-    el.style.transform = y > 0 ? `translate3d(0,${y}px,0)` : "";
-  };
-
   return createPortal(
-    <div className="fixed inset-0 z-50 bg-ink/40" onMouseDown={(e) => e.target === e.currentTarget && requestClose()}>
+    <div ref={overlay} className="fixed inset-0 z-50" onMouseDown={(e) => e.target === e.currentTarget && requestClose()}>
+      <div data-backdrop className="pointer-events-none absolute inset-0 bg-ink/40 animate-backdrop-in" aria-hidden="true" />
       <div
         ref={sheet}
         role="dialog"
@@ -67,25 +64,8 @@ export function PhoneSheet({ open, onClose, title, left, right, children, dirty,
       >
         {/* The top: drag it down to close */}
         <div
+          data-sheet-handle
           className="flex-shrink-0 [touch-action:none]"
-          onPointerDown={(e) => {
-            if ((e.target as HTMLElement).closest("button,a")) return;
-            drag.current = { y: e.clientY, id: e.pointerId, dy: 0 };
-            (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-          }}
-          onPointerMove={(e) => {
-            const d = drag.current;
-            if (!d || d.id !== e.pointerId) return;
-            d.dy = Math.max(0, e.clientY - d.y);
-            setY(d.dy, false);
-          }}
-          onPointerUp={(e) => {
-            const d = drag.current;
-            drag.current = null;
-            if (!d || d.id !== e.pointerId) return;
-            setY(0, true);
-            if (d.dy > 120) requestClose();
-          }}
         >
           <div className="mx-auto mt-1.5 h-[5px] w-9 rounded-full bg-line-strong" aria-hidden="true" />
           <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center px-4">

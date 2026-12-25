@@ -1,4 +1,4 @@
-import { NavLink } from "react-router-dom";
+import { Link, NavLink } from "react-router-dom";
 import { useEffect, useRef, useState } from "react";
 import { ChevronRight, LifeBuoy, LogOut, Menu, X } from "lucide-react";
 import { openSupport } from "../../lib/support";
@@ -9,6 +9,7 @@ import { roleLabel, type NavItem } from "../../lib/navigation";
 import { usePhoneNav } from "../../hooks/usePhoneNav";
 import { confirmAction } from "../../lib/confirm";
 import { TAB_STATE } from "../../phone/nav";
+import { useSheet } from "../../phone/sheet";
 import { Avatar } from "../ui/Avatar";
 
 function TabBadge({ item, counts }: { item: NavItem; counts: ReturnType<typeof useNavCounts> }) {
@@ -31,8 +32,11 @@ function TabBadge({ item, counts }: { item: NavItem; counts: ReturnType<typeof u
 export function BottomNav() {
   const [moreOpen, setMoreOpen] = useState(false);
   const logoutMutation = useLogout();
-  const { user, isAssistantManager, counts, pathname, tabs, more, moreActive, support } = usePhoneNav();
+  const { user, isAssistantManager, counts, pathname, tabs, more, activeTab, moreActive, support } = usePhoneNav();
   const bar = useRef<HTMLElement>(null);
+  const moreOverlay = useRef<HTMLDivElement>(null);
+  const moreSheet = useRef<HTMLDivElement>(null);
+  useSheet({ open: moreOpen, overlay: moreOverlay, sheet: moreSheet, onClose: () => setMoreOpen(false) });
 
   useEffect(() => setMoreOpen(false), [pathname]);
 
@@ -57,11 +61,13 @@ export function BottomNav() {
   return (
     <>
       {moreOpen && (
-        <div className="fixed inset-0 z-40 bg-ink/40 backdrop-blur-[2px]" onClick={() => setMoreOpen(false)}>
+        <div ref={moreOverlay} className="fixed inset-0 z-40" onClick={() => setMoreOpen(false)}>
+          <div data-backdrop className="pointer-events-none absolute inset-0 bg-ink/40 animate-backdrop-in" aria-hidden="true" />
           <div
+            ref={moreSheet}
             role="dialog"
             aria-label="More"
-            className="absolute inset-x-0 bottom-0 max-h-[85dvh] overflow-y-auto rounded-t-sheet bg-canvas px-4 pt-2 pb-[calc(var(--phone-tabbar,80px)+16px)] shadow-pop animate-sheet-in"
+            className="absolute inset-x-0 bottom-0 max-h-[85dvh] overflow-y-auto rounded-t-sheet bg-canvas px-4 pt-2 pb-[calc(var(--phone-tabbar,80px)+16px)] shadow-pop overscroll-contain animate-sheet-up"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-line-strong" aria-hidden="true" />
@@ -121,30 +127,36 @@ export function BottomNav() {
       <nav
         ref={bar}
         aria-label="Main"
-        className="safe-area-pb fixed inset-x-0 bottom-0 z-50 grid border-t border-line bg-white/95 px-2 pt-2 backdrop-blur"
+        className="stays-put-tabs safe-area-pb fixed inset-x-0 bottom-0 z-50 grid border-t border-line bg-white/95 px-2 pt-2 backdrop-blur"
         style={{ gridTemplateColumns: `repeat(${tabs.length + (more.length ? 1 : 0)}, minmax(0, 1fr))` }}
       >
         {tabs.map((item) => {
           const Icon = item.icon;
+          const on = activeTab === item.to && !moreOpen;
           return (
-            <NavLink
+            <Link
               key={item.to}
               to={item.to}
               state={TAB_STATE}
-              end={item.end}
-              className={({ isActive }) =>
-                clsx(
-                  "relative flex flex-col items-center gap-[3px] py-0.5 text-[11px] font-medium transition-colors",
-                  isActive ? "text-iris" : "text-fg-3",
-                )
-              }
+              aria-current={on ? "page" : undefined}
+              onClick={(e) => {
+                setMoreOpen(false);
+                // The tab already showing: back to its top, as an app's tabs do
+                if (pathname !== item.to) return;
+                e.preventDefault();
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+              className={clsx(
+                "relative flex flex-col items-center gap-[3px] py-0.5 text-[11px] font-medium transition-colors",
+                on ? "text-iris" : "text-fg-3",
+              )}
             >
-              <span className="relative">
+              <span className={clsx("tab-icon relative", on && "tab-icon-on")}>
                 <Icon className="h-[22px] w-[22px]" strokeWidth={1.9} />
               </span>
               {item.label}
               <TabBadge item={item} counts={counts} />
-            </NavLink>
+            </Link>
           );
         })}
         {more.length > 0 && (
@@ -156,7 +168,9 @@ export function BottomNav() {
               moreOpen || moreActive ? "text-iris" : "text-fg-3",
             )}
           >
-            {moreOpen ? <X className="h-[22px] w-[22px]" strokeWidth={1.9} /> : <Menu className="h-[22px] w-[22px]" strokeWidth={1.9} />}
+            <span className={clsx("tab-icon", (moreOpen || moreActive) && "tab-icon-on")}>
+              {moreOpen ? <X className="h-[22px] w-[22px]" strokeWidth={1.9} /> : <Menu className="h-[22px] w-[22px]" strokeWidth={1.9} />}
+            </span>
             More
             {counts.notifications > 0 && !moreOpen && (
               <span className="absolute -top-0.5 left-[calc(50%+6px)] h-2 w-2 rounded-full bg-[#f04438] ring-2 ring-white" />

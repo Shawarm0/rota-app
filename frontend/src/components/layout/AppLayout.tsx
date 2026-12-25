@@ -22,7 +22,13 @@ import { LOCKS_KEY, useStoreViewState } from "../../lib/storeView";
 import { useNewVersion } from "../../hooks/useNewVersion";
 import { signedInAs } from "../../lib/signInAs";
 import { SignedInAsBanner } from "./SignedInAsBanner";
-import { consumeBackPress, isTabNavigation } from "../../phone/nav";
+import { consumeSimpleMove } from "../../phone/nav";
+import { OfflineNote } from "../../phone/OfflineNote";
+import { PullToRefresh } from "../../phone/PullToRefresh";
+
+// Where each page was scrolled to, so going back on a phone returns to the same place. Kept here so it
+// outlasts a visit to a page outside this layout, such as Help.
+const scrolls = new Map<string, number>();
 
 export function AppLayout() {
   const userId = useAuthStore((s) => s.user?.id);
@@ -118,31 +124,29 @@ export function AppLayout() {
       .catch(() => {});
   }, [userId, setUser]);
 
-  // Where each page was scrolled to, so going back on a phone returns to the same place
-  const scrolls = useRef(new Map<string, number>());
   useEffect(() => {
-    const save = () => scrolls.current.set(location.key, window.scrollY);
+    const save = () => scrolls.set(location.key, window.scrollY);
     window.addEventListener("scroll", save, { passive: true });
     return () => window.removeEventListener("scroll", save);
   }, [location.key]);
 
   // A new page starts at the top (a link to part of a page, /settings#rotas, scrolls there itself).
-  // On phones, a page opened from another slides in, and the back button slides back to where it was.
+  // Going back on a phone returns to where the page was. PhoneRouter slides pages; where the browser can't
+  // do that, the new page slides in by itself here.
   const page = useRef<HTMLDivElement>(null);
-  const lastPath = useRef(pathname);
+  const lastPath = useRef<string | null>(null);
   useLayoutEffect(() => {
-    const back = consumeBackPress();
+    const slide = consumeSimpleMove();
     if (lastPath.current === pathname) return;
     lastPath.current = pathname;
-    if (!isDesktop && navType === "POP") window.scrollTo(0, scrolls.current.get(location.key) ?? 0);
+    if (!isDesktop && navType === "POP") window.scrollTo(0, scrolls.get(location.key) ?? 0);
     else if (!window.location.hash) window.scrollTo(0, 0);
     const el = page.current;
     if (isDesktop || !el) return;
     el.classList.remove("page-push", "page-pop");
-    const slide = navType === "PUSH" && !isTabNavigation(location.state) ? "page-push" : back ? "page-pop" : null;
     if (slide) {
       void el.offsetWidth;
-      el.classList.add(slide);
+      el.classList.add(slide === "push" ? "page-push" : "page-pop");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.key]);
@@ -169,6 +173,8 @@ export function AppLayout() {
         </div>
       </main>
       {!isDesktop && (inIosApp() ? <AppTabBar /> : <BottomNav />)}
+      {!isDesktop && <OfflineNote />}
+      {!isDesktop && !inIosApp() && <PullToRefresh />}
       {signedInAs && <SignedInAsBanner />}
       {!isSystemAdmin && <CommandPalette />}
       {canManageStaff && <PersonPanel />}

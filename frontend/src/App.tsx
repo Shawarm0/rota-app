@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { Routes, Route, Navigate } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { useAuthStore, watchOtherTabs } from "./stores/authStore";
@@ -34,7 +34,10 @@ import { AdminSystemPage } from "./pages/admin/AdminSystemPage";
 import { RequestsPage } from "./pages/manager/RequestsPage";
 import { HomeRedirect } from "./components/auth/HomeRedirect";
 import { PrivacyPage, SupportPage } from "./pages/LegalPages";
+import { watchConnection } from "./lib/connection";
+import { keepOffline } from "./lib/offlineCache";
 import { PhoneOnly } from "./phone/PhoneOnly";
+import { PhoneRouter } from "./phone/PhoneRouter";
 import { PhoneShiftPage } from "./phone/ShiftPage";
 import { PhonePotShift } from "./phone/ShiftPot";
 import { PhoneAvailabilityDay } from "./phone/Availability";
@@ -52,6 +55,9 @@ const queryClient = new QueryClient({
     },
   },
 });
+
+keepOffline(queryClient, () => useAuthStore.getState().user);
+watchConnection(queryClient);
 
 function AppRoutes() {
   const hydrate = useAuthStore((s) => s.hydrate);
@@ -115,11 +121,11 @@ function AppRoutes() {
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
+      <PhoneRouter>
         <AppRoutes />
         <ToastContainer />
         <ConfirmHost />
-      </BrowserRouter>
+      </PhoneRouter>
     </QueryClientProvider>
   );
 }

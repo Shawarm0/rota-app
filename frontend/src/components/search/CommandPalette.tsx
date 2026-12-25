@@ -33,6 +33,7 @@ import {
   LifeBuoy,
 } from "lucide-react";
 import { openSupport, useSupportConfig } from "../../lib/support";
+import { useBackToClose } from "../../phone/sheet";
 import clsx from "clsx";
 import { useOverlays } from "../../lib/overlays";
 import { allNavItems } from "../../lib/navigation";
@@ -635,6 +636,8 @@ export function CommandPalette() {
     }
     return { complete: "", hint: "" };
   }, [query, scope, match, plan, people, stores, templates, results, access]);
+
+  useBackToClose(open, () => setOpen(false));
 
   if (!open) return null;
 

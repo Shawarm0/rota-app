@@ -1,5 +1,5 @@
 import { forwardRef, useImperativeHandle, useRef, useState, type InputHTMLAttributes } from "react";
-import { Check, Copy, Eye, EyeOff, Sparkles } from "lucide-react";
+import { Check, Copy, Dices, Eye, EyeOff } from "lucide-react";
 import clsx from "clsx";
 import { fieldClass } from "./styles";
 import { generatePassword } from "../../lib/password";
@@ -52,7 +52,7 @@ export const PasswordField = forwardRef<HTMLInputElement, PasswordFieldProps>(
                 }}
                 className="inline-flex items-center gap-1 text-[13px] font-medium text-iris hover:text-iris-hover"
               >
-                <Sparkles className="h-3.5 w-3.5" /> Generate
+                <Dices className="h-3.5 w-3.5" /> Generate
               </button>
             )}
           </div>
