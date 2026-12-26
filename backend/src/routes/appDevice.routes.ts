@@ -5,6 +5,7 @@ import { validate } from "../middleware/validate.js";
 import { AppError, ForbiddenError, UnauthorizedError } from "../lib/errors.js";
 import { NAMES } from "../lib/features.js";
 import * as devices from "../services/appDevice.service.js";
+import { setCards } from "../services/clockInCard.service.js";
 import { endBreak, startBreak } from "../services/time.service.js";
 
 // The Rota iOS app on someone's phone
@@ -93,6 +94,24 @@ router.delete(
   deviceAuth,
   handle(async (_req, res) => {
     await devices.clearPushToken(deviceOf(res).id);
+    res.status(204).end();
+  }),
+);
+
+// Its cards to clock in: the token for starting one from here (none if they're switched off), and the
+// shifts it has one for already
+router.put(
+  "/me/cards",
+  deviceAuth,
+  validate(
+    z.object({
+      token: z.string().regex(/^[0-9a-f]{32,400}$/i).nullable(),
+      environment: z.enum(["sandbox", "production"]),
+      planned: z.array(z.string().max(80)).max(60),
+    }),
+  ),
+  handle(async (req, res) => {
+    await setCards(deviceOf(res).id, { ...req.body, token: req.body.token?.toLowerCase() ?? null });
     res.status(204).end();
   }),
 );

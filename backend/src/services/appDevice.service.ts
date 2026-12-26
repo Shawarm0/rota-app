@@ -161,6 +161,8 @@ export async function summary(device: Device) {
       notes: s.notes,
     })),
     stores: clocks ? stores : [],
+    // Whether to remind them to clock in on the Lock Screen
+    canClockIn: clocks,
     // For the number on the app's icon
     unread,
   };
