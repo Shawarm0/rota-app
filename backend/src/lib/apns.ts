@@ -18,15 +18,15 @@ const signingKey = env.APNS_KEY?.replace(/\\n/g, "\n");
 export const apnsEnabled = Boolean(signingKey && env.APNS_KEY_ID && env.APNS_TEAM_ID);
 
 // Apple wants a fresh token at most hourly and turns one away if it's renewed more than every 20 minutes
-let token: { value: string; madeAt: number } | null = null;
+let signIn: { value: string; madeAt: number } | null = null;
 function authToken() {
-  if (!token || Date.now() - token.madeAt > 40 * 60_000) {
-    token = {
+  if (!signIn || Date.now() - signIn.madeAt > 40 * 60_000) {
+    signIn = {
       value: jwt.sign({}, signingKey!, { algorithm: "ES256", issuer: env.APNS_TEAM_ID, keyid: env.APNS_KEY_ID }),
       madeAt: Date.now(),
     };
   }
-  return token.value;
+  return signIn.value;
 }
 
 // One connection per service, kept open as Apple asks, and opened again when it drops
@@ -64,7 +64,8 @@ export interface ApnsResult {
 }
 
 export function sendApns(deviceToken: string, environment: ApnsEnv, alert: ApnsAlert): Promise<ApnsResult> {
-  const payload = {
+  // Kept for a day if the phone is off, like web push
+  return send(deviceToken, environment, "alert", env.APNS_BUNDLE_ID, Math.floor(Date.now() / 1000) + 24 * 60 * 60, {
     aps: {
       alert: { title: alert.title, body: alert.body },
       sound: "default",
@@ -73,17 +74,50 @@ export function sendApns(deviceToken: string, environment: ApnsEnv, alert: ApnsA
       "content-available": 1,
     },
     ...alert.data,
-  };
+  });
+}
+
+export interface ClockInCard {
+  shiftId: string;
+  text: string;
+  store: string | null;
+  startsAt: Date;
+  endsAt: Date;
+}
+
+// Starts the card to clock in on the Lock Screen, even with the app closed. The names match
+// ClockInAttributes in the app, which reads dates as seconds since 2001.
+export function sendCard(startToken: string, environment: ApnsEnv, card: ClockInCard): Promise<ApnsResult> {
+  const unix = (d: Date) => Math.floor(d.getTime() / 1000);
+  const since2001 = (d: Date) => unix(d) - 978_307_200;
+  const minutes = Math.max(1, Math.round((card.startsAt.getTime() - Date.now()) / 60_000));
+  return send(startToken, environment, "liveactivity", `${env.APNS_BUNDLE_ID}.push-type.liveactivity`, unix(card.startsAt), {
+    aps: {
+      timestamp: unix(new Date()),
+      event: "start",
+      "attributes-type": "ClockInAttributes",
+      attributes: { shiftId: card.shiftId, text: card.text, ...(card.store && { store: card.store }), startsAt: since2001(card.startsAt), endsAt: since2001(card.endsAt) },
+      "content-state": {},
+      "stale-date": unix(card.startsAt),
+      alert: {
+        title: "Clock in soon",
+        body: `Your ${card.text} shift${card.store ? ` at ${card.store}` : ""} starts in ${minutes} minute${minutes === 1 ? "" : "s"}.`,
+        sound: "default",
+      },
+    },
+  });
+}
+
+function send(token: string, environment: ApnsEnv, type: "alert" | "liveactivity", topic: string, expiration: number, payload: object): Promise<ApnsResult> {
   return new Promise((resolve, reject) => {
     const req = connection(env.APNS_URL ?? ORIGINS[environment]).request({
       ":method": "POST",
-      ":path": `/3/device/${deviceToken}`,
+      ":path": `/3/device/${token}`,
       authorization: `bearer ${authToken()}`,
-      "apns-topic": env.APNS_BUNDLE_ID,
-      "apns-push-type": "alert",
+      "apns-topic": topic,
+      "apns-push-type": type,
       "apns-priority": "10",
-      // Kept for a day if the phone is off, like web push
-      "apns-expiration": String(Math.floor(Date.now() / 1000) + 24 * 60 * 60),
+      "apns-expiration": String(expiration),
     });
     let status = 0;
     let body = "";

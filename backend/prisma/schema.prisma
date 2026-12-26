@@ -448,6 +448,11 @@ model AppDevice {
   apnsToken  String?  @unique
   // Which Apple push service the token belongs to: "sandbox" (run from Xcode) or "production"
   apnsEnv    String?
+  // Apple's token for starting the card to clock in, the shifts the phone has one for, and those sent
+  // from here (clockInCard.service.ts)
+  cardToken    String?
+  cardsPlanned String[] @default([])
+  cardsSent    String[] @default([])
   // What the phone calls itself, e.g. "iPhone"
   name       String?
   createdAt  DateTime @default(now())
