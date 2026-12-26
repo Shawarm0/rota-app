@@ -84,8 +84,15 @@ export function PhoneSchedule({ initialMode }: { initialMode: Mode }) {
       right={
         <>
           {(!onThisWeek || !isSameDay(selected, today)) && <BarButton onClick={goToday}>Today</BarButton>}
-          {canManageStaff && mode === "everyone" && (
-            <BarButton label="Add a shift on this day" onClick={() => openAddShift({ date: toDateString(selected) })}>
+          {canManageStaff && (
+            <BarButton
+              label="Add a shift on this day"
+              onClick={() => {
+                // Where the new shift will show, whoever it's for
+                setMode("everyone");
+                openAddShift({ date: toDateString(selected) });
+              }}
+            >
               <Plus />
             </BarButton>
           )}
