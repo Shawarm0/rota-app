@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import prisma from "../lib/db.js";
 import { AppError, ConflictError, NotFoundError } from "../lib/errors.js";
 import { BILLING, billingOf, today } from "../lib/billing.js";
+import { withNeeded } from "../lib/features.js";
 
 // The plans a system admin sells, who's on them, and who has paid
 
@@ -18,7 +19,7 @@ export async function listPlans() {
   return plans.map(({ _count, ...p }) => ({ ...p, businesses: _count.businesses }));
 }
 
-const tidy = (p: PlanInput) => ({ ...p, name: p.name.trim(), features: [...new Set(p.features)] });
+const tidy = (p: PlanInput) => ({ ...p, name: p.name.trim(), features: withNeeded(p.features) });
 const sameName = (err: unknown) => {
   if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") throw new ConflictError("There's already a plan with that name");
   throw err;
@@ -51,7 +52,7 @@ export async function deletePlan(id: string) {
   return plan;
 }
 
-const together = (plan: string[], extra: string[]) => [...new Set([...plan, ...extra])];
+const together = (plan: string[], extra: string[]) => withNeeded([...plan, ...extra]);
 
 export interface BusinessPlanInput {
   planId: string | null;
@@ -92,7 +93,7 @@ export async function setFeatures(businessId: string, wanted: string[]) {
   const business = await prisma.business.findUnique({ where: { id: businessId }, select: { plan: { select: { features: true } } } });
   if (!business) throw new NotFoundError("Business");
   const planned = business.plan?.features ?? [];
-  const extraFeatures = business.plan ? [...new Set(wanted)].filter((f) => !planned.includes(f)) : [];
+  const extraFeatures = business.plan ? withNeeded(wanted).filter((f) => !planned.includes(f)) : [];
   return prisma.business.update({
     where: { id: businessId },
     data: { features: together(planned, business.plan ? extraFeatures : wanted), extraFeatures },

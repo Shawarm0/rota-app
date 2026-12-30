@@ -1,5 +1,5 @@
 import { Switch } from "../ui/Switch";
-import { FEATURES, type Feature } from "../../lib/features";
+import { FEATURES, switchFeature, type Feature } from "../../lib/features";
 
 // The extras on a business's plan, each with its own switch
 export function FeatureSwitches({
@@ -27,7 +27,7 @@ export function FeatureSwitches({
           description={planned?.features.includes(f.id) ? `Included in ${planned.name}` : f.hint}
           checked={value.includes(f.id)}
           disabled={disabled || planned?.features.includes(f.id)}
-          onChange={(on) => onChange(FEATURES.map((x) => x.id).filter((id) => (id === f.id ? on : value.includes(id))))}
+          onChange={(on) => onChange(switchFeature(value, f.id, on))}
         />
       ))}
     </div>

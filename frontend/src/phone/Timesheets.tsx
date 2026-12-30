@@ -32,6 +32,8 @@ interface PhoneTimesheetsProps {
   monday: string;
   onMonday: (monday: string) => void;
   loading: boolean;
+  // Whether staff clock in; if not, the rota's shifts are the hours
+  clocks: boolean;
   days: { date: string; rows: SheetRow[] }[];
   people: PersonWeek[];
   pending: SheetEntry[];
@@ -64,7 +66,7 @@ export function PhoneTimesheets(p: PhoneTimesheetsProps) {
   // Today when it's in the week shown, else the first day that needs something, else Monday
   const needsYou = (date: string) => {
     const d = p.days.find((x) => x.date === date);
-    return !!d && d.rows.some((r) => r.entries.some((e) => e.status === "PENDING") || (r.shift && !r.entries.length && p.ended(date, r.shift)));
+    return !!d && p.clocks && d.rows.some((r) => r.entries.some((e) => e.status === "PENDING") || (r.shift && !r.entries.length && p.ended(date, r.shift)));
   };
   const selected = picked && weekDays.includes(picked) ? picked : weekDays.includes(todayKey) ? todayKey : (weekDays.find(needsYou) ?? weekDays[0]);
   const day = p.days.find((d) => d.date === selected);
@@ -74,15 +76,17 @@ export function PhoneTimesheets(p: PhoneTimesheetsProps) {
   return (
     <PhonePage
       title="Timesheets"
-      subtitle={`${durationText(p.workedMinutes)} worked${p.pending.length ? ` · ${p.pending.length} waiting` : ""}${p.missing ? ` · ${p.missing} missing` : ""}${p.showPay ? ` · ${pounds(p.workedPay)}` : ""}`}
+      subtitle={`${durationText(p.workedMinutes)}${p.clocks ? " worked" : ""}${p.pending.length ? ` · ${p.pending.length} waiting` : ""}${p.missing ? ` · ${p.missing} missing` : ""}${p.showPay ? ` · ${pounds(p.workedPay)}` : ""}`}
       right={
         <>
           <BarButton label="Export for payroll" onClick={() => p.onExport()}>
             <Share />
           </BarButton>
-          <BarButton label="Add hours" onClick={() => p.onAdd()}>
-            <Plus />
-          </BarButton>
+          {p.clocks && (
+            <BarButton label="Add hours" onClick={() => p.onAdd()}>
+              <Plus />
+            </BarButton>
+          )}
         </>
       }
       header={
@@ -145,6 +149,19 @@ export function PhoneTimesheets(p: PhoneTimesheetsProps) {
             const name = `${r.person.firstName} ${r.person.lastName}`;
             const avatar = <Avatar userId={r.person.id} firstName={r.person.firstName} lastName={r.person.lastName} size="lg" />;
             const rota = r.shift ? `Rota ${r.shift.startTime}–${r.shift.endTime}` : "Not on the rota";
+            if (!p.clocks && r.shift) {
+              const { startTime, endTime, minutes, salaried, pencePerHour, location, rota: at } = r.shift;
+              const pay = p.payOf(minutes, pencePerHour);
+              return [
+                <Row
+                  key={r.key}
+                  leading={avatar}
+                  title={name}
+                  subtitle={[`${startTime}–${endTime}`, durationText(minutes), location ?? at.location?.name].filter(Boolean).join(" · ")}
+                  value={p.showPay ? (salaried ? "Salary" : pay === null ? "No rate" : pounds(pay)) : undefined}
+                />,
+              ];
+            }
             if (!r.entries.length) {
               const missing = !!r.shift && p.ended(selected, r.shift);
               return [
@@ -189,6 +206,7 @@ export function PhoneTimesheets(p: PhoneTimesheetsProps) {
           })}
         </div>
       )}
+      {!p.clocks && !p.loading && !!day?.rows.length && <p className="mb-6 px-4 text-[13px] text-fg-3">Hours come from the published rota. To change them, change the shift.</p>}
       {dayPending.length > 0 && <p className="mb-6 px-4 text-[13px] text-fg-3">Tap one to approve it or change the times, or swipe right to approve.</p>}
 
       {p.people.length > 0 && (
@@ -197,7 +215,7 @@ export function PhoneTimesheets(p: PhoneTimesheetsProps) {
             <Row
               key={x.id}
               title={x.name}
-              subtitle={`Worked ${durationText(x.worked)} of ${durationText(x.rota)} rota'd`}
+              subtitle={p.clocks ? `Worked ${durationText(x.worked)} of ${durationText(x.rota)} rota'd` : durationText(x.worked)}
               value={p.showPay ? (x.noRate && !x.pay ? "No rate" : pounds(x.pay)) : undefined}
               onClick={() => p.onExport(x.id)}
               chevron

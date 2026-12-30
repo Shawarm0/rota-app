@@ -208,6 +208,8 @@ export interface SheetShift extends EntryShift {
 }
 
 export interface Timesheet {
+  // Whether staff clock in; if not, the rota's shifts are the hours and entries is empty
+  clocks: boolean;
   stores: { id: string; name: string }[];
   showPay: boolean;
   entries: SheetEntry[];

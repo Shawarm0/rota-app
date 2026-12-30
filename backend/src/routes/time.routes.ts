@@ -81,7 +81,7 @@ payRoutes.use(authenticate);
 // Pay rates are for both the payroll export and the rota's costs
 payRoutes.use("/rates", requireFeature("TIMESHEETS", "WAGES"));
 payRoutes.use(["/budget", "/estimate"], requireFeature("WAGES"));
-payRoutes.use("/clock-area", requireFeature("TIMESHEETS"));
+payRoutes.use("/clock-area", requireFeature("CLOCKING"));
 // Rates are for owners only
 payRoutes.get("/rates", authorize("OWNER"), handle(async (req, res) => res.json(await pay.listRates(req))));
 payRoutes.put(
@@ -125,7 +125,10 @@ payRoutes.post(
 
 // ---------- Clocking and timesheets (clocking itself isn't in the activity log: the entries are the record)
 export const timeRoutes = Router();
-timeRoutes.use(authenticate, requireFeature("TIMESHEETS"));
+timeRoutes.use(authenticate);
+// Without clocking in, a timesheet is the rota's own hours: nothing to clock, add or approve
+timeRoutes.use(["/timesheet", "/export"], requireFeature("TIMESHEETS"));
+timeRoutes.use(["/me", "/clock-in", "/break", "/clock-out", "/leave-early", "/undo-clock-out", "/mine", "/approve", "/entries"], requireFeature("CLOCKING"));
 timeRoutes.get("/me", handle(async (req, res) => res.json(await time.current(req.user!.userId, req.user!.businessId))));
 timeRoutes.post(
   "/clock-in",
@@ -195,7 +198,7 @@ timeRoutes.delete(
     res.status(204).end();
   }),
 );
-// Approved hours for payroll, as a CSV (default) or a PDF (?file=pdf)
+// Hours for payroll (approved ones, or the rota's without clocking in), as a CSV (default) or a PDF (?file=pdf)
 timeRoutes.get(
   "/export",
   authorize("MANAGER"),

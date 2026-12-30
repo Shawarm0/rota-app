@@ -123,7 +123,7 @@ export function AppLayout() {
         // The business's word for its places (store, site...); reloads once if it changed
         adoptPlaceWords(placeWordsOf(me.business));
         // Without clocking in on their plan, the iPhone app has nothing to remind them of
-        if (inIosApp() && me.business?.features && !me.business.features.includes("TIMESHEETS")) askApp("setReminders", { on: false }).catch(() => {});
+        if (inIosApp() && me.business?.features && !me.business.features.includes("CLOCKING")) askApp("setReminders", { on: false }).catch(() => {});
       })
       .catch(() => {});
   }, [userId, setUser]);

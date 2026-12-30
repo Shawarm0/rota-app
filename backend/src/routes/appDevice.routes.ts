@@ -54,7 +54,7 @@ router.get(
 );
 
 const onPlan: RequestHandler = (_req, res, next) =>
-  next(devices.canClock(deviceOf(res)) ? undefined : new AppError(403, `Your plan doesn't include ${NAMES.TIMESHEETS}`, "NOT_IN_PLAN"));
+  next(devices.canClock(deviceOf(res)) ? undefined : new AppError(403, `Your plan doesn't include ${NAMES.CLOCKING}`, "NOT_IN_PLAN"));
 
 // "Start break" and "End break" on the Lock Screen, while clocked in. The rest of clocking needs the web
 // app: where the phone is, or a way to undo it.

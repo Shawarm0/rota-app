@@ -147,7 +147,7 @@ export function useLabourCost(shifts: { userId: string | null; date: string; sta
 
 export function useMyClock(enabled = true) {
   const { has } = useFeatures();
-  return useQuery({ queryKey: ["myClock"], queryFn: timeApi.getMyClock, enabled: enabled && has("TIMESHEETS"), refetchInterval: 60_000 });
+  return useQuery({ queryKey: ["myClock"], queryFn: timeApi.getMyClock, enabled: enabled && has("CLOCKING"), refetchInterval: 60_000 });
 }
 
 // Today's shifts they're clocked in for ("open") or have clocked out of ("done"): too late to ask for the day off

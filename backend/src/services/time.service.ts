@@ -2,6 +2,7 @@ import type { Request } from "express";
 import prisma from "../lib/db.js";
 import { AppError, ForbiddenError, NotFoundError } from "../lib/errors.js";
 import { getAccess } from "../middleware/authorize.js";
+import { hasFeature } from "../lib/features.js";
 import { shiftsAtStores, type Store } from "../lib/storeScope.js";
 import { UNDO_CLOCK_OUT_MINUTES, addDays, londonParts, shiftMinutes, toMinutes, workedMinutes } from "../lib/clock.js";
 import { payFor, rateOn, ratesFor, salariedOn, salaryFor, salaryTexts } from "./pay.service.js";
@@ -274,14 +275,16 @@ function checkTimes(clockIn: Date, clockOut: Date | null, breakMinutes: number) 
 }
 
 // The week (or any range) for the stores this person manages: every clocked entry and every rota'd shift,
-// so missing clock-ins show too. Owners also get pay.
+// so missing clock-ins show too. Without clocking in on their plan, the rota's shifts are the hours and
+// anything clocked before is left out. Owners also get pay.
 export async function timesheet(req: Request, from: string, to: string, storeIds?: string[]) {
   const businessId = req.user!.businessId;
+  const clocks = hasFeature(req, "CLOCKING");
   const stores = (await allowedStores(req)).filter((s) => !storeIds?.length || storeIds.includes(s.id));
-  if (!businessId || !stores.length) return { stores, showPay: false, entries: [], shifts: [], salaries: [] };
+  if (!businessId || !stores.length) return { stores, clocks, showPay: false, entries: [], shifts: [], salaries: [] };
   const ids = stores.map((s) => s.id);
   const [entries, shifts] = await Promise.all([
-    prisma.timeEntry.findMany({
+    !clocks ? [] : prisma.timeEntry.findMany({
       where: {
         user: { businessId },
         // An hour either side of the range covers the gap between UTC and UK time
@@ -345,6 +348,7 @@ export async function timesheet(req: Request, from: string, to: string, storeIds
     .filter((s) => s.pence > 0);
   return {
     stores,
+    clocks,
     showPay,
     entries: inRange.map((e) => {
       const date = londonParts(e.clockIn).date;
@@ -462,12 +466,42 @@ const hhmm = (d: Date | null) => {
 const hours = (minutes: number) => (minutes / 60).toFixed(2);
 const pounds = (pence: number) => (pence / 100).toFixed(2);
 
-// Approved hours for payroll: each shift worked and a total per person. Owners get pay; store managers hours.
+// Hours for payroll: each shift worked (approved hours, or the rota's without clocking in) and a total per person. Owners get pay; store managers hours.
 // With a person, only their hours.
 async function payrollData(req: Request, from: string, to: string, storeIds: string[] | undefined, personId?: string) {
   const sheet = await timesheet(req, from, to, storeIds);
-  const entries = personId ? sheet.entries.filter((e) => e.userId === personId) : sheet.entries;
+  const theirs = <T extends { userId: string | null }>(list: T[]) => (personId ? list.filter((x) => x.userId === personId) : list);
+  const entries = theirs(sheet.entries);
   const approved = entries.filter((e) => e.status === "APPROVED");
+  const rows = sheet.clocks
+    ? approved.map((e) => ({
+        date: londonParts(e.clockIn).date,
+        user: e.user,
+        store: e.location?.name ?? "",
+        rota: e.shift ? { start: e.shift.startTime, end: e.shift.endTime } : null,
+        clockIn: hhmm(e.clockIn),
+        clockOut: hhmm(e.clockOut),
+        breakMinutes: e.breakMinutes,
+        minutes: e.workedMinutes,
+        pencePerHour: e.pencePerHour,
+        salaried: e.salaried,
+        note: e.note,
+        changed: !!e.editedById || e.clockOutUndone,
+      }))
+    : theirs(sheet.shifts).map((s) => ({
+        date: s.date.toISOString().slice(0, 10),
+        user: s.user!,
+        store: s.location ?? s.rota.location?.name ?? "",
+        rota: { start: s.startTime, end: s.endTime },
+        clockIn: "",
+        clockOut: "",
+        breakMinutes: 0,
+        minutes: s.minutes,
+        pencePerHour: s.pencePerHour,
+        salaried: s.salaried,
+        note: null,
+        changed: false,
+      }));
   type Person = {
     name: string;
     email: string;
@@ -499,17 +533,17 @@ async function payrollData(req: Request, from: string, to: string, storeIds: str
     people.set(u.id, p);
     return p;
   };
-  for (const e of approved) {
+  for (const e of rows) {
     const p = personFor(e.user);
-    if (e.location) p.stores.add(e.location.name);
+    if (e.store) p.stores.add(e.store);
     p.shifts += 1;
-    p.minutes += e.workedMinutes;
+    p.minutes += e.minutes;
     // Salaried that day: the hours are covered by the salary
     if (e.salaried) continue;
     if (e.pencePerHour === null) p.noRate = true;
     else {
       p.rates.add(e.pencePerHour);
-      p.pence += payFor(e.workedMinutes, e.pencePerHour);
+      p.pence += payFor(e.minutes, e.pencePerHour);
     }
   }
   // Salaries are paid whatever the hours, so salaried people are in even with none approved
@@ -525,7 +559,8 @@ async function payrollData(req: Request, from: string, to: string, storeIds: str
   const allStores = !storeIds?.length;
   return {
     showPay: sheet.showPay,
-    approved,
+    clocks: sheet.clocks,
+    rows,
     waiting: entries.length - approved.length,
     people: [...people.values()].sort((a, b) => a.name.localeCompare(b.name)),
     storesLabel: allStores ? `All ${term.stores}` : sheet.stores.map((s) => s.name).join(", "),
@@ -547,31 +582,30 @@ export async function exportCsv(req: Request, from: string, to: string, storeIds
   const pay = data.showPay;
   let rows: (string | number | null)[][];
   if (format === "detail") {
+    const clocks = data.clocks;
     rows = [
-      ["Date", "Employee", "Email", term.Store, "Rota start", "Rota end", "Clock in", "Clock out", "Break (min)", "Paid hours", ...(pay ? ["Hourly rate (GBP)", "Pay (GBP)"] : []), "Note"],
-      ...data.approved.map((e) => [
-        londonParts(e.clockIn).date,
+      ["Date", "Employee", "Email", term.Store, "Rota start", "Rota end", ...(clocks ? ["Clock in", "Clock out", "Break (min)"] : []), "Paid hours", ...(pay ? ["Hourly rate (GBP)", "Pay (GBP)"] : []), ...(clocks || pay ? ["Note"] : [])],
+      ...data.rows.map((e) => [
+        e.date,
         `${e.user.firstName} ${e.user.lastName}`,
         e.user.email,
-        e.location?.name ?? "",
-        e.shift?.startTime ?? "",
-        e.shift?.endTime ?? "",
-        hhmm(e.clockIn),
-        hhmm(e.clockOut),
-        e.breakMinutes,
-        hours(e.workedMinutes),
+        e.store,
+        e.rota?.start ?? "",
+        e.rota?.end ?? "",
+        ...(clocks ? [e.clockIn, e.clockOut, e.breakMinutes] : []),
+        hours(e.minutes),
         ...(pay
           ? e.salaried
             ? ["Salaried", ""]
-            : [e.pencePerHour === null ? "" : pounds(e.pencePerHour), e.pencePerHour === null ? "" : pounds(payFor(e.workedMinutes, e.pencePerHour))]
+            : [e.pencePerHour === null ? "" : pounds(e.pencePerHour), e.pencePerHour === null ? "" : pounds(payFor(e.minutes, e.pencePerHour))]
           : []),
-        e.note ?? "",
+        ...(clocks || pay ? [e.note ?? ""] : []),
       ]),
       // A line per salary, so the pay column adds up to the total
       ...(pay
         ? data.people
             .filter((p) => p.salaryPence)
-            .map((p) => [`${from} to ${to}`, p.name, p.email, [...p.stores].join("; "), "", "", "", "", "", "", "", pounds(p.salaryPence), `Salary: ${p.salary}`])
+            .map((p) => [`${from} to ${to}`, p.name, p.email, [...p.stores].join("; "), "", "", ...(clocks ? ["", "", ""] : []), "", "", pounds(p.salaryPence), `Salary: ${p.salary}`])
         : []),
     ];
   } else {
@@ -598,18 +632,18 @@ export async function exportPdf(req: Request, from: string, to: string, storeIds
     req.user!.businessId ? prisma.business.findUnique({ where: { id: req.user!.businessId }, select: { name: true } }) : null,
     prisma.user.findUnique({ where: { id: req.user!.userId }, select: { firstName: true, lastName: true } }),
   ]);
-  const shiftRows = data.approved.map((e) => ({
-    date: londonParts(e.clockIn).date,
+  const shiftRows = data.rows.map((e) => ({
+    date: e.date,
     name: `${e.user.firstName} ${e.user.lastName}`,
-    store: e.location?.name ?? "",
-    rota: e.shift ? `${e.shift.startTime}–${e.shift.endTime}` : "",
-    clocked: `${hhmm(e.clockIn)}–${hhmm(e.clockOut)}`,
+    store: e.store,
+    rota: e.rota ? `${e.rota.start}–${e.rota.end}` : "",
+    clocked: `${e.clockIn}–${e.clockOut}`,
     breakMinutes: e.breakMinutes,
-    minutes: e.workedMinutes,
+    minutes: e.minutes,
     rate: data.showPay ? e.pencePerHour : null,
     salaried: data.showPay && e.salaried,
-    pence: data.showPay && !e.salaried && e.pencePerHour !== null ? payFor(e.workedMinutes, e.pencePerHour) : null,
-    changed: !!e.editedById || e.clockOutUndone,
+    pence: data.showPay && !e.salaried && e.pencePerHour !== null ? payFor(e.minutes, e.pencePerHour) : null,
+    changed: e.changed,
   }));
   // One person: their hours and pay together, every shift listed
   if (person) {
@@ -621,6 +655,7 @@ export async function exportPdf(req: Request, from: string, to: string, storeIds
       from,
       to,
       showPay: data.showPay,
+      clocks: data.clocks,
       waiting: data.waiting,
       name: person.name,
       rates: summary ? [...summary.rates] : [],
@@ -638,6 +673,7 @@ export async function exportPdf(req: Request, from: string, to: string, storeIds
     from,
     to,
     showPay: data.showPay,
+    clocks: data.clocks,
     waiting: data.waiting,
     people: data.people.map((p) => ({ name: p.name, stores: [...p.stores], shifts: p.shifts, minutes: p.minutes, pence: p.pence, rates: [...p.rates], noRate: p.noRate, salary: p.salary })),
     shifts: format === "detail" ? shiftRows : null,

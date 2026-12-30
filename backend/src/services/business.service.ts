@@ -1,3 +1,4 @@
+import { withNeeded } from "../lib/features.js";
 import { Prisma } from "@prisma/client";
 import prisma from "../lib/db.js";
 import { assertEmailFree } from "../lib/email.js";
@@ -70,7 +71,7 @@ export async function createBusiness(data: {
   return prisma.business.create({
     data: {
       name: data.name,
-      features: plan ? plan.features : [...new Set(data.features ?? [])],
+      features: plan ? plan.features : withNeeded(data.features ?? []),
       ...(plan && { planId: plan.id, trialEndsOn: data.trialEndsOn ? new Date(data.trialEndsOn) : null, closeAfterTrial: !!data.trialEndsOn && !!data.closeAfterTrial }),
       users: {
         create: {
