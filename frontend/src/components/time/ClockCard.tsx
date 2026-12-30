@@ -7,6 +7,7 @@ import { Input } from "../ui/Input";
 import { Modal } from "../ui/Modal";
 import { DirectionsLink } from "../shifts/DirectionsLink";
 import { useClockIn, useClockOut, useEndBreak, useLeaveEarly, useMyClock, useStartBreak, useUndoClockOut } from "../../hooks/useTime";
+import { useFeatures } from "../../hooks/useFeatures";
 import { LEFT_EARLY, UNDO_CLOCK_OUT_MINUTES, type EntryShift, type TimeEntry } from "../../api/time.api";
 import { durationText } from "../../lib/durations";
 import { confirmAction } from "../../lib/confirm";
@@ -22,6 +23,7 @@ const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 // Clock in, take a break and clock out for today's shift. Shows nothing on days with no shift.
 export function ClockCard() {
   const { data } = useMyClock();
+  const { has } = useFeatures();
   const clockIn = useClockIn();
   const clockOut = useClockOut();
   const startBreak = useStartBreak();
@@ -36,7 +38,8 @@ export function ClockCard() {
     const t = window.setInterval(() => tick((n) => n + 1), 30_000);
     return () => window.clearInterval(t);
   }, []);
-  if (!data) return null;
+  // Not on their plan (any more)
+  if (!data || !has("CLOCKING")) return null;
 
   const { open, shifts, done } = data;
   const busy = locating || clockIn.isPending || clockOut.isPending || startBreak.isPending || endBreak.isPending || undoClockOut.isPending || leaveEarly.isPending;

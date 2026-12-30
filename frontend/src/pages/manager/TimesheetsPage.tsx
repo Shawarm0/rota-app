@@ -21,6 +21,7 @@ import { durationText } from "../../lib/durations";
 import { pounds } from "../../lib/money";
 import { useStoreView } from "../../hooks/useStoreView";
 import { usePermissions } from "../../hooks/usePermissions";
+import { useFeatures } from "../../hooks/useFeatures";
 import { useApproveEntries, useCreateEntry, useDeleteEntry, useTimesheet, useUpdateEntry } from "../../hooks/useTime";
 import { useUsers } from "../../hooks/useUsers";
 import * as timeApi from "../../api/time.api";
@@ -41,6 +42,12 @@ const minutesOf = (iso: string) => {
 const instant = (date: string, time: string) => new Date(`${date}T${time}:00`).toISOString();
 const dayTitle = (date: string) => fromDateString(date).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short" });
 const payOf = (minutes: number, pencePerHour: number | null) => (pencePerHour === null ? null : Math.round((minutes / 60) * pencePerHour));
+
+// What a shift pays when the rota's hours are the hours
+const shiftPay = (s: SheetShift) => {
+  const pay = payOf(s.minutes, s.pencePerHour);
+  return s.salaried ? "Salary" : pay === null ? "No rate" : pounds(pay);
+};
 
 // How clocked times differ from the rota: late, left early, stayed on
 function differences(entry: SheetEntry, shift: SheetShift | undefined) {
@@ -106,6 +113,9 @@ export function TimesheetsPage() {
   const [downloading, setDownloading] = useState(false);
 
   const showPay = !!data?.showPay;
+  // Without clocking in on their plan, the hours and pay are simply the published rota's
+  const { has } = useFeatures();
+  const clocks = data?.clocks ?? has("CLOCKING");
   const today = toDateString(new Date());
   const nowMin = minutesOf(new Date().toISOString());
 
@@ -127,12 +137,16 @@ export function TimesheetsPage() {
   const pending = data?.entries.filter((e) => e.status === "PENDING") ?? [];
   const clockedIn = data?.entries.filter((e) => e.status === "OPEN") ?? [];
   const rotaMinutes = data?.shifts.reduce((m, s) => m + s.minutes, 0) ?? 0;
-  const workedMinutes = data?.entries.reduce((m, e) => m + e.workedMinutes, 0) ?? 0;
+  const workedMinutes = clocks ? (data?.entries.reduce((m, e) => m + e.workedMinutes, 0) ?? 0) : rotaMinutes;
   const salaries = data?.salaries ?? [];
   const salaryTotal = salaries.reduce((p, s) => p + s.pence, 0);
+  // Each stretch of paid hours: what was clocked, or the shift itself
+  const paid = clocks
+    ? (data?.entries ?? []).map((e) => ({ minutes: e.workedMinutes, pencePerHour: e.pencePerHour, salaried: e.salaried }))
+    : (data?.shifts ?? []);
   // Hourly pay for the hours worked, plus salaries for the week (paid whatever the hours)
-  const workedPay = (data?.entries.reduce((p, e) => p + (e.salaried ? 0 : (payOf(e.workedMinutes, e.pencePerHour) ?? 0)), 0) ?? 0) + salaryTotal;
-  const missing = days.reduce((n, d) => n + d.rows.filter((r) => r.shift && !r.entries.length && (d.date < today || (d.date === today && toMin(r.shift.endTime) < nowMin))).length, 0);
+  const workedPay = paid.reduce((p, x) => p + (x.salaried ? 0 : (payOf(x.minutes, x.pencePerHour) ?? 0)), 0) + salaryTotal;
+  const missing = !clocks ? 0 : days.reduce((n, d) => n + d.rows.filter((r) => r.shift && !r.entries.length && (d.date < today || (d.date === today && toMin(r.shift.endTime) < nowMin))).length, 0);
 
   // Per person for the week
   const people = useMemo(() => {
@@ -142,15 +156,19 @@ export function TimesheetsPage() {
       map.set(u.id, r);
       return r;
     };
-    for (const s of data?.shifts ?? []) row(s.user).rota += s.minutes;
-    for (const e of data?.entries ?? []) {
-      const r = row(e.user);
-      r.worked += e.workedMinutes;
-      if (e.salaried) continue;
-      const p = payOf(e.workedMinutes, e.pencePerHour);
+    const work = (u: SheetShift["user"], minutes: number, x: { salaried: boolean; pencePerHour: number | null }) => {
+      const r = row(u);
+      r.worked += minutes;
+      if (x.salaried) return;
+      const p = payOf(minutes, x.pencePerHour);
       if (p === null) r.noRate = true;
       else r.pay += p;
+    };
+    for (const s of data?.shifts ?? []) {
+      row(s.user).rota += s.minutes;
+      if (!clocks) work(s.user, s.minutes, s);
     }
+    for (const e of data?.entries ?? []) work(e.user, e.workedMinutes, e);
     // Salaried people show even with no hours: they're paid anyway
     for (const s of data?.salaries ?? []) {
       const r = row(s.user);
@@ -158,7 +176,7 @@ export function TimesheetsPage() {
       r.salary = s.salary;
     }
     return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
-  }, [data]);
+  }, [data, clocks]);
 
   const openEdit = (e: SheetEntry) =>
     setForm({
@@ -256,6 +274,7 @@ export function TimesheetsPage() {
           monday={monday}
           onMonday={setMonday}
           loading={isLoading}
+          clocks={clocks}
           days={days}
           people={people}
           pending={pending}
@@ -287,9 +306,11 @@ export function TimesheetsPage() {
                 <Check className="h-4 w-4" /> Approve all ({pending.length})
               </Button>
             )}
-            <Button variant="secondary" onClick={() => openAdd()}>
-              <Plus className="h-4 w-4" /> Add hours
-            </Button>
+            {clocks && (
+              <Button variant="secondary" onClick={() => openAdd()}>
+                <Plus className="h-4 w-4" /> Add hours
+              </Button>
+            )}
             <Button onClick={() => openExport()}>
               <Download className="h-4 w-4" /> Export for payroll
             </Button>
@@ -328,13 +349,22 @@ export function TimesheetsPage() {
           </Card>
         )}
 
-        <div className={clsx("grid grid-cols-2 gap-3", showPay ? "sm:grid-cols-5" : "sm:grid-cols-4")}>
+        {!clocks && <p className="text-[13px] text-fg-3">These hours are each shift's times on the published rota. To change someone's hours, change their shift.</p>}
+
+        <div className={clsx("grid grid-cols-2 gap-3", !clocks ? "sm:grid-cols-3" : showPay ? "sm:grid-cols-5" : "sm:grid-cols-4")}>
           {[
-            ["Rota'd", durationText(rotaMinutes)],
-            ["Worked", durationText(workedMinutes)],
-            ["Waiting for approval", String(pending.length)],
-            ["Missing clock-ins", String(missing)],
-            ...(showPay ? [[salaryTotal ? "Pay inc. salaries" : "Pay so far", pounds(workedPay)]] : []),
+            ...(clocks
+              ? [
+                  ["Rota'd", durationText(rotaMinutes)],
+                  ["Worked", durationText(workedMinutes)],
+                  ["Waiting for approval", String(pending.length)],
+                  ["Missing clock-ins", String(missing)],
+                ]
+              : [
+                  ["Hours", durationText(rotaMinutes)],
+                  ["Shifts", String(data?.shifts.length ?? 0)],
+                ]),
+            ...(showPay ? [[salaryTotal ? "Pay inc. salaries" : clocks ? "Pay so far" : "Pay", pounds(workedPay)]] : []),
           ].map(([label, value]) => (
             <div key={label} className="rounded-card border border-line bg-white px-4 py-3">
               <p className="text-[13px] text-fg-3">{label}</p>
@@ -364,10 +394,16 @@ export function TimesheetsPage() {
                         <Avatar userId={r.person.id} firstName={r.person.firstName} lastName={r.person.lastName} size="sm" />
                         <div className="min-w-0">
                           <p className="text-sm font-medium">{r.person.firstName} {r.person.lastName}</p>
-                          <p className="tnum text-[13px] text-fg-3">{r.shift ? `Rota ${r.shift.startTime}–${r.shift.endTime}` : "Not on the rota"}</p>
+                          <p className="tnum text-[13px] text-fg-3">{!r.shift ? "Not on the rota" : clocks ? `Rota ${r.shift.startTime}–${r.shift.endTime}` : (r.shift.location ?? r.shift.rota.location?.name)}</p>
                         </div>
                       </div>
-                      {!r.entries.length ? (
+                      {!clocks && r.shift ? (
+                        <div className="tnum flex items-center gap-x-4 text-sm">
+                          <span>{r.shift.startTime}–{r.shift.endTime}</span>
+                          <span className="min-w-[64px] text-right font-semibold">{durationText(r.shift.minutes)}</span>
+                          {showPay && <span className="min-w-[72px] text-right text-fg-2">{shiftPay(r.shift)}</span>}
+                        </div>
+                      ) : !r.entries.length ? (
                         <div className="flex items-center gap-2">
                           {ended ? <Badge variant="red">No clock-in</Badge> : <span className="text-[13px] text-fg-3">Not clocked in yet</span>}
                           {ended && (
@@ -434,9 +470,9 @@ export function TimesheetsPage() {
               <thead>
                 <tr className="text-left text-[13px] text-fg-3">
                   <th className="px-4 py-2 font-normal sm:px-5">Person</th>
-                  <th className="hidden px-2 py-2 text-right font-normal sm:table-cell">Rota'd</th>
-                  <th className="px-2 py-2 text-right font-normal">Worked</th>
-                  <th className="px-2 py-2 text-right font-normal">Difference</th>
+                  {clocks && <th className="hidden px-2 py-2 text-right font-normal sm:table-cell">Rota'd</th>}
+                  <th className="px-2 py-2 text-right font-normal">{clocks ? "Worked" : "Hours"}</th>
+                  {clocks && <th className="px-2 py-2 text-right font-normal">Difference</th>}
                   {showPay && <th className="px-2 py-2 text-right font-normal">Pay</th>}
                   <th className="w-12 px-2 py-2 pr-3 sm:pr-4"><span className="sr-only">Download</span></th>
                 </tr>
@@ -445,11 +481,13 @@ export function TimesheetsPage() {
                 {people.map((p) => (
                   <tr key={p.id}>
                     <td className="px-4 py-2 sm:px-5">{p.name}</td>
-                    <td className="hidden px-2 py-2 text-right sm:table-cell">{durationText(p.rota)}</td>
+                    {clocks && <td className="hidden px-2 py-2 text-right sm:table-cell">{durationText(p.rota)}</td>}
                     <td className="px-2 py-2 text-right">{durationText(p.worked)}</td>
+                    {clocks && (
                     <td className={clsx("px-2 py-2 text-right", p.worked - p.rota > 30 ? "text-warn" : p.rota - p.worked > 30 ? "text-bad" : "text-fg-3")}>
                       {p.worked === p.rota ? "—" : `${p.worked > p.rota ? "+" : "−"}${durationText(Math.abs(p.worked - p.rota))}`}
                     </td>
+                    )}
                     {showPay && (
                       <td className="px-2 py-2 text-right">
                         {p.noRate && !p.pay ? <span className="text-fg-3">No rate</span> : pounds(p.pay)}
@@ -537,8 +575,8 @@ export function TimesheetsPage() {
         title={exportName ? `Export ${exportName}'s hours` : "Export for payroll"}
         description={
           exportName
-            ? `${exportName}'s approved hours${showPay ? " and pay" : ""}, shift by shift, as a PDF to print and sign or a spreadsheet`
-            : "Approved hours as a spreadsheet for Excel or your payroll software, or as a PDF to print and sign off"
+            ? `${exportName}'s ${clocks ? "approved hours" : "hours on the rota"}${showPay ? " and pay" : ""}, shift by shift, as a PDF to print and sign or a spreadsheet`
+            : `${clocks ? "Approved hours" : "Hours on the published rota"} as a spreadsheet for Excel or your payroll software, or as a PDF to print and sign off`
         }
         footer={
           <div className="ml-auto flex gap-2">
@@ -601,11 +639,12 @@ export function TimesheetsPage() {
           )}
           <p className="text-[13px] text-fg-3">
             {exportPerson && exportFile === "pdf"
-              ? "Every shift they worked, their total, and lines for you both to sign. "
+              ? "Every shift, their total, and lines for you both to sign. "
               : exportFile === "pdf" && exportFormat === "detail"
                 ? "Each person's total, then every shift. "
                 : ""}
-            {showPay ? "Includes pay, with salaries for the period." : "Hours only. The owner's export includes pay."} Hours waiting for approval aren't included.
+            {showPay ? "Includes pay, with salaries for the period." : "Hours only. The owner's export includes pay."}{" "}
+            {clocks ? "Hours waiting for approval aren't included." : "Shifts still to come in the period are included."}
           </p>
         </div>
       </Modal>

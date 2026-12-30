@@ -32,7 +32,7 @@ function StoresPageDesktop() {
         subtitle={
           store
             ? `This tab only changes ${store.name}. Add or delete ${term.stores} in your main tab.`
-            : [has("TIMESHEETS") && "Where staff clock in", has("WAGES") && "wage budgets"].filter(Boolean).join(" and ").replace(/^w/, "W") || undefined
+            : [has("CLOCKING") && "Where staff clock in", has("WAGES") && "wage budgets"].filter(Boolean).join(" and ").replace(/^w/, "W") || undefined
         }
       />
       <div className="flex max-w-[1100px] flex-col gap-4 px-4 pb-10 pt-3 md:gap-5 md:px-8 md:pt-0">
@@ -41,7 +41,7 @@ function StoresPageDesktop() {
       ) : (
         <div className="grid gap-4 md:gap-5 lg:grid-cols-2 lg:items-start">
           <StoresCard locations={locations ?? []} />
-          {has("TIMESHEETS", "WAGES") && (
+          {has("CLOCKING", "WAGES") && (
             <Card padding={false}>
               {/* The first section needs no line above it */}
               <div className="flex flex-col gap-5 px-4 py-4 sm:px-5 [&>section:first-child]:border-t-0 [&>section:first-child]:pt-0">
@@ -68,7 +68,7 @@ function ClockAndBudgets({ locations }: { locations: Location[] }) {
   const mine = locations.filter((l) => allowsId(l.id));
   return (
     <>
-      {has("TIMESHEETS") && <StoreClockAreas stores={mine} />}
+      {has("CLOCKING") && <StoreClockAreas stores={mine} />}
       {has("WAGES") && <StoreBudgets stores={mine} />}
     </>
   );

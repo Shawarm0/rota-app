@@ -12,7 +12,7 @@ import { term } from "../../lib/terms";
 export function IphoneAppCard({ phone }: { phone?: boolean } = {}) {
   const [reminders, setReminders] = useState<AppReminderState | null>(null);
   const [busy, setBusy] = useState(false);
-  const clocks = useFeatures().has("TIMESHEETS");
+  const clocks = useFeatures().has("CLOCKING");
 
   useEffect(() => {
     const check = () => askApp<AppStatus>("status").then((s) => setReminders(s.reminders)).catch(() => setReminders("off"));

@@ -32,7 +32,7 @@ export function PhoneStores() {
   return (
     <PhonePage
       title={term.Stores}
-      subtitle={[has("TIMESHEETS") && "Where staff clock in", has("WAGES") && "wage budgets"].filter(Boolean).join(" and ").replace(/^w/, "W") || undefined}
+      subtitle={[has("CLOCKING") && "Where staff clock in", has("WAGES") && "wage budgets"].filter(Boolean).join(" and ").replace(/^w/, "W") || undefined}
       right={
         !lockedHere && canAdd && (
           <BarButton label={`Add ${term.aStore}`} onClick={() => setAdding(true)}>
@@ -148,11 +148,11 @@ export function PhoneStore() {
         />
         <Row title="Employees" value={String(store._count?.users || 0)} />
       </Group>
-      {has("TIMESHEETS", "WAGES") && (
+      {has("CLOCKING", "WAGES") && (
         <Group
-          footer={[has("TIMESHEETS") && "Staff can only clock in when they're there.", has("WAGES") && "The rota builder shows each week's labour cost against the budget."].filter(Boolean).join(" ")}
+          footer={[has("CLOCKING") && "Staff can only clock in when they're there.", has("WAGES") && "The rota builder shows each week's labour cost against the budget."].filter(Boolean).join(" ")}
         >
-          {has("TIMESHEETS") && (
+          {has("CLOCKING") && (
             <Row
               icon={MapPin}
               title="Clock-in location"

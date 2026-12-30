@@ -27,7 +27,7 @@ export async function register(userId: string, name?: string) {
 export type Device = Awaited<ReturnType<typeof authenticate>>;
 
 // Whether clocking in is on their business's plan
-export const canClock = (device: Device) => !!device.user.business?.features.includes("TIMESHEETS");
+export const canClock = (device: Device) => !!device.user.business?.features.includes("CLOCKING");
 
 // The phone a key belongs to, if it's still signed in
 export async function authenticate(key: string) {

@@ -1,7 +1,7 @@
 import { COLOURS, MARGIN, createPdf, drawCards, drawHeader, drawTable, finishPdf, hours, keepTogether, sectionTitle, sizeColumns } from "../lib/pdf.js";
 import { term } from "../lib/terms.js";
 
-// Approved hours for payroll, laid out like the hours report
+// Hours for payroll (approved clocked ones, or the published rota's without clocking in), laid out like the hours report
 
 export interface PayrollPerson {
   name: string;
@@ -40,6 +40,8 @@ export interface PayrollPdf {
   from: string;
   to: string;
   showPay: boolean;
+  // Whether hours were clocked; otherwise they're the rota's
+  clocks: boolean;
   people: PayrollPerson[];
   // Every approved shift, when asked for
   shifts: PayrollShift[] | null;
@@ -47,6 +49,9 @@ export interface PayrollPdf {
   waiting: number;
 }
 
+// Where the hours come from
+const basis = (clocks: boolean) =>
+  clocks ? "Approved hours only. Paid hours are clocked time less breaks." : "Hours are each shift's times on the published rota.";
 const money = (pence: number) => `£${(pence / 100).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 // "£12.21", "£12.21–£12.71", "£2,000 a month", or both when they changed from one to the other
 const rateText = (p: Pick<PayrollPerson, "rates" | "salary">) => {
@@ -73,7 +78,7 @@ export function renderPayrollPdf(r: PayrollPdf): Promise<Buffer> {
     ...(r.showPay ? [{ label: "Gross pay", value: money(totalPence) }] : []),
     { label: "Staff paid", value: String(r.people.length) },
     { label: "Shifts", value: String(totalShifts) },
-    { label: "Not approved", value: String(r.waiting), colour: r.waiting ? COLOURS.bad : undefined },
+    ...(r.clocks ? [{ label: "Not approved", value: String(r.waiting), colour: r.waiting ? COLOURS.bad : undefined }] : []),
   ]);
 
   if (r.waiting) {
@@ -86,10 +91,10 @@ export function renderPayrollPdf(r: PayrollPdf): Promise<Buffer> {
   sectionTitle(
     doc,
     r.showPay ? "Pay by person" : "Hours by person",
-    `Approved hours only. Paid hours are clocked time less breaks.${r.showPay && r.people.some((p) => p.salary) ? " Salaries are paid for the period whatever the hours." : ""}${noRate ? " Hours with no pay rate aren't in gross pay." : ""}`,
+    `${basis(r.clocks)}${r.showPay && r.people.some((p) => p.salary) ? " Salaries are paid for the period whatever the hours." : ""}${noRate ? " Hours with no pay rate aren't in gross pay." : ""}`,
   );
   if (!r.people.length) {
-    doc.font("Body").fontSize(10).fillColor(COLOURS.muted).text("No approved hours in this period.");
+    doc.font("Body").fontSize(10).fillColor(COLOURS.muted).text(r.clocks ? "No approved hours in this period." : "No shifts in this period.");
     doc.moveDown(1);
   } else {
     const rows = r.people.map((p) => [
@@ -120,7 +125,7 @@ export function renderPayrollPdf(r: PayrollPdf): Promise<Buffer> {
     const changed = r.shifts.some((s) => s.changed);
     sectionTitle(doc, "Every shift", changed ? "* Times changed by a manager, or a clock-out the person undid." : undefined);
     if (!r.shifts.length) {
-      doc.font("Body").fontSize(10).fillColor(COLOURS.muted).text("No approved hours in this period.");
+      doc.font("Body").fontSize(10).fillColor(COLOURS.muted).text(r.clocks ? "No approved hours in this period." : "No shifts in this period.");
       doc.moveDown(1);
     } else {
       const style = { fontSize: 8.5, padding: 6 };
@@ -129,8 +134,7 @@ export function renderPayrollPdf(r: PayrollPdf): Promise<Buffer> {
         s.name,
         s.store || "—",
         s.rota || "Not on rota",
-        `${s.clocked}${s.changed ? " *" : ""}`,
-        s.breakMinutes ? `${s.breakMinutes}m` : "—",
+        ...(r.clocks ? [`${s.clocked}${s.changed ? " *" : ""}`, s.breakMinutes ? `${s.breakMinutes}m` : "—"] : []),
         hours(s.minutes / 60),
         ...(r.showPay ? [s.salaried ? "Salary" : s.pence === null ? "—" : money(s.pence)] : []),
       ]);
@@ -142,8 +146,7 @@ export function renderPayrollPdf(r: PayrollPdf): Promise<Buffer> {
           { label: "Employee", grow: true },
           { label: term.Store, grow: true },
           { label: "Rota" },
-          { label: "Clocked" },
-          { label: "Break", align: "right" },
+          ...(r.clocks ? [{ label: "Clocked" }, { label: "Break", align: "right" as const }] : []),
           { label: "Paid hrs", align: "right" },
           ...(r.showPay ? [{ label: "Pay", align: "right" as const }] : []),
         ],
@@ -179,6 +182,7 @@ export interface PersonPdf {
   from: string;
   to: string;
   showPay: boolean;
+  clocks: boolean;
   waiting: number;
   name: string;
   rates: number[];
@@ -213,8 +217,8 @@ export function renderPersonPdf(r: PersonPdf): Promise<Buffer> {
         ]
       : []),
     { label: "Shifts", value: String(r.shifts.length) },
-    ...(r.showPay ? [] : [{ label: "Not on rota", value: String(r.shifts.length - rotaShifts), colour: r.shifts.length > rotaShifts ? COLOURS.extra : undefined }]),
-    { label: "Not approved", value: String(r.waiting), colour: r.waiting ? COLOURS.bad : undefined },
+    ...(r.showPay || !r.clocks ? [] : [{ label: "Not on rota", value: String(r.shifts.length - rotaShifts), colour: r.shifts.length > rotaShifts ? COLOURS.extra : undefined }]),
+    ...(r.clocks ? [{ label: "Not approved", value: String(r.waiting), colour: r.waiting ? COLOURS.bad : undefined }] : []),
   ]);
 
   if (r.waiting) {
@@ -225,15 +229,15 @@ export function renderPersonPdf(r: PersonPdf): Promise<Buffer> {
 
   const changed = r.shifts.some((s) => s.changed);
   const notes = [
-    "Approved hours only. Paid hours are clocked time less breaks.",
+    basis(r.clocks),
     r.showPay && r.salary ? "The salary is paid for the period whatever the hours." : "",
     r.showPay && r.noRate ? "Hours with no pay rate aren't in gross pay." : "",
     changed ? "* Times changed by a manager, or a clock-out undone." : "",
   ].filter(Boolean);
-  sectionTitle(doc, "Shifts worked", notes.join(" "));
+  sectionTitle(doc, r.clocks ? "Shifts worked" : "Shifts", notes.join(" "));
   const salaryLine = r.showPay && r.salaryPence > 0;
   if (!r.shifts.length && !salaryLine) {
-    doc.font("Body").fontSize(10).fillColor(COLOURS.muted).text("No approved hours in this period.");
+    doc.font("Body").fontSize(10).fillColor(COLOURS.muted).text(r.clocks ? "No approved hours in this period." : "No shifts in this period.");
     doc.moveDown(1);
   } else {
     const multiStore = new Set(r.shifts.map((s) => s.store)).size > 1;
@@ -241,14 +245,13 @@ export function renderPersonPdf(r: PersonPdf): Promise<Buffer> {
       dayText(s.date),
       ...(multiStore ? [s.store || "—"] : []),
       s.rota || "Not on rota",
-      `${s.clocked}${s.changed ? " *" : ""}`,
-      s.breakMinutes ? `${s.breakMinutes}m` : "—",
+      ...(r.clocks ? [`${s.clocked}${s.changed ? " *" : ""}`, s.breakMinutes ? `${s.breakMinutes}m` : "—"] : []),
       hours(s.minutes / 60),
       ...(r.showPay ? (s.salaried ? ["Salary", "—"] : [s.rate == null ? "No rate" : money(s.rate), s.pence === null ? "—" : money(s.pence)]) : []),
     ]);
     // The salary for the period, as its own line so the pay column adds up
-    if (salaryLine) rows.push(["Salary", ...(multiStore ? [""] : []), "", "", "", "", r.salary ?? "", money(r.salaryPence)]);
-    const totals = ["Total", ...(multiStore ? [""] : []), "", "", "", hours(minutes / 60), ...(r.showPay ? ["", money(pence)] : [])];
+    if (salaryLine) rows.push(["Salary", ...(multiStore ? [""] : []), "", ...(r.clocks ? ["", ""] : []), "", r.salary ?? "", money(r.salaryPence)]);
+    const totals = ["Total", ...(multiStore ? [""] : []), "", ...(r.clocks ? ["", ""] : []), hours(minutes / 60), ...(r.showPay ? ["", money(pence)] : [])];
     // Pay adds two columns, so the text gets a little smaller
     const style = r.showPay || multiStore ? { fontSize: 8.5, padding: 6 } : {};
     const columns = sizeColumns(
@@ -258,8 +261,7 @@ export function renderPersonPdf(r: PersonPdf): Promise<Buffer> {
         { label: "Date", grow: true },
         ...(multiStore ? [{ label: term.Store, grow: true }] : []),
         { label: "Rota", grow: true },
-        { label: "Clocked", grow: true },
-        { label: "Break", align: "right" as const },
+        ...(r.clocks ? [{ label: "Clocked", grow: true }, { label: "Break", align: "right" as const }] : []),
         { label: "Paid hrs", align: "right" as const },
         ...(r.showPay ? [{ label: "Rate", align: "right" as const }, { label: "Pay", align: "right" as const }] : []),
       ],

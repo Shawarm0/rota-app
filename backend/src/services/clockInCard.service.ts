@@ -41,7 +41,7 @@ export async function sendDueCards(now = new Date()) {
       timeEntries: { none: {} },
       user: {
         active: true,
-        business: { features: { has: "TIMESHEETS" } },
+        business: { features: { has: "CLOCKING" } },
         appDevices: { some: { cardToken: { not: null } } },
         timeEntries: { none: { status: "OPEN" } },
       },
